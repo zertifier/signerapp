@@ -1,0 +1,27 @@
+{
+  "@context": [
+    "http://www.w3.org/ns/odrl.jsonld",
+    {
+      "empx": "https://empower-x.io/ns/rulebook#",
+      "dct": "http://purl.org/dc/terms/"
+    }
+  ],
+  "@type": "Offer",
+  "uid": "https://empower-x.io/policies/participants",
+  "dct:title": "Participants: holders of a valid EMPOWER-X membership credential",
+  "profile": "https://empower-x.io/ns/rulebook",
+  "assigner": "{{provider-did}}",
+  "target": "{{offer-did}}",
+  "permission": [
+    {
+      "action": "use",
+      "constraint": [
+        {
+          "leftOperand": "empx:membershipStatus",
+          "operator": "eq",
+          "rightOperand": "Active"
+        }
+      ]
+    }
+  ]
+}
