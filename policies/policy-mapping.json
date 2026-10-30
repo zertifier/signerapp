@@ -1,6 +1,6 @@
 {
   "title": "How each ODRL template is enforced on the EMPOWER-X node",
-  "rule": "R5.2 rule 3: policies are expressible in ODRL 2.2; where the engine uses another language, a tested mapping is kept and published.",
+  "rule": "R5.2 Policy representation and enforcement: ODRL 2.2 is the reference representation of each policy; provider nodes evaluate decisions with Open Policy Agent (OPA) using Rego rules, and the Technical Committee keeps a tested mapping between the two.",
   "mappings": [
     {
       "template": "open.odrl.json",
@@ -23,7 +23,7 @@
       "mechanism": "Approved-algorithm list on the compute service; raw data never released; network access setting on the compute service"
     }
   ],
-  "engineRules": "{{name and version of the platform policy rules (for example the policy engine rule set) that implement each mapping}}",
+  "engineRules": "{{name and version of the Rego rule set that OPA evaluates to implement each mapping}}",
   "tested": "{{date and result of the last conformance test run (tests/conformance-tests.yaml)}}",
   "_note": "The technical team fills the two placeholders and re-tests after every change to access control (R5.6)."
 }
