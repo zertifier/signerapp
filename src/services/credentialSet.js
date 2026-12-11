@@ -29,6 +29,16 @@ export const CREDENTIAL_FILES = [
 
 export const UPLOADER_URL = 'https://uploader.zdevutils.com/upload';
 
+// File name of each credential in https://<domain>/credentials/<n>/: the ids inside the credentials
+// point at these names, so downloads must use them too.
+export const HOSTED_FILE_NAMES = {
+  lp: 'legalPerson.jwt',
+  tc: 'termsAndConditions.jwt',
+  notary: 'legalRegistrationNumber.jwt',
+  vp: 'verifiablePresentation.jwt',
+  compliance: 'compliance.jwt'
+};
+
 /** Every DID, URL and id of the set at https://<domain>/credentials/<n>/. */
 export function credentialSetLocation(domain, n) {
   const did = buildDidWeb(domain, n);
@@ -132,7 +142,7 @@ const sameNumber = (a, b) => String(a || '').replace(/[\s.-]/g, '').toUpperCase(
  * @param {string} jwt the notary's answer
  * @param {{ notaryDid: string, vcId: string, subjectId: string, type: string, value: string }} expected
  * @param {{ resolveDidDocument: (did: string) => Promise<object>, now?: Date }} deps
- * @returns {Promise<{ jwt, header, payload }>}
+ * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
  */
 export async function verifyNotaryCredential(jwt, expected, { resolveDidDocument, now = new Date() }) {
   const fail = (msg) => { throw new Error(`Notary credential rejected: ${msg}`); };
@@ -329,20 +339,38 @@ export async function fetchPublishedCredentialSet(location, { fetchText, resolve
     }
   }
 
-  // compliance.jwt is optional; it is only shown if a listed Clearing House signed it.
-  let compliance = null;
-  try {
-    const jwt = await get('compliance.jwt');
-    const { header } = decodeJwt(jwt);
-    if (clearingHouses.some(ch => ch.did === header.iss)) {
-      const chDoc = await resolveDidDocument(header.iss);
-      const chKey = (chDoc.verificationMethod || []).find(v => v.id === header.kid)?.publicKeyJwk;
-      if (chKey && await verifyJwsWithJwk(jwt, chKey)) compliance = jwt;
-    }
-  } catch {
-    compliance = null; // not published yet, or not verifiable
-  }
+  // compliance.jwt is optional; it is only kept if it passes checkComplianceCredential.
+  const compliance = await get('compliance.jwt')
+    .then(jwt => checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, now }))
+    .then(checked => checked.jwt, () => null); // not published yet, or not for this set
   return { didDocument, certPem, jwts, compliance };
+}
+
+/**
+ * Accepts a compliance credential only if a listed Clearing House signed it for this set:
+ * issuer and kid resolve to a key that verifies the signature, its id is the set's compliance.jwt
+ * and it covers exactly the set's legal person, terms and registration number credentials.
+ * (Its digestSRI values are not recomputed here: they are not the SHA-256 of the JWT files.)
+ * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
+ */
+export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, now = new Date() }) {
+  const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
+  const decoded = decodeJwt(jwt);
+  const { header, payload } = decoded;
+  const ch = clearingHouses.find(c => c.did === header.iss);
+  if (!ch) fail(`issued by ${header.iss}, which is not a listed Clearing House`);
+  const issuer = typeof payload.issuer === 'object' ? payload.issuer?.id : payload.issuer;
+  if (issuer !== header.iss) fail(`issuer ${issuer} differs from the header's ${header.iss}`);
+  if (payload.id !== location.complianceVcId) fail(`id is ${payload.id}, expected ${location.complianceVcId}`);
+  const covered = (payload.credentialSubject?.['gx:compliantCredentials'] || []).map(c => c.id).sort();
+  const expected = ['legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt'].map(f => `${location.baseUrl}${f}`).sort();
+  if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
+  if (!(Date.parse(payload.validUntil) > now.getTime())) fail(`expired on ${payload.validUntil}`);
+  const chDoc = await resolveDidDocument(header.iss);
+  const vm = (chDoc?.verificationMethod || []).find(v => v.id === header.kid);
+  if (!vm?.publicKeyJwk) fail(`${header.kid} is not in ${header.iss}'s did.json`);
+  if (!(await verifyJwsWithJwk(decoded.jwt, vm.publicKeyJwk))) fail(`the signature does not verify with ${header.kid}`);
+  return { jwt: decoded.jwt, header, payload, clearingHouse: ch };
 }
 
 /** README.txt for the ZIP: where the files go and how to upload them. The API key stays a placeholder. */
@@ -359,9 +387,12 @@ the API key is never written to any file, set it in your shell first:
     curl -X POST ${UPLOADER_URL} -H "Authorization: Bearer $API_SECRET_KEY" -F folder=${n} -F "file=@$f"
   done
 
-Then check that ${baseUrl}did.json is served, and use
+${files.includes('compliance.jwt') ? `compliance.jwt is the Clearing House's answer for this set: it is in the
+list above, so the set is complete once these files are uploaded.` : `Then check that ${baseUrl}did.json is served, and use
 "Submit the published presentation" in the app to send
-${baseUrl}verifiablePresentation.jwt to a Clearing House.
+${baseUrl}verifiablePresentation.jwt to a Clearing House. When it is
+accepted, download the ZIP again: it then includes compliance.jwt,
+which you upload the same way.`}
 
 Validity: ${validFrom} to ${validUntil}${limitedBy ? ` (end set by the ${limitedBy})` : ''}.
 The .json files are copies of the JWT payloads, for reading only: the .jwt files are the credentials.
@@ -369,10 +400,12 @@ The .json files are copies of the JWT payloads, for reading only: the .jwt files
 }
 
 /**
- * The files of the set, ready for a ZIP: exactly CREDENTIAL_FILES, the .json payload copies and README.txt.
- * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation } }} set
+ * The files of the set, ready for a ZIP: exactly CREDENTIAL_FILES, the .json payload copies and README.txt,
+ * plus compliance.jwt when a Clearing House issued one for this set (checked with checkComplianceCredential
+ * when it was received; here only its issuer and id are re-checked).
+ * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses? }} set
  */
-export function credentialSetFiles({ did, didDocument, certPem, jwts }) {
+export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [] }) {
   const location = locationFromDid(did);
   if (didDocument?.id !== did) throw new Error('did.json does not belong to this DID');
   if (!certPem) throw new Error('cert.pem is missing');
@@ -389,6 +422,13 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts }) {
     ...names.map(name => ({ name: `${name}.jwt`, content: decoded[name].jwt })),
     ...names.map(name => ({ name: `${name}.json`, content: `${JSON.stringify(decoded[name].payload, null, 2)}\n` }))
   ];
+  if (jwts.compliance) {
+    const { header, payload, jwt } = decodeJwt(jwts.compliance);
+    if (!clearingHouses.some(ch => ch.did === header.iss) || payload.id !== location.complianceVcId) {
+      throw new Error(`compliance.jwt is not a Clearing House credential for ${location.complianceVcId}`);
+    }
+    files.push({ name: 'compliance.jwt', content: jwt });
+  }
   files.push({
     name: 'README.txt',
     content: uploadInstructions({
