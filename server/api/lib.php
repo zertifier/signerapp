@@ -229,19 +229,37 @@ function fetch_pinned(string $method, string $url, int $maxBytes, int $timeout, 
     return ['status' => $status, 'type' => $type, 'body' => $received];
 }
 
-// Content types passed back to the browser as they are. Anything else (HTML in
-// particular) is served as an opaque download so it can never run on our origin.
+// Content types passed back to the browser as they are. Certificates come back
+// as text/plain: a CA-certificate type (application/x-x509-ca-cert and the
+// like) would make Firefox or Android offer to install an attacker's CA from
+// our origin. Anything else (HTML in particular) becomes an opaque download.
 const PASS_TYPES = [
     'application/json', 'application/ld+json', 'application/did+json', 'application/did+ld+json',
     'application/jwt', 'application/vc+jwt', 'application/vp+jwt', 'application/vc+ld+jwt', 'application/vc+ld+json',
-    'application/x-pem-file', 'application/pem-certificate-chain', 'application/x-x509-ca-cert', 'text/plain',
+    'text/plain',
+];
+const PEM_TYPES = [
+    'application/x-pem-file', 'application/pem-certificate-chain', 'application/x-x509-ca-cert',
+    'application/x-x509-user-cert', 'application/pkix-cert', 'application/pkix-cert+pem',
 ];
 
-/** Relay an upstream answer: its status, a safe content type and the body. */
+/**
+ * Relay an upstream answer: its status, a safe content type and the body.
+ * The body is someone else's content served from our origin, so it is always
+ * an attachment in a sandbox: a browser opening the link renders nothing and
+ * runs nothing, while the SignerApp's fetch() reads it as usual.
+ */
 function relay(array $r): never {
     $mime = strtolower(trim(explode(';', $r['type'])[0]));
+    $type = match (true) {
+        in_array($mime, PASS_TYPES, true) => $r['type'],
+        in_array($mime, PEM_TYPES, true)  => 'text/plain; charset=utf-8',
+        default                           => 'application/octet-stream',
+    };
     http_response_code($r['status']);
-    header('Content-Type: ' . (in_array($mime, PASS_TYPES, true) ? $r['type'] : 'application/octet-stream'));
+    header('Content-Type: ' . $type);
+    header('Content-Disposition: attachment');
+    header("Content-Security-Policy: sandbox; default-src 'none'");
     echo $r['body'];
     exit;
 }
