@@ -132,7 +132,7 @@ export default function HowToView({ setCurrentView }) {
                   Step 3 · Generate fullchain.pem
                 </span>
                 <span className="mono-display" style={{ ...styles.stepTag, color: '#10b981' }}>
-                  Public Keys Only · Zero Private Keys
+                  Public certificates only
                 </span>
               </div>
               <div style={styles.stepTitle}>
@@ -142,12 +142,13 @@ export default function HowToView({ setCurrentView }) {
                 Once you have received your official Certificate Authority file (<code>certificate_ssl_ev.cer</code> or <code>.crt</code>), upload it into the <strong>Certificate Management</strong> section:
               </p>
               <ul style={{ fontSize: '0.82rem', lineHeight: '1.6', margin: '0.35rem 0 0.75rem 1.25rem', color: 'hsl(var(--color-text-secondary))' }}>
-                <li><strong>Automated Trust Chain Extraction:</strong> The platform instantly parses Root, Intermediate, and Leaf certificates.</li>
-                <li><strong>EV OID Verification:</strong> Validates compliance with Extended Validation OID <code>2.23.140.1.1</code>.</li>
-                <li><strong>Export fullchain.pem:</strong> Generates and exports your consolidated public chain ready for Gaia-X Clearing House compliance and decentralized anchoring.</li>
+                <li><strong>Chain check:</strong> the certificates must form one chain, leaf first (each one signed by the next). A leaf alone is completed only with the FNMT &quot;AC SERVIDORES SEGUROS TIPO1 G2&quot; chain, and only if that CA really issued it; otherwise load the full chain from your CA.</li>
+                <li><strong>EV OID check:</strong> shows whether the certificate carries the Extended Validation OID <code>2.23.140.1.1</code>, which Clearing Houses expect.</li>
+                <li><strong>Export fullchain.pem:</strong> the public chain, which is published as <code>cert.pem</code> next to <code>did.json</code>.</li>
               </ul>
               <p style={{ ...styles.stepText, color: 'hsl(var(--color-text-muted))', fontSize: '0.78rem' }}>
-                🛡️ <strong>Security Guarantee:</strong> <code>fullchain.pem</code> contains strictly public certificates. It contains zero private keys, making it 100% safe to register on the Blockchain or download to your hard drive.
+                <strong>Private keys:</strong> files that contain a private key are refused here, so <code>fullchain.pem</code> holds only the public certificates you loaded.
+                The private key is loaded separately, in the Signing key card.
               </p>
               {setCurrentView && (
                 <div style={{ marginTop: '0.5rem' }}>

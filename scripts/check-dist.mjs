@@ -17,7 +17,10 @@ export const FORBIDDEN_IN_BUNDLE = [
   'zertifier_governance',      // governance approvals signed with a key shipped in the bundle
   '/api/fetch-web-credentials',
   '/api/verify-did-certification',
-  '/api/proxy-notary'
+  '/api/proxy-notary',
+  'register on the Blockchain', // claims about features that do not exist
+  '100% safe',
+  'Zero Private Keys'
 ];
 
 /** Problems in an index.html: inline scripts, and scripts, styles or icons from other origins. */
