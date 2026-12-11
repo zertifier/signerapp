@@ -17,13 +17,13 @@ const LOIRE_SD_SCHEMA_JSON = `{
       "vcard": "http://www.w3.org/2006/vcard/ns#"
     }
   ],
-  "id": "https://zertifier.com/docs/danube/zertifier/main/legalPerson.jwt",
+  "id": "https://zertifier.com/credentials/1/legalPerson.jwt",
   "type": ["VerifiableCredential", "gx:LegalPerson"],
-  "issuer": "did:web:zertifier.com:docs:danube:zertifier:main",
+  "issuer": "did:web:zertifier.com:credentials:1",
   "validFrom": "2026-11-30T09:56:22Z",
   "validUntil": "2027-05-14T06:28:10Z",
   "credentialSubject": {
-    "id": "https://zertifier.com/docs/danube/zertifier/main/legalPerson.jwt#cs",
+    "id": "https://zertifier.com/credentials/1/legalPerson.jwt#cs",
     "type": "gx:LegalPerson",
     "schema:name": "Zertifier S.L.",
     "gx:headquartersAddress": {
@@ -37,7 +37,7 @@ const LOIRE_SD_SCHEMA_JSON = `{
       "vcard:locality": "Cornellà del Terri"
     },
     "gx:registrationNumber": {
-      "id": "https://zertifier.com/docs/danube/zertifier/main/legalRegistrationNumber.jwt#cs"
+      "id": "https://zertifier.com/credentials/1/legalRegistrationNumber.jwt#cs"
     }
   }
 }`;

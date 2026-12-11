@@ -218,13 +218,13 @@ export default function HowToView({ setCurrentView }) {
                 1. Required Web Server Path (Gaia-X Danube)
               </div>
               <p style={styles.stepText}>
-                Under the Gaia-X Danube specification, your default DID (index <code>0</code> = <code>main</code>) is <code>did:web:yourcompany.com:docs:danube:yourcompany:main</code> (or <code>:1</code>, <code>:2</code> for additional credential indexes) and resolves deterministically to:
+                Each credential set is published in its own folder <code>credentials/&lt;n&gt;/</code> (n = 1, 2, ...) of the certificate's domain. Set <code>1</code> of <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com:credentials:1</code>, which resolves to:
               </p>
               <div style={styles.codeSnippetBox}>
-                <code>https://yourcompany.com/docs/danube/yourcompany/main/did.json</code>
+                <code>https://yourcompany.com/credentials/1/did.json</code>
               </div>
               <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
-                For additional credential index <code>1</code>: <code>did:web:yourcompany.com:docs:danube:yourcompany:1</code> → <code>https://yourcompany.com/docs/danube/yourcompany/1/did.json</code>
+                The Credentials page exports the folder as a ZIP whose README.txt has the upload command for the uploader (<code>folder=&lt;n&gt;</code>, API key from <code>$API_SECRET_KEY</code>).
               </p>
             </div>
 
@@ -247,7 +247,7 @@ export default function HowToView({ setCurrentView }) {
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard(`location ^~ /docs/danube/ {\n    add_header Access-Control-Allow-Origin * always;\n    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;\n    types {\n        application/json json;\n        text/plain jwt pem;\n    }\n}`, 'nginx-conf')}
+                  onClick={() => copyToClipboard(`location ^~ /credentials/ {\n    add_header Access-Control-Allow-Origin * always;\n    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;\n    types {\n        application/json json;\n        text/plain jwt pem;\n    }\n}`, 'nginx-conf')}
                   style={styles.copyBtn}
                 >
                   {copiedCode === 'nginx-conf' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
@@ -256,7 +256,7 @@ export default function HowToView({ setCurrentView }) {
               </div>
 
               <pre style={styles.codeBlock} className="mono-display">
-{`location ^~ /docs/danube/ {
+{`location ^~ /credentials/ {
     add_header Access-Control-Allow-Origin * always;
     add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
     types {

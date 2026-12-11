@@ -24,27 +24,42 @@ import {
   checkEvSsl,
   didWebToDocumentUrl,
   buildDidWeb,
+  normalizeCredentialIndex,
+  normalizeDomain,
+  parseCredentialsDid,
+  extractJwkFromCertificate,
+  publicJwkFromPrivateKey,
+  samePublicKey,
   OFFICIAL_LOIRE_TERMS_HASH,
   OFFICIAL_LOIRE_TERMS_HASH_256,
   OFFICIAL_LOIRE_TERMS_HASH_384,
   ALT_LOIRE_TERMS_HASH,
   EV_SSL_OID,
   ZERTIFIER_DANUBE_CREDENTIALS,
-  LEGAL_PERSON_VC_TEMPLATE,
-  renderLegalPersonCredential,
-  TERMS_AND_CONDITIONS_VC_TEMPLATE,
-  renderTermsAndConditionsCredential,
-  LEGAL_REGISTRATION_NUMBER_VC_TEMPLATE,
-  renderLegalRegistrationNumberCredential,
-  VERIFIABLE_PRESENTATION_TEMPLATE,
-  renderVerifiablePresentation,
-  createVcJwt,
   getTrezorAddress,
   signTrezorMessage,
   signTrezorTransaction,
   signAndBroadcastTx
 } from '../services/crypto';
+import {
+  credentialSetLocation,
+  locationFromDid,
+  decodeJwt,
+  fetchPublishedCredentialSet,
+  verifyNotaryCredential,
+  signCredentialSet,
+  notaryTypeForLrnType,
+  normalizeRegistrationValue
+} from '../services/credentialSet';
+import { requestNotaryCredential, resolveDidDocument, resolvePublic } from '../services/api';
+import ENDPOINTS from '../../endpoints.json';
 const confetti = () => {};
+
+// A signed credential as kept in state: its JWT payload plus the JWT itself (no "proof" blocks).
+const credentialFromJwt = (jwt) => {
+  const { header, payload, signature, parts } = decodeJwt(jwt);
+  return { ...payload, _jwt: { jwt: jwt.trim(), header, payload, signature, parts: { headerB64: parts[0], payloadB64: parts[1], signatureB64: parts[2] } } };
+};
 
 const AppContext = createContext(null);
 
@@ -459,6 +474,9 @@ export const AppProvider = ({ children }) => {
   const [complianceVC, setComplianceVC] = useState(null);
   const [legalPersonJwt, setLegalPersonJwt] = useState(null);
   const [isCredentialsSigned, setIsCredentialsSigned] = useState(false);
+  // { did, baseUrl, n, didDocument, certPem, validity: { validFrom, validUntil, limitedBy } } of the signed set
+  const [credentialSetInfo, setCredentialSetInfo] = useState(null);
+  const [credentialError, setCredentialError] = useState(null);
 
   // Verifiable Credentials & Presentation (Web3 Key Pair)
   const [web3LegalPersonVC, setWeb3LegalPersonVC] = useState(null);
@@ -467,11 +485,9 @@ export const AppProvider = ({ children }) => {
   const [web3PresentationVP, setWeb3PresentationVP] = useState(null);
   const [web3ComplianceVC, setWeb3ComplianceVC] = useState(null);
 
-  // Credential Sub-identifier / Index State (index 0 = 'main' by default; 1, 2, ... or custom)
+  // Credentials folder number n: the set lives at https://<domain>/credentials/<n>/
   const [credentialSubpath, setCredentialSubpathState] = useState(() => {
-    const saved = localStorage.getItem('gaia_danube_subpath');
-    if (!saved || saved === '0') return 'main';
-    return saved;
+    return normalizeCredentialIndex(localStorage.getItem('gaia_danube_subpath')) || '1';
   });
 
   // Credential Validity / Expiration Duration in Months (3, 6, 12 months)
@@ -487,76 +503,44 @@ export const AppProvider = ({ children }) => {
     return val;
   }, []);
 
+  // Domain of the DID: the certificate's own domain only (never a guessed or default one).
+  const didDomain = normalizeDomain(certDomain) || parseCredentialsDid(didWeb)?.domain || '';
+
   const updateCredentialSubpath = useCallback((subpath, customDomain = null) => {
-    const rawClean = (subpath !== undefined && subpath !== null ? subpath.toString() : '')
-      .trim()
-      .replace(/^\/+|\/+$/g, '')
-      .replace(/[^a-zA-Z0-9_\-\.]/g, '');
-    const cleanSub = (!rawClean || rawClean === '0' || rawClean === 'main') ? 'main' : rawClean;
-    setCredentialSubpathState(cleanSub);
-    localStorage.setItem('gaia_danube_subpath', cleanSub);
-
-    const domain = customDomain || certDomain || (didWeb ? didWeb.replace(/^did:web:/, '').split(':')[0] : 'zertifier.com');
-    const newDid = buildDidWeb(domain, cleanSub);
+    const n = normalizeCredentialIndex(subpath);
+    if (!n) return didWeb;
+    setCredentialSubpathState(n);
+    localStorage.setItem('gaia_danube_subpath', n);
+    const newDid = buildDidWeb(customDomain || didDomain, n);
     setDidWeb(newDid);
-    const newDocUrl = didWebToDocumentUrl(newDid);
-    setLrnVcUri(newDocUrl);
+    setLrnVcUri(newDid ? didWebToDocumentUrl(newDid) : '');
     return newDid;
-  }, [certDomain, didWeb]);
+  }, [didDomain, didWeb]);
 
-  // Keep didWeb, lrnVcUri, and credentialSubpath in sync with Gaia-X Danube format:
-  // did:web:<domain>:docs:danube:<org>:<main|index> -> https://<domain>/docs/danube/<org>/<main|index>/did.json
+  // Keep didWeb = did:web:<certificate domain>:credentials:<n>; anything else (an old docs:danube DID,
+  // one stored on-chain or in localStorage) is replaced, or cleared when there is no domain.
   useEffect(() => {
-    if (didWeb && didWeb.startsWith('did:web:')) {
-      const parts = didWeb.replace(/^did:web:/, '').split(':').filter(s => s && s !== '.well-known' && s !== 'did.json');
-      const domain = parts[0] || certDomain || 'zertifier.com';
-      const hasDanubeDocsPath = parts.length >= 5 && parts[1] === 'docs' && parts[2] === 'danube';
-
-      if (!hasDanubeDocsPath) {
-        // Legacy Loire (:v2:3) or non-Danube DID -> migrate cleanly to Danube index 0 ('main') or current Danube subpath
-        const normalizedDid = buildDidWeb(domain, credentialSubpath || 'main');
-        if (normalizedDid !== didWeb) {
-          setDidWeb(normalizedDid);
-          setLrnVcUri(didWebToDocumentUrl(normalizedDid));
-          return;
-        }
-      }
-
-      const leafSeg = parts[parts.length - 1];
-      const normalizedLeaf = (!leafSeg || leafSeg === '0') ? 'main' : leafSeg;
-      if (normalizedLeaf && normalizedLeaf !== credentialSubpath) {
-        setCredentialSubpathState(normalizedLeaf);
-        localStorage.setItem('gaia_danube_subpath', normalizedLeaf);
-      }
-
-      // Ensure lrnVcUri matches the DID document URL
-      const expectedUrl = didWebToDocumentUrl(didWeb);
-      if (expectedUrl && lrnVcUri !== expectedUrl) {
-        setLrnVcUri(expectedUrl);
-      }
+    const expected = buildDidWeb(didDomain, credentialSubpath);
+    if (didWeb !== expected) {
+      setDidWeb(expected);
+      setLrnVcUri(expected ? didWebToDocumentUrl(expected) : '');
     }
-  }, [didWeb, certDomain, credentialSubpath, lrnVcUri]);
+  }, [didWeb, didDomain, credentialSubpath]);
 
-  // When didWeb changes, update issuers in existing VCs
+  // Signed credentials belong to one DID: if the DID changes they are dropped, never re-labelled.
   useEffect(() => {
-    if (didWeb) {
-      const updateVcIssuer = (vc) => {
-        if (!vc) return vc;
-        const copy = JSON.parse(JSON.stringify(vc));
-        if (copy.issuer && copy.issuer.startsWith('did:web:')) {
-          copy.issuer = didWeb;
-        }
-        if (copy.proof?.verificationMethod && copy.proof.verificationMethod.startsWith('did:web:')) {
-          copy.proof.verificationMethod = `${didWeb}#key-1`;
-        }
-        return copy;
-      };
-
-      setLegalPersonVC(prev => updateVcIssuer(prev));
-      setIssuerTermsVC(prev => updateVcIssuer(prev));
-      setPresentationVP(prev => updateVcIssuer(prev));
+    const signedFor = legalPersonVC?._jwt?.payload?.issuer || legalPersonVC?.issuer;
+    if (signedFor && signedFor !== didWeb) {
+      setLegalPersonVC(null);
+      setLegalPersonJwt(null);
+      setIssuerTermsVC(null);
+      setNotaryVC(null);
+      setPresentationVP(null);
+      setComplianceVC(null);
+      setCredentialSetInfo(null);
+      setIsCredentialsSigned(false);
     }
-  }, [didWeb]);
+  }, [didWeb, legalPersonVC]);
 
   // DAO State Variables
   const [daoContractAddress, setDaoContractAddress] = useState(() => {
@@ -591,183 +575,32 @@ export const AppProvider = ({ children }) => {
 
 
 
-  // Clearing Houses (Validated Gaia-X Danube v3 Compliance Dispatchers + Danube-compatible GXDCH v2)
-  // Public keys and DID documents MUST NOT be simulated or fabricated. They must be fetched from the official remote server.
-  const [clearingHouses, setClearingHouses] = useState(() => {
-    const rawList = [
-      {
-        id: 'ch-circular-v3',
-        name: 'Circular Solution Services (Danube v3 · Accredited)',
-        legalName: 'Circular Solution Services',
-        endpoint: 'https://circularsolution.services/gxdch/compliance-dispatcher/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE',
-        registryEndpoint: 'https://circularsolution.services/gxdch/registry/v2',
-        basicFunctionsEndpoint: 'https://circularsolution.services/gxdch/basic-functions/v3',
-        apiVersion: 'Danube v3',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'Europe (Accredited)',
-        status: 'Active',
-        did: 'did:web:circularsolution.services:gxdch:compliance:v2',
-        didUrl: 'https://circularsolution.services/gxdch/compliance/v2/did.json',
-        isProduction: true,
-        validatedResult: '201 Created · TRUSTED 3/3 Basic Functions v3'
-      },
-      {
-        id: 'ch-cloudcarib-v3',
-        name: 'CloudCarib / CDA (Danube v3 · Accredited)',
-        legalName: 'CloudCarib / Caribbean Datacenter Association (CDA)',
-        endpoint: 'https://gxdch-nas-dispatcher.cloudcarib.com/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE',
-        registryEndpoint: 'https://registry.lab.gaia-x.eu/v2',
-        apiVersion: 'Danube v3',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'International (Accredited)',
-        status: 'Active',
-        did: 'did:web:gxdch-nas-dispatcher.cloudcarib.com',
-        didUrl: 'https://gxdch-nas-dispatcher.cloudcarib.com/.well-known/did.json',
-        isProduction: true,
-        validatedResult: '201 Created · gx:ParticipantComplianceCredential'
-      },
-      {
-        id: 'ch-gaiax-lab-v3',
-        name: 'Gaia-X Lab (Danube v3 · Official Staging)',
-        legalName: 'Gaia-X European Association for Data and Cloud AISBL',
-        endpoint: 'https://compliance-dispatcher.lab.gaia-x.eu/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE',
-        registryEndpoint: 'https://registry.lab.gaia-x.eu/v2',
-        basicFunctionsEndpoint: 'https://basic-functions.lab.gaia-x.eu/v3',
-        apiVersion: 'Danube v3',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'Europe (Official Staging)',
-        status: 'Active',
-        did: 'did:web:compliance.lab.gaia-x.eu:v2',
-        didUrl: 'https://compliance.lab.gaia-x.eu/v2/did.json',
-        vatId: 'BE0762747721',
-        isProduction: true,
-        validatedResult: '201 Created · gx:ParticipantComplianceCredential'
-      },
-      {
-        id: 'ch-pfalzkom-v2',
-        name: 'Pfalzkom (GXDCH v2 · Germany · Accredited)',
-        legalName: 'Pfalzkom GmbH',
-        endpoint: 'https://compliance.pfalzkom-gxdch.de/v2/api/credential-offers/standard-compliance',
-        registryEndpoint: 'https://registry.pfalzkom-gxdch.de/v2',
-        basicFunctionsEndpoint: 'https://basic-functions.pfalzkom-gxdch.de/v3',
-        apiVersion: 'GXDCH v2 (Danube-compat)',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'Germany',
-        status: 'Active',
-        did: 'did:web:compliance.pfalzkom-gxdch.de:v2',
-        didUrl: 'https://compliance.pfalzkom-gxdch.de/v2/did.json',
-        isProduction: true,
-        validatedResult: '201 Created · TRUSTED Basic Functions v3'
-      },
-      {
-        id: 'ch-deltadao-v2',
-        name: 'deltaDAO (GXDCH v2 · Germany · Accredited)',
-        legalName: 'deltaDAO AG',
-        endpoint: 'https://www.delta-dao.com/compliance/v2/api/credential-offers/standard-compliance',
-        registryEndpoint: 'https://www.delta-dao.com/registry/v2',
-        apiVersion: 'GXDCH v2 (Danube-compat)',
-        credentialType: 'gx:LabelCredential (2.15.0 · CD4.0.0)',
-        region: 'Germany',
-        status: 'Active',
-        did: 'did:web:www.delta-dao.com:compliance:v2',
-        didUrl: 'https://www.delta-dao.com/compliance/v2/did.json',
-        vatId: 'DE344775464',
-        isProduction: true,
-        validatedResult: '201 Created · TRUSTED Basic Functions v3'
-      },
-      {
-        id: 'ch-tsystems-v2',
-        name: 'T-Systems / Telekom (GXDCH v2 · Germany · Accredited)',
-        legalName: 'T-Systems International GmbH',
-        endpoint: 'https://gx-compliance.gxdch.dih.telekom.com/v2/api/credential-offers/standard-compliance',
-        registryEndpoint: 'https://gx-registry.gxdch.dih.telekom.com/v2',
-        apiVersion: 'GXDCH v2 (Danube-compat)',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'Germany',
-        status: 'Active',
-        did: 'did:web:gx-compliance.gxdch.dih.telekom.com:v2',
-        didUrl: 'https://gx-compliance.gxdch.dih.telekom.com/v2/did.json',
-        isProduction: true,
-        validatedResult: '201 Created · gx:ParticipantComplianceCredential'
-      },
-      {
-        id: 'ch-cispe-v2',
-        name: 'CISPE (GXDCH v2 · Belgium/France)',
-        legalName: 'CISPE (Cloud Infrastructure Services Providers in Europe)',
-        endpoint: 'https://compliance.cispe.gxdch.clouddataengine.io/v2/api/credential-offers/standard-compliance',
-        registryEndpoint: 'https://registry.lab.gaia-x.eu/v2',
-        apiVersion: 'GXDCH v2 (Danube-compat)',
-        credentialType: 'gx:ParticipantComplianceCredential (2.16.0 · CD4.0.0)',
-        region: 'Belgium / France',
-        status: 'Active',
-        did: 'did:web:compliance.cispe.gxdch.clouddataengine.io:v2',
-        didUrl: 'https://compliance.cispe.gxdch.clouddataengine.io/v2/did.json',
-        isProduction: true,
-        validatedResult: '201 Created · TRUSTED'
-      }
-    ];
-
-    return rawList.map(ch => ({
-      ...ch,
-      didUrl: ch.didUrl || didWebToDocumentUrl(ch.did),
-      publicKeyPem: null,
-      publicKeyJwk: null,
-      didDocument: null,
-      fetchStatus: 'idle', // 'idle' | 'loading' | 'fetched' | 'error'
-      fetchError: null
-    }));
+  // Clearing Houses and notaries: the allowlist in endpoints.json (the backend only relays to these),
+  // plus display details. Public keys and DID documents are fetched live, never made up.
+  const ENDPOINT_DETAILS = {
+    'ch-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany', apiVersion: 'GXDCH v2', credentialType: 'gx:LabelCredential', vatId: 'DE344775464' },
+    'ch-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany', apiVersion: 'GXDCH v2', credentialType: 'gx:ParticipantComplianceCredential' },
+    'ch-cispe-v2': { legalName: 'CISPE (Cloud Infrastructure Services Providers in Europe)', region: 'Belgium / France', apiVersion: 'GXDCH v2', credentialType: 'gx:ParticipantComplianceCredential' },
+    'notary-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany' },
+    'notary-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany' },
+    'notary-cispe-v2': { legalName: 'CISPE', region: 'Belgium / France' }
+  };
+  const withDetails = (entry) => ({
+    status: 'Active',
+    isProduction: true,
+    ...ENDPOINT_DETAILS[entry.id],
+    ...entry,
+    didUrl: didWebToDocumentUrl(entry.did),
+    publicKeyPem: null,
+    publicKeyJwk: null,
+    didDocument: null,
+    fetchStatus: 'idle', // 'idle' | 'loading' | 'fetched' | 'error'
+    fetchError: null
   });
+  const [clearingHouses, setClearingHouses] = useState(() => ENDPOINTS.clearingHouses.map(withDetails));
   const [selectedCH, setSelectedCH] = useState('ch-deltadao-v2');
 
-  // Gaia-X Registration Notaries (v2 layer, compatible with Danube)
-  // Public keys and DID documents MUST NOT be simulated or fabricated. They must be fetched from the official remote server.
-  const [notaries, setNotaries] = useState(() => {
-    const rawList = [
-      {
-        id: 'notary-deltadao-v2',
-        name: 'deltaDAO Registration Notary (v2 · Danube Validated)',
-        legalName: 'deltaDAO AG',
-        endpoint: 'https://www.delta-dao.com/notary/v2',
-        region: 'Germany',
-        status: 'Active',
-        did: 'did:web:www.delta-dao.com:notary:v2',
-        didUrl: 'https://www.delta-dao.com/notary/v2/did.json',
-        isProduction: true
-      },
-      {
-        id: 'notary-lab-v2',
-        name: 'Gaia-X Lab Registration Notary (v2 Production)',
-        legalName: 'Gaia-X European Association for Data and Cloud AISBL',
-        endpoint: 'https://registrationnumber.notary.lab.gaia-x.eu/v2',
-        region: 'Europe (Federated)',
-        status: 'Active',
-        did: 'did:web:registrationnumber.notary.lab.gaia-x.eu:v2',
-        didUrl: 'https://registrationnumber.notary.lab.gaia-x.eu/v2/did.json',
-        isProduction: true
-      },
-      {
-        id: 'notary-pfalzkom-v2',
-        name: 'Pfalzkom Registration Notary (v2)',
-        legalName: 'Pfalzkom GmbH',
-        endpoint: 'https://registrationnumber.notary.pfalzkom-gxdch.de/v2',
-        region: 'Germany',
-        status: 'Active',
-        did: 'did:web:registrationnumber.notary.pfalzkom-gxdch.de:v2',
-        didUrl: 'https://registrationnumber.notary.pfalzkom-gxdch.de/v2/did.json',
-        isProduction: true
-      }
-    ];
-
-    return rawList.map(notary => ({
-      ...notary,
-      didUrl: notary.didUrl || didWebToDocumentUrl(notary.did),
-      publicKeyPem: null,
-      publicKeyJwk: null,
-      didDocument: null,
-      fetchStatus: 'idle', // 'idle' | 'loading' | 'fetched' | 'error'
-      fetchError: null
-    }));
-  });
+  const [notaries, setNotaries] = useState(() => ENDPOINTS.notaries.map(withDetails));
   const [selectedNotary, setSelectedNotary] = useState('notary-deltadao-v2');
 
   // Danube Basic Functions v3 & Trust Anchor Registries v2
@@ -802,66 +635,8 @@ export const AppProvider = ({ children }) => {
       }
       const data = await res.json();
       if (data.success) {
-        // Merge clearing houses, preserving already inspected keys/documents
-        if (Array.isArray(data.clearingHouses)) {
-          setClearingHouses(prev => {
-            const existingMap = new Map(prev.map(item => [item.id, item]));
-            return data.clearingHouses.map(ch => {
-              const existing = existingMap.get(ch.id);
-              if (existing) {
-                return {
-                  ...ch,
-                  didUrl: existing.didUrl || ch.didUrl || didWebToDocumentUrl(ch.did),
-                  publicKeyPem: existing.publicKeyPem || null,
-                  publicKeyJwk: existing.publicKeyJwk || null,
-                  didDocument: existing.didDocument || null,
-                  fetchStatus: existing.fetchStatus || 'idle',
-                  fetchError: existing.fetchError || null
-                };
-              }
-              return {
-                ...ch,
-                didUrl: ch.didUrl || didWebToDocumentUrl(ch.did),
-                publicKeyPem: null,
-                publicKeyJwk: null,
-                didDocument: null,
-                fetchStatus: 'idle',
-                fetchError: null
-              };
-            });
-          });
-        }
-
-        // Merge notaries, preserving already inspected keys/documents
-        if (Array.isArray(data.notaries)) {
-          setNotaries(prev => {
-            const existingMap = new Map(prev.map(item => [item.id, item]));
-            return data.notaries.map(notary => {
-              const existing = existingMap.get(notary.id);
-              if (existing) {
-                return {
-                  ...notary,
-                  didUrl: existing.didUrl || notary.didUrl || didWebToDocumentUrl(notary.did),
-                  publicKeyPem: existing.publicKeyPem || null,
-                  publicKeyJwk: existing.publicKeyJwk || null,
-                  didDocument: existing.didDocument || null,
-                  fetchStatus: existing.fetchStatus || 'idle',
-                  fetchError: existing.fetchError || null
-                };
-              }
-              return {
-                ...notary,
-                didUrl: notary.didUrl || didWebToDocumentUrl(notary.did),
-                publicKeyPem: null,
-                publicKeyJwk: null,
-                didDocument: null,
-                fetchStatus: 'idle',
-                fetchError: null
-              };
-            });
-          });
-        }
-
+        // Notaries and Clearing Houses stay the endpoints.json allowlist: the backend only relays
+        // to those ids, so the registry's lists are not merged in.
         if (Array.isArray(data.basicFunctionsNodes)) {
           setBasicFunctionsNodes(data.basicFunctionsNodes);
         }
@@ -1198,8 +973,7 @@ export const AppProvider = ({ children }) => {
 
         if (!cancelled && onChainPem && !x509Cert?.content) {
           const certInfo = handleCertUpload('fullchain.pem', onChainPem);
-          const isOnChainDanube = onChainDid && onChainDid.includes(':docs:danube:');
-          const finalDid = isOnChainDanube ? onChainDid : (certInfo?.computedDid || didWeb);
+          const finalDid = adoptDid(onChainDid, certInfo);
           if (finalDid) {
             setDidWeb(finalDid);
           }
@@ -1973,7 +1747,7 @@ export const AppProvider = ({ children }) => {
 
     setTermsHash(OFFICIAL_LOIRE_TERMS_HASH);
 
-    setX509Cert({
+    const certInfoObj = {
       filename,
       content: pem,
       hash,
@@ -1982,20 +1756,16 @@ export const AppProvider = ({ children }) => {
       evSslWarning: details?.evSslWarning || null,
       keyType: details?.keyType || 'RSA',
       curve: details?.curve || 'RSA-2048',
-      publicKeyJwk: details?.publicKeyJwk || null
-    });
+      publicKeyJwk: details?.publicKeyJwk || null,
+      notAfter: details?.validityNotAfter || null
+    };
+    setX509Cert(certInfoObj);
 
-    let computedDid = '';
-    if (details && details.webDomain) {
-      const cleanDomain = details.webDomain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^\*\./, '');
-      computedDid = buildDidWeb(cleanDomain, credentialSubpath);
-      setDidWeb(computedDid);
-      setLrnVcUri(didWebToDocumentUrl(computedDid));
-    } else {
-      computedDid = buildDidWeb(`${hash}.mydid.info`, credentialSubpath);
-      setDidWeb(computedDid);
-      setLrnVcUri(didWebToDocumentUrl(computedDid));
-    }
+    // The DID's domain must be one the certificate names; without one there is no DID.
+    const certDomainName = normalizeDomain((details?.certDnsNames || [])[0]);
+    const computedDid = buildDidWeb(certDomainName, credentialSubpath);
+    setDidWeb(computedDid);
+    setLrnVcUri(computedDid ? didWebToDocumentUrl(computedDid) : '');
 
     // Set LRN Type dynamically based on certificate details
     if (details && details.lrnType) {
@@ -2005,7 +1775,7 @@ export const AppProvider = ({ children }) => {
     }
 
     if (details) {
-      setOrgName(details.orgName || 'MYCOMPANY SL');
+      setOrgName(details.orgName || '');
       const countryCode = details.country || 'ES';
       setHqCountry(countryCode);
       setLegalCountry(countryCode);
@@ -2013,23 +1783,20 @@ export const AppProvider = ({ children }) => {
       setCertIssuer(details.issuer);
       setCertStreet(details.streetAddress);
       setCertLocality(details.locality);
-      setCertDomain(details.webDomain);
+      setCertDomain(certDomainName);
       
-      if (details.registrationNumber) {
-        setLrnValue(details.registrationNumber);
-      } else {
-        setLrnValue('123456789X');
-      }
+      // No placeholder number: a made-up value would be sent to the notary.
+      setLrnValue(details.registrationNumber || '');
     } else {
-      setOrgName('MYCOMPANY SL');
+      setOrgName('');
       setHqCountry('ES');
       setLegalCountry('ES');
-      setLrnValue('123456789X');
+      setLrnValue('');
       setCertNotBefore(new Date().toISOString().split('T')[0]);
       setCertIssuer('CN=ACCV-CA2, O=Autoritat de Certificació de la Comunitat Valenciana, C=ES');
       setCertStreet('Carrer del Doctor Ferran, 12');
       setCertLocality('Girona');
-      setCertDomain('mycompany.com');
+      setCertDomain('');
     }
 
     // Automatically register the certificate on mydid.info programmatic endpoint
@@ -2064,17 +1831,7 @@ export const AppProvider = ({ children }) => {
       isEV,
       isEvSsl,
       computedDid,
-      x509Cert: {
-        filename,
-        content: pem,
-        hash,
-        isEV,
-        isEvSsl,
-        evSslWarning: details?.evSslWarning || null,
-        keyType: details?.keyType || 'RSA',
-        curve: details?.curve || 'RSA-2048',
-        publicKeyJwk: details?.publicKeyJwk || null
-      }
+      x509Cert: certInfoObj
     };
   };
 
@@ -2102,451 +1859,218 @@ export const AppProvider = ({ children }) => {
     }
   }, [rsaKeys, x509Cert?.curve, x509Cert?.publicKeyJwk?.crv, signTerms]);
 
-  // Generate Credentials & Sign (calling real Notary API where possible)
+  // A DID stored elsewhere (on-chain, an older session) is kept only if it is a credentials DID
+  // on the certificate's own domain; otherwise the DID is rebuilt from the certificate.
+  const adoptDid = (candidateDid, certInfo) => {
+    const candidate = parseCredentialsDid(candidateDid);
+    const fromCert = parseCredentialsDid(certInfo?.computedDid);
+    if (candidate && fromCert && candidate.domain === fromCert.domain) {
+      return updateCredentialSubpath(candidate.n, candidate.domain);
+    }
+    return certInfo?.computedDid || '';
+  };
+
+  // The private key that belongs to the certificate: the vault may hold a P-256 and a P-384 key.
+  const certificateSigningKey = (keys, certPem) => {
+    const certJwk = extractJwkFromCertificate(certPem);
+    const candidates = [keys?.privateKeyPem, keys?.p384?.privateKeyPem].filter(Boolean);
+    const match = candidates.find(pem => {
+      try {
+        return samePublicKey(publicJwkFromPrivateKey(pem), certJwk);
+      } catch {
+        return false;
+      }
+    });
+    if (!match) {
+      throw new Error("The active key is not the certificate's key. Import the certificate's private key in Keys first.");
+    }
+    return match;
+  };
+
+  // Asks an allowlisted notary for the registration number credential and accepts it only if it checks out.
+  // The expected issuer is always the DID of the notary that answered.
+  const fetchVerifiedNotaryCredential = async (notaryEntry, location, type, value) => {
+    const res = await requestNotaryCredential({
+      notaryId: notaryEntry.id,
+      type,
+      value,
+      vcId: location.notaryVcId,
+      subjectId: location.notarySubjectId
+    });
+    if (!res.ok) {
+      let detail = res.text.slice(0, 300);
+      try {
+        detail = JSON.parse(res.text).error || detail;
+      } catch {
+        // not JSON: keep the text
+      }
+      throw new Error(`${notaryEntry.name} answered HTTP ${res.status}: ${detail}`);
+    }
+    return verifyNotaryCredential(res.text, {
+      notaryDid: notaryEntry.did,
+      vcId: location.notaryVcId,
+      subjectId: location.notarySubjectId,
+      type,
+      value
+    }, { resolveDidDocument });
+  };
+
+  // Signs the credential set of didWeb (https://<domain>/credentials/<n>/):
+  //  1. the registration number credential comes from the selected notary (or options.notaryJwt),
+  //     and is used only if it verifies; a still-valid one for the same set is reused;
+  //  2. legal person, terms and conditions and the presentation are signed with the certificate's key.
+  // If anything fails, nothing new is signed: credentialError says why and null is returned.
   const generateCredentials = async (options = {}) => {
     const effectiveKeys = options.rsaKeys || rsaKeys;
     const effectiveDid = options.didWeb || didWeb;
-    if (!effectiveKeys || !effectiveDid) return null;
-
     const certObj = options.x509Cert || x509Cert;
-    const isP384 = (certObj?.curve || '').includes('384') || certObj?.publicKeyJwk?.crv === 'P-384' || effectiveKeys?.jwk?.crv === 'P-384';
-    const activePrivPem = isP384
-      ? (effectiveKeys.jwk?.crv === 'P-384' ? effectiveKeys.privateKeyPem : (effectiveKeys.p384?.privateKeyPem || effectiveKeys.privateKeyPem))
-      : effectiveKeys.privateKeyPem;
-    const cryptosuite = isP384 ? 'ecdsa-rdfc-2019' : 'rands-2023';
+    if (!effectiveKeys || !certObj?.content) return null;
 
-    const effectiveOrgName = options.orgName || orgName || 'MYCOMPANY SL';
-    const effectiveHqCountry = options.hqCountry || hqCountry || 'ES';
-    const effectiveLegalCountry = options.legalCountry || legalCountry || 'ES';
-    const effectiveLrnValue = options.lrnValue || lrnValue || '123456789X';
-    const effectiveLrnType = options.lrnType || lrnType || 'vatID';
-    const effectiveTermsHash = options.termsHash || termsHash || OFFICIAL_LOIRE_TERMS_HASH_256;
-
-    const baseId = `https://wizard.lab.gaia-x.eu//api/credentials`;
-    const now = new Date();
-    const validFrom = now.toISOString();
-    const effectiveValidityMonths = Number(options.validityMonths || credentialValidityMonths || 6);
-    const expiryDate = new Date(now.getTime());
-    expiryDate.setMonth(expiryDate.getMonth() + effectiveValidityMonths);
-    const validUntil = expiryDate.toISOString();
-
-    // 1. Legal Person Credential (from gx:LegalPerson template)
-    const effectiveCountry = effectiveHqCountry || effectiveLegalCountry || 'ES';
-    const lp = renderLegalPersonCredential({
-      did: effectiveDid,
-      company_name: effectiveOrgName,
-      country_code: effectiveCountry,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-
-    // 2. Issuer Terms and Conditions Credential (from gx:Issuer template)
-    const tc = renderTermsAndConditionsCredential({
-      did: effectiveDid,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-
-    // Create signatures for LP and TC (Gaia-X key: P-384 or P-256)
-    const lpString = JSON.stringify(lp, null, 2);
-    const tcString = JSON.stringify(tc, null, 2);
-
-    // Generate standard W3C VC-JWT for LegalPerson (Header, Payload, Signature)
-    const lpJwt = createVcJwt({
-      credential: lp,
-      issuerDid: effectiveDid,
-      keyId: `${effectiveDid}#X509-JWK`,
-      privateKeyPem: activePrivPem,
-      isP384: isP384
-    });
-
-    const signedLp = {
-      ...lp,
-      "_jwt": lpJwt,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": cryptosuite,
-        "verificationMethod": `${effectiveDid}#X509-JWK`,
-        "created": new Date().toISOString(),
-        "proofValue": signWithP256(lpString, activePrivPem)
-      }
-    };
-
-    const tcJwt = createVcJwt({
-      credential: tc,
-      issuerDid: effectiveDid,
-      keyId: `${effectiveDid}#X509-JWK`,
-      privateKeyPem: activePrivPem,
-      isP384: isP384
-    });
-
-    const signedTc = {
-      ...tc,
-      "_jwt": tcJwt,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": cryptosuite,
-        "verificationMethod": `${effectiveDid}#X509-JWK`,
-        "created": new Date().toISOString(),
-        "proofValue": signWithP256(tcString, activePrivPem)
-      }
-    };
-
-    // Create signatures for LP and TC (Web3)
-    const childAddr = web3Keys?.address || '';
-    const activeChain = actualChainId || selectedNetwork?.chainId || 10;
-    const web3IssuerDid = deriveDidPkh(childAddr, activeChain);
-    const web3Method = `${web3IssuerDid}#key-1`;
-
-    const web3LpBase = renderLegalPersonCredential({
-      did: web3IssuerDid,
-      company_name: effectiveOrgName,
-      country_code: effectiveCountry,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-    const web3TcBase = renderTermsAndConditionsCredential({
-      did: web3IssuerDid,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-
-    const web3LpString = JSON.stringify(web3LpBase, null, 2);
-    const web3TcString = JSON.stringify(web3TcBase, null, 2);
-
-    const web3SignedLp = {
-      ...web3LpBase,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": "ecdsa-secp256k1-2019",
-        "verificationMethod": web3Method,
-        "created": new Date().toISOString(),
-        "proofValue": web3Keys?.privateKey ? signWithWeb3(web3LpString, web3Keys.privateKey) : ""
-      }
-    };
-
-    const web3SignedTc = {
-      ...web3TcBase,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": "ecdsa-secp256k1-2019",
-        "verificationMethod": web3Method,
-        "created": new Date().toISOString(),
-        "proofValue": web3Keys?.privateKey ? signWithWeb3(web3TcString, web3Keys.privateKey) : ""
-      }
-    };
-
-    // 3. Notary Credential (Fetch from real Gaia-X Lab Notary endpoint)
-    const notaryId = `${baseId}/${crypto.randomUUID ? crypto.randomUUID() : '92e072a4-0ae0-4fea-9938-7a4187d00cc2'}`;
-    let notary = null;
-    let cleanLrn = effectiveLrnValue ? effectiveLrnValue.trim() : '123456789X';
-
-    // Determine path based on lrnType
-    let typePath = 'vat-id';
-    if (effectiveLrnType === 'eori') typePath = 'eori';
-    if (effectiveLrnType === 'leiCode') typePath = 'lei-code';
-    if (effectiveLrnType === 'taxId' || effectiveLrnType === 'taxID') typePath = 'tax-id';
-
-    // Normalize VAT ID for official Gaia-X Notary v2 (e.g. VATES-B05303755 or B05303755 -> ESB05303755)
-    if (typePath === 'vat-id' && cleanLrn && cleanLrn !== '123456789X') {
-      const stripped = cleanLrn.replace(/^VAT/i, '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-      cleanLrn = /^[A-Z]{2}[A-Z0-9]+$/.test(stripped) ? stripped : `${(effectiveCountry || 'ES').toUpperCase()}${stripped}`;
-    }
-
-    const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
-    const isProdCH = currentCH ? currentCH.isProduction !== false : true;
-    const currentNotary = notaries.find(n => n.id === selectedNotary) || notaries[0];
-    const notaryBaseUrl = currentNotary.endpoint;
-    const notaryIssuer = currentNotary.did;
-    const notaryMethod = `${notaryIssuer}#X509-JWK`;
-
-    const notaryBase = renderLegalRegistrationNumberCredential({
-      did: effectiveDid,
-      notarydid: notaryIssuer,
-      vatid: cleanLrn,
-      country_code: effectiveCountry,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-
-    const web3NotaryBase = renderLegalRegistrationNumberCredential({
-      did: web3IssuerDid,
-      notarydid: notaryIssuer,
-      vatid: cleanLrn,
-      country_code: effectiveCountry,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil
-    });
-
-    const targetDocBase = (didWebToDocumentUrl(effectiveDid) || ZERTIFIER_DANUBE_CREDENTIALS.didDocument).replace(/\/did\.json$/, '');
-    const notaryVcId = `${targetDocBase}/legalRegistrationNumber.jwt`;
-    const notarySubjectId = lp.credentialSubject?.['gx:registrationNumber']?.id || `${effectiveDid}#registration-number`;
-    const targetUrl = `${notaryBaseUrl}/registration-numbers/${typePath}/${encodeURIComponent(cleanLrn)}?vcId=${encodeURIComponent(notaryVcId)}&subjectId=${encodeURIComponent(notarySubjectId)}`;
-
+    setCredentialError(null);
     try {
-      console.log(`[Notary API] Fetching real signed notary VC via proxy from: ${targetUrl}`);
-      let response = await fetch(`/api/proxy-notary?url=${encodeURIComponent(targetUrl)}`);
-      if (!response.ok && !notaryBaseUrl.includes('delta-dao.com')) {
-        const deltaUrl = `https://www.delta-dao.com/notary/v2/registration-numbers/${typePath}/${encodeURIComponent(cleanLrn)}?vcId=${encodeURIComponent(notaryVcId)}&subjectId=${encodeURIComponent(notarySubjectId)}`;
-        console.warn(`[Notary API] Primary notary returned ${response.status}. Retrying with deltaDAO Notary v2: ${deltaUrl}`);
-        response = await fetch(`/api/proxy-notary?url=${encodeURIComponent(deltaUrl)}`);
+      if (!effectiveDid) {
+        throw new Error("No DID: the certificate names no domain (subjectAltName), so there is nowhere to publish the credentials.");
       }
-      if (!response.ok) {
-        // Direct fallback if proxy unavailable
-        response = await fetch(targetUrl);
-      }
-      if (!response.ok) {
-        throw new Error(`HTTP Error ${response.status}: ${response.statusText}`);
-      }
-      const jwtText = (await response.text()).trim();
-      const parts = jwtText.split('.');
-      if (parts.length === 3) {
-        const headerJson = atob(parts[0].replace(/-/g, '+').replace(/_/g, '/'));
-        const header = JSON.parse(headerJson);
-        const payloadJson = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
-        const payload = JSON.parse(payloadJson);
-        const signature = parts[2];
+      const location = locationFromDid(effectiveDid);
+      const privateKeyPem = certificateSigningKey(effectiveKeys, certObj.content);
+      const country = options.hqCountry || hqCountry || options.legalCountry || legalCountry || 'ES';
+      const type = notaryTypeForLrnType(options.lrnType || lrnType);
+      const value = normalizeRegistrationValue(type, options.lrnValue || lrnValue, country);
+      if (!value) throw new Error('The registration number (VAT, LEI, EORI...) is missing.');
+      if (!(options.orgName || orgName)) throw new Error("The organization name is missing (the certificate has no O=).");
 
-        notary = {
-          ...payload,
-          "_jwt": {
-            jwt: jwtText,
-            header,
-            payload,
-            signature,
-            parts: { headerB64: parts[0], payloadB64: parts[1], signatureB64: parts[2] }
-          },
-          "proof": {
-            "type": "JsonWebSignature2020",
-            "verificationMethod": header.kid || notaryMethod,
-            "created": payload.validFrom || new Date().toISOString(),
-            "proofValue": signature
-          }
-        };
-        console.log('[Notary API] Successfully retrieved real signed VC+JWT from Notary');
+      let notary;
+      if (options.notaryJwt) {
+        const { header } = decodeJwt(options.notaryJwt);
+        const issuerEntry = notaries.find(n => n.did === header.iss);
+        if (!issuerEntry) throw new Error(`The credential's issuer ${header.iss} is not a notary in the allowlist.`);
+        notary = await verifyNotaryCredential(options.notaryJwt, {
+          notaryDid: issuerEntry.did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type, value
+        }, { resolveDidDocument });
       } else {
-        throw new Error('Invalid JWT format returned by real Notary API');
-      }
-    } catch (err) {
-      console.warn(`[Notary API] Real Notary API call could not be completed directly via browser (${err.message}). Using standard Gaia-X Loire template for LegalRegistrationNumber.`);
-      const notaryJwt = createVcJwt({
-        credential: notaryBase,
-        issuerDid: notaryIssuer,
-        keyId: notaryMethod,
-        privateKeyPem: activePrivPem,
-        isP384: isP384
-      });
-      notary = {
-        ...notaryBase,
-        "_jwt": notaryJwt,
-        "proof": {
-          "type": "JsonWebSignature2020",
-          "verificationMethod": notaryMethod,
-          "created": validFrom,
-          "proofValue": notaryJwt?.signature || ""
+        const notaryEntry = notaries.find(n => n.id === (options.notaryId || selectedNotary));
+        if (!notaryEntry) throw new Error('Select a registration notary.');
+        if (notaryEntry.types && !notaryEntry.types.includes(type)) {
+          throw new Error(`${notaryEntry.name} does not issue ${type} credentials: choose another notary.`);
         }
-      };
-    }
-
-    const web3NotaryJwt = createVcJwt({
-      credential: web3NotaryBase,
-      issuerDid: notaryIssuer,
-      keyId: notaryMethod,
-      privateKeyPem: activePrivPem,
-      isP384: isP384
-    });
-    const web3SignedNotary = {
-      ...web3NotaryBase,
-      "_jwt": web3NotaryJwt,
-      "proof": {
-        "type": "JsonWebSignature2020",
-        "verificationMethod": notaryMethod,
-        "created": validFrom,
-        "proofValue": web3NotaryJwt?.signature || ""
+        const previous = notaryVC?._jwt?.jwt;
+        const reusable = !options.freshNotary && previous
+          && notaryVC._jwt.header?.iss === notaryEntry.did
+          && notaryVC.credentialSubject?.id === location.notarySubjectId;
+        try {
+          notary = reusable
+            ? await verifyNotaryCredential(previous, {
+                notaryDid: notaryEntry.did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type, value
+              }, { resolveDidDocument })
+            : null;
+        } catch {
+          notary = null; // expired or for another number: ask the notary again
+        }
+        if (!notary) notary = await fetchVerifiedNotaryCredential(notaryEntry, location, type, value);
       }
-    };
 
-    // 4. Verifiable Presentation (VP) - Gaia-X Danube ECDSA (P-384 / ES384 or P-256 / ES256)
-    const vpBase = renderVerifiablePresentation({
-      did: effectiveDid,
-      legalPersonCredential: signedLp,
-      termsAndConditionsCredential: signedTc,
-      legalRegistrationNumberCredential: notary,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil,
-      privateKeyPem: activePrivPem,
-      isP384: isP384
-    });
-
-    const vpJwt = createVcJwt({
-      credential: vpBase,
-      issuerDid: effectiveDid,
-      keyId: `${effectiveDid}#X509-JWK`,
-      privateKeyPem: activePrivPem,
-      isP384: isP384,
-      isPresentation: true
-    });
-
-    const vpString = JSON.stringify(vpBase, null, 2);
-    const vp = {
-      ...vpBase,
-      "_jwt": vpJwt,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": cryptosuite,
-        "verificationMethod": `${effectiveDid}#X509-JWK`,
-        "created": new Date().toISOString(),
-        "proofValue": signWithP256(vpString, activePrivPem)
-      }
-    };
-
-    // 4b. Verifiable Presentation (VP) - Web3
-    const web3VpBase = renderVerifiablePresentation({
-      did: web3IssuerDid,
-      legalPersonCredential: web3SignedLp,
-      termsAndConditionsCredential: web3SignedTc,
-      legalRegistrationNumberCredential: web3SignedNotary,
-      creation_datetime: validFrom,
-      expedition_datetime: validUntil,
-      privateKeyPem: activePrivPem,
-      isP384: isP384
-    });
-
-    const web3VpString = JSON.stringify(web3VpBase, null, 2);
-    const web3Vp = {
-      ...web3VpBase,
-      "proof": {
-        "type": "DataIntegrityProof",
-        "cryptosuite": "ecdsa-secp256k1-2019",
-        "verificationMethod": web3Method,
-        "created": new Date().toISOString(),
-        "proofValue": web3Keys?.privateKey ? signWithWeb3(web3VpString, web3Keys.privateKey) : ""
-      }
-    };
-
-    // Set RSA states
-    setLegalPersonVC(signedLp);
-    setLegalPersonJwt(lpJwt);
-    setIssuerTermsVC(signedTc);
-    setNotaryVC(notary);
-    setPresentationVP(vp);
-    setComplianceVC(null);
-
-    // Set Web3 states
-    setWeb3LegalPersonVC(web3SignedLp);
-    setWeb3IssuerTermsVC(web3SignedTc);
-    setWeb3NotaryVC(web3SignedNotary);
-    setWeb3PresentationVP(web3Vp);
-    setWeb3ComplianceVC(null);
-
-    setIsCredentialsSigned(true);
-
-    if (!options.silent) {
-      confetti({
-        particleCount: 150,
-        spread: 90,
-        origin: { y: 0.5 }
+      const set = await signCredentialSet({
+        location,
+        privateKeyPem,
+        certPem: certObj.content,
+        orgName: options.orgName || orgName,
+        countryCode: country,
+        notary,
+        months: Number(options.validityMonths || credentialValidityMonths || 6)
       });
-    }
 
-    return vp;
-  };
+      const lp = credentialFromJwt(set.legalPerson.jwt);
+      const vp = credentialFromJwt(set.verifiablePresentation.jwt);
+      setLegalPersonVC(lp);
+      setLegalPersonJwt(lp._jwt);
+      setIssuerTermsVC(credentialFromJwt(set.termsAndConditions.jwt));
+      setNotaryVC(credentialFromJwt(set.legalRegistrationNumber.jwt));
+      setPresentationVP(vp);
+      setComplianceVC(null);
+      setCredentialSetInfo({
+        did: location.did,
+        n: location.n,
+        baseUrl: location.baseUrl,
+        didDocument: set.didDocument,
+        certPem: set.certPem,
+        validity: set.validity
+      });
+      // The did:pkh "web3" variant had no real signatures; it is no longer produced.
+      setWeb3LegalPersonVC(null);
+      setWeb3IssuerTermsVC(null);
+      setWeb3NotaryVC(null);
+      setWeb3PresentationVP(null);
+      setWeb3ComplianceVC(null);
+      setIsCredentialsSigned(true);
 
-  // Import authentic Notary Credential (JSON or JWT) issued by real Notary API
-  const importNotaryCredential = (rawInput) => {
-    try {
-      let parsed = null;
-      const trimmed = (rawInput || '').trim();
-      if (!trimmed) throw new Error('Input is empty');
-
-      if (trimmed.startsWith('{')) {
-        parsed = JSON.parse(trimmed);
-      } else if (trimmed.split('.').length === 3) {
-        // JWT
-        const parts = trimmed.split('.');
-        const payloadJson = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'));
-        const payload = JSON.parse(payloadJson);
-        const currentNotary = notaries.find(n => n.id === selectedNotary) || notaries[0];
-        parsed = {
-          ...payload,
-          proof: {
-            type: "JsonWebSignature2020",
-            verificationMethod: `${currentNotary.did}#X509-JWK`,
-            created: payload.validFrom || new Date().toISOString(),
-            proofValue: parts[2]
-          }
-        };
-      } else {
-        throw new Error('Unsupported format. Please provide a valid Verifiable Credential JSON or JWT string.');
+      if (!options.silent) {
+        confetti({
+          particleCount: 150,
+          spread: 90,
+          origin: { y: 0.5 }
+        });
       }
-
-      setNotaryVC(parsed);
-      setWeb3NotaryVC(parsed);
-
-      // Rebuild presentation VP if legalPersonVC and issuerTermsVC are present
-      if (legalPersonVC && issuerTermsVC && rsaKeys) {
-        const vpId = `https://wizard.lab.gaia-x.eu//api/credentials/${crypto.randomUUID ? crypto.randomUUID() : '463de07a-936f-466a-89e5-9810901ad704'}`;
-        const newVp = {
-          "@context": ["https://www.w3.org/ns/credentials/v2"],
-          "type": ["VerifiablePresentation"],
-          "id": vpId,
-          "verifiableCredential": [legalPersonVC, issuerTermsVC, parsed],
-          "proof": {
-            "type": "DataIntegrityProof",
-            "cryptosuite": "rands-2023",
-            "verificationMethod": `${didWeb}#key-1`,
-            "created": new Date().toISOString(),
-            "proofValue": ""
-          }
-        };
-        const vpStr = JSON.stringify(newVp, null, 2);
-        newVp.proof.proofValue = signWithRsa(vpStr, rsaKeys.privateKeyPem);
-        setPresentationVP(newVp);
-      }
-      return { success: true, credential: parsed };
-    } catch (e) {
-      return { success: false, error: e.message };
+      return vp;
+    } catch (err) {
+      console.warn('[Credentials] Not signed:', err.message);
+      setCredentialError(err.message);
+      return null;
     }
   };
 
+  // Uses a registration number credential obtained elsewhere (e.g. a manual notary call).
+  // Only a compact JWT is accepted, with the same checks as a live notary answer.
+  const importNotaryCredential = async (rawInput) => {
+    const jwt = (rawInput || '').trim();
+    if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt)) {
+      return { success: false, error: "Paste the notary's answer as it came: a compact JWT (header.payload.signature)." };
+    }
+    const vp = await generateCredentials({ notaryJwt: jwt, silent: true });
+    return vp ? { success: true, credential: decodeJwt(jwt).payload } : { success: false, error: 'See the error above.' };
+  };
 
-
-  // Load live production Gaia-X Danube credentials bundle (e.g. Zertifier FNMT EV-SSL 2026 ES384)
+  // Loads a published set (https://<domain>/credentials/<n>/) to look at it or submit it.
+  // Every file is checked: our JWTs against the published did.json, the notary's against its notary.
   const loadZertifierDanubeProduction = useCallback(async (baseUrl = ZERTIFIER_DANUBE_CREDENTIALS.baseUrl) => {
-    const response = await fetch('/api/fetch-danube-bundle', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ baseUrl })
+    const m = /^https:\/\/([^/]+)\/credentials\/([1-9][0-9]*)\/?$/.exec(baseUrl || '');
+    if (!m) throw new Error(`Not a credentials folder URL: ${baseUrl}`);
+    const location = credentialSetLocation(m[1], m[2]);
+    const published = await fetchPublishedCredentialSet(location, {
+      fetchText: async (url) => {
+        const res = await resolvePublic(url);
+        if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+        return res.text;
+      },
+      resolveDidDocument,
+      notaries,
+      clearingHouses
     });
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} loading Danube production bundle`);
+    const certInfo = handleCertUpload('cert.pem', published.certPem);
+    if (certInfo?.computedDid && parseCredentialsDid(certInfo.computedDid)?.domain !== location.domain) {
+      throw new Error(`The published certificate does not name ${location.domain}.`);
     }
-    const result = await response.json();
-    if (!result.success || !result.files) {
-      throw new Error(result.message || 'Could not load Danube bundle');
-    }
-    const { files, did } = result;
-    if (files.cert) {
-      handleCertUpload(files.certFilename || 'cert.pem', files.cert);
-    }
-    if (did) {
-      setDidWeb(did);
-      setLrnVcUri(didWebToDocumentUrl(did));
-    }
+    updateCredentialSubpath(location.n, location.domain);
+    const lp = credentialFromJwt(published.jwts.legalPerson);
+    const vp = credentialFromJwt(published.jwts.verifiablePresentation);
     setTermsSigned(true);
-    setLegalPersonVC(files.legalPersonVC);
-    if (files.legalPersonVC?._jwt) {
-      setLegalPersonJwt(files.legalPersonVC._jwt);
-    }
-    setIssuerTermsVC(files.issuerTermsVC);
-    setNotaryVC(files.notaryVC);
-    setPresentationVP(files.presentationVP ? { ...files.presentationVP, _fromProdBundle: true } : null);
-    if (files.complianceVC) {
-      setComplianceVC(files.complianceVC);
-    }
+    setLegalPersonVC(lp);
+    setLegalPersonJwt(lp._jwt);
+    setIssuerTermsVC(credentialFromJwt(published.jwts.termsAndConditions));
+    setNotaryVC(credentialFromJwt(published.jwts.legalRegistrationNumber));
+    setPresentationVP({ ...vp, _fromProdBundle: true });
+    setComplianceVC(published.compliance ? credentialFromJwt(published.compliance) : null);
+    setCredentialSetInfo({
+      did: location.did,
+      n: location.n,
+      baseUrl: location.baseUrl,
+      didDocument: published.didDocument,
+      certPem: published.certPem,
+      validity: { validFrom: vp.validFrom, validUntil: vp.validUntil, limitedBy: null },
+      published: true
+    });
     setIsCredentialsSigned(true);
-    return result;
-  }, [handleCertUpload]);
+    return { success: true, did: location.did };
+  }, [handleCertUpload, notaries, clearingHouses, updateCredentialSubpath]);
 
   // Smart Contract Registry Actions
   const registerHashOnContract = (hashKey, ipfsCID, encryptionVal) => {
@@ -2870,6 +2394,7 @@ export const AppProvider = ({ children }) => {
     setNotaryVC(null);
     setPresentationVP(null);
     setComplianceVC(null);
+    setCredentialSetInfo(null);
     setWeb3LegalPersonVC(null);
     setWeb3IssuerTermsVC(null);
     setWeb3NotaryVC(null);
@@ -2886,6 +2411,8 @@ export const AppProvider = ({ children }) => {
     setKeystorePrivateKey('');
   };
   const clearCredentials = () => {
+    setCredentialSetInfo(null);
+    setCredentialError(null);
     setLegalPersonVC(null);
     setIssuerTermsVC(null);
     setNotaryVC(null);
@@ -3483,6 +3010,9 @@ export const AppProvider = ({ children }) => {
       notaries, setNotaries,
       selectedNotary, setSelectedNotary,
       importNotaryCredential,
+      credentialError,
+      credentialSetInfo,
+      adoptDid,
 
       basicFunctionsNodes,
       trustAnchorRegistries,

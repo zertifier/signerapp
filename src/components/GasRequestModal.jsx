@@ -335,7 +335,7 @@ export default function GasRequestModal({ isOpen, onClose }) {
                 className="form-input"
                 value={did}
                 onChange={(e) => setDid(e.target.value)}
-                placeholder="did:web:zertifier.com:v2:1"
+                placeholder="did:web:zertifier.com:credentials:1"
                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
               />
               <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>

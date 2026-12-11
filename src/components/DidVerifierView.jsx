@@ -27,7 +27,7 @@ export default function DidVerifierView() {
     if (e) e.preventDefault();
     const targetDid = (inputDid || '').trim();
     if (!targetDid || !targetDid.startsWith('did:web:')) {
-      setErrorMsg('Please enter a valid did:web identifier (e.g. did:web:zertifier.com:docs:danube:zertifier:main)');
+      setErrorMsg('Please enter a valid did:web identifier (e.g. did:web:zertifier.com:credentials:1)');
       return;
     }
 
@@ -148,7 +148,7 @@ export default function DidVerifierView() {
             className="mono-display"
             value={inputDid}
             onChange={(e) => setInputDid(e.target.value)}
-            placeholder="did:web:zertifier.com:docs:danube:zertifier:main"
+            placeholder="did:web:zertifier.com:credentials:1"
             aria-label="Participant DID (did:web)"
             style={{
               flex: '1 1 320px',

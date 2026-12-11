@@ -46,6 +46,7 @@ export default function CertificateManagementView({ setCurrentView }) {
     handleCertUpload,
     clearCredentials,
     generateCredentials,
+    adoptDid,
     registerDataOnContract,
     walletAddress,
     signature,
@@ -61,6 +62,8 @@ export default function CertificateManagementView({ setCurrentView }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isOrgDataExpanded, setIsOrgDataExpanded] = useState(true);
   const [isChainInspectorOpen, setIsChainInspectorOpen] = useState(false);
+  // Written by the on-chain check below; it was never declared, so that effect threw a ReferenceError.
+  const [, setOnChainPemRecord] = useState(null);
   const [certViewFormat, setCertViewFormat] = useState('pem'); // 'pem' | 'json'
   const [selectedCertTab, setSelectedCertTab] = useState('all'); // 'all' (Full Chain) | 0 | 1 | ...
   const [copiedPem, setCopiedPem] = useState(false);
@@ -238,7 +241,8 @@ export default function CertificateManagementView({ setCurrentView }) {
           // Auto-load certificate into state if present on-chain and fill Credentials Management
           if (resolvedPem && resolvedPem.includes('-----BEGIN CERTIFICATE-----')) {
             const certInfo = handleCertUpload('fullchain.pem', resolvedPem);
-            const finalDid = resolvedDid || certInfo?.computedDid || didWeb;
+            // A stored DID is only kept if it is a credentials DID of the certificate's domain.
+            const finalDid = adoptDid(resolvedDid, certInfo);
             if (finalDid && (!didWeb || didWeb !== finalDid)) {
               setDidWeb(finalDid);
             }
@@ -256,7 +260,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                 lrnType: certInfo?.details?.lrnType
               });
             }
-            showTempStatus('Certificate, DID, and Credentials automatically recovered and generated from Gnosis Chain smart contract (0x0289...7617)!');
+            showTempStatus('Certificate and DID recovered from the Gnosis Chain smart contract (0x0289...7617); generating the credentials.');
           }
         }
       } catch (err) {

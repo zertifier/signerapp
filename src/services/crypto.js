@@ -13,21 +13,22 @@ export const OFFICIAL_LOIRE_TERMS_HASH_384 = '1520041685d5768df32bc79075ae7f77a1
 export const ALT_LOIRE_TERMS_HASH = '4bd7554097444c960292b4726c2efa1373485e8a5565d94d41195214c5e0ceb3';
 export const EV_SSL_OID = '2.23.140.1.1';
 
-// Reference production Danube credentials for Zertifier (FNMT EV-SSL 2026 · ES384)
+// Zertifier's published Danube set (FNMT EV-SSL 2026 · ES384), hosted under /credentials/<n>/
 export const ZERTIFIER_DANUBE_CREDENTIALS = {
-  did: 'did:web:zertifier.com:docs:danube:zertifier:main',
-  baseUrl: 'https://zertifier.com/docs/danube/zertifier/main',
-  didDocument: 'https://zertifier.com/docs/danube/zertifier/main/did.json',
-  certPem: 'https://zertifier.com/docs/danube/zertifier/main/cert.pem',
-  legalPersonJwt: 'https://zertifier.com/docs/danube/zertifier/main/legalPerson.jwt',
-  termsAndConditionsJwt: 'https://zertifier.com/docs/danube/zertifier/main/termsAndConditions.jwt',
-  legalRegistrationNumberJwt: 'https://zertifier.com/docs/danube/zertifier/main/legalRegistrationNumber.jwt',
-  verifiablePresentationJwt: 'https://zertifier.com/docs/danube/zertifier/main/verifiablePresentation.jwt',
-  complianceJwt: 'https://zertifier.com/docs/danube/zertifier/main/compliance.jwt',
-  complianceJson: 'https://zertifier.com/docs/danube/zertifier/main/compliance.json'
+  did: 'did:web:zertifier.com:credentials:1',
+  baseUrl: 'https://zertifier.com/credentials/1',
+  didDocument: 'https://zertifier.com/credentials/1/did.json',
+  certPem: 'https://zertifier.com/credentials/1/cert.pem',
+  legalPersonJwt: 'https://zertifier.com/credentials/1/legalPerson.jwt',
+  termsAndConditionsJwt: 'https://zertifier.com/credentials/1/termsAndConditions.jwt',
+  legalRegistrationNumberJwt: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt',
+  verifiablePresentationJwt: 'https://zertifier.com/credentials/1/verifiablePresentation.jwt',
+  complianceJwt: 'https://zertifier.com/credentials/1/compliance.jwt'
 };
 
 // Template for gx:LegalPerson Verifiable Credential according to Gaia-X Trust Framework (Danube · 2.5.0#)
+// Ids are the URLs of the published files, as in the set a Clearing House accepted on 2026-11-30.
+// {base_url} is https://<domain>/credentials/<n>/ (with the trailing slash).
 export const LEGAL_PERSON_VC_TEMPLATE = {
   "@context": [
     "https://www.w3.org/ns/credentials/v2",
@@ -41,16 +42,16 @@ export const LEGAL_PERSON_VC_TEMPLATE = {
     "VerifiableCredential",
     "gx:LegalPerson"
   ],
-  "id": "{did}#legal-person",
+  "id": "{base_url}legalPerson.jwt",
   "issuer": "{did}",
   "validFrom": "{creation_datetime}",
   "validUntil": "{expedition_datetime}",
   "credentialSubject": {
-    "id": "{did}#legal-person-cs",
+    "id": "{base_url}legalPerson.jwt#cs",
     "type": "gx:LegalPerson",
     "schema:name": "{company_name}",
     "gx:registrationNumber": {
-      "id": "{did}#registration-number"
+      "id": "{base_url}legalRegistrationNumber.jwt#cs"
     },
     "gx:headquartersAddress": {
       "type": "gx:Address",
@@ -63,21 +64,41 @@ export const LEGAL_PERSON_VC_TEMPLATE = {
   }
 };
 
+// Fills a template by walking the object, so values containing quotes or
+// backslashes (company names) cannot break the JSON.
+function fillTemplate(template, values) {
+  const walk = (node) => {
+    if (typeof node === 'string') {
+      return node.replace(/\{\{?([a-zA-Z_]+)\}\}?/g, (m, key) => {
+        if (!(key in values)) return m;
+        if (values[key] === undefined || values[key] === null || values[key] === '') {
+          throw new Error(`Missing value for {${key}}`);
+        }
+        return String(values[key]);
+      });
+    }
+    if (Array.isArray(node)) return node.map(walk);
+    if (node && typeof node === 'object') {
+      return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, walk(v)]));
+    }
+    return node;
+  };
+  return walk(template);
+}
+
 /**
- * Renders the gx:LegalPerson Verifiable Credential from the template
- * substituting tags: {{did}} / {did}, {{company_name}} / {company_name},
- * {{country_code}} / {country_code}, {{creation_datetime}} / {creation_datetime},
- * {{expedition_datetime}} / {expedition_datetime}.
+ * Renders the gx:LegalPerson Verifiable Credential from the template.
+ * base_url defaults to the folder that hosts the DID's did.json.
  */
-export function renderLegalPersonCredential({ did, company_name, country_code, creation_datetime, expedition_datetime }) {
-  const jsonStr = JSON.stringify(LEGAL_PERSON_VC_TEMPLATE, null, 2);
-  const replaced = jsonStr
-    .replace(/\{\{?did\}\}?/g, did || '')
-    .replace(/\{\{?company_name\}\}?/g, company_name || '')
-    .replace(/\{\{?country_code\}\}?/g, country_code || 'ES')
-    .replace(/\{\{?creation_datetime\}\}?/g, creation_datetime || new Date().toISOString())
-    .replace(/\{\{?expedition_datetime\}\}?/g, expedition_datetime || new Date().toISOString());
-  return JSON.parse(replaced);
+export function renderLegalPersonCredential({ did, base_url, company_name, country_code, creation_datetime, expedition_datetime }) {
+  return fillTemplate(LEGAL_PERSON_VC_TEMPLATE, {
+    did,
+    base_url: base_url || didWebToBaseUrl(did),
+    company_name,
+    country_code: country_code || 'ES',
+    creation_datetime,
+    expedition_datetime
+  });
 }
 
 // Template for gx:Issuer (Terms & Conditions) Verifiable Credential according to Gaia-X Trust Framework (Danube · 2.5.0#)
@@ -90,86 +111,31 @@ export const TERMS_AND_CONDITIONS_VC_TEMPLATE = {
     "VerifiableCredential",
     "gx:Issuer"
   ],
-  "id": "{{did}}#terms-and-conditions",
-  "issuer": "{{did}}",
-  "validFrom": "{{creation_datetime}}",
-  "validUntil": "{{expedition_datetime}}",
+  "id": "{base_url}termsAndConditions.jwt",
+  "issuer": "{did}",
+  "validFrom": "{creation_datetime}",
+  "validUntil": "{expedition_datetime}",
   "credentialSubject": {
-    "id": "{{did}}#terms-and-conditions-cs",
+    "id": "{base_url}termsAndConditions.jwt#cs",
     "type": "gx:Issuer",
     "gaiaxTermsAndConditions": "067dcac5efd18c1927deb1ffed3feab6d0ad044c0a9a263e6d5d8bdc43224515"
   }
 };
 
 /**
- * Renders the gx:Issuer (Terms & Conditions) Verifiable Credential from the template
- * substituting tags: {{did}} / {did}, {{creation_datetime}} / {creation_datetime},
- * {{expedition_datetime}} / {expedition_datetime}.
+ * Renders the gx:Issuer (Terms & Conditions) Verifiable Credential from the template.
  */
-export function renderTermsAndConditionsCredential({ did, creation_datetime, expedition_datetime }) {
-  const jsonStr = JSON.stringify(TERMS_AND_CONDITIONS_VC_TEMPLATE, null, 2);
-  const replaced = jsonStr
-    .replace(/\{\{?did\}\}?/g, did || '')
-    .replace(/\{\{?creation_datetime\}\}?/g, creation_datetime || new Date().toISOString())
-    .replace(/\{\{?expedition_datetime\}\}?/g, expedition_datetime || new Date().toISOString());
-  return JSON.parse(replaced);
+export function renderTermsAndConditionsCredential({ did, base_url, creation_datetime, expedition_datetime }) {
+  return fillTemplate(TERMS_AND_CONDITIONS_VC_TEMPLATE, {
+    did,
+    base_url: base_url || didWebToBaseUrl(did),
+    creation_datetime,
+    expedition_datetime
+  });
 }
 
-// Template for gx:VatID (LegalRegistrationNumber) Verifiable Credential according to Gaia-X Trust Framework (Loire v2)
-export const LEGAL_REGISTRATION_NUMBER_VC_TEMPLATE = {
-  "@context": [
-    "https://www.w3.org/ns/credentials/v2",
-    "https://w3id.org/gaia-x/development#"
-  ],
-  "type": [
-    "VerifiableCredential",
-    "gx:VatID"
-  ],
-  "id": "{{did}}#vat-id",
-  "name": "VAT ID",
-  "description": "Value Added Tax Identifier",
-  "issuer": "{{notarydid}}",
-  "validFrom": "{{creation_datetime}}",
-  "validUntil": "{{expedition_datetime}}",
-  "credentialSubject": {
-    "id": "{{did}}",
-    "gx:vatID": "{{vatid}}",
-    "gx:countryCode": "{{country_code}}"
-  },
-  "evidence": {
-    "gx:evidenceOf": "gx:VatID",
-    "gx:evidenceURL": "http://ec.europa.eu/taxation_customs/vies/services/checkVatService",
-    "gx:executionDate": "{{creation_datetime}}"
-  }
-};
-
-export const VAT_ID_VC_TEMPLATE = LEGAL_REGISTRATION_NUMBER_VC_TEMPLATE;
-
-/**
- * Renders the gx:VatID (LegalRegistrationNumber) Verifiable Credential from the template
- * substituting tags: {{did}}, {{notarydid}}, {{vatid}}, {{country_code}},
- * {{creation_datetime}}, {{expedition_datetime}}.
- */
-export function renderLegalRegistrationNumberCredential({
-  did,
-  notarydid = "did:web:registrationnumber.notary.lab.gaia-x.eu:v2",
-  vatid,
-  country_code = "ES",
-  creation_datetime,
-  expedition_datetime
-}) {
-  const jsonStr = JSON.stringify(LEGAL_REGISTRATION_NUMBER_VC_TEMPLATE, null, 2);
-  const replaced = jsonStr
-    .replace(/\{\{?did\}\}?/g, did || '')
-    .replace(/\{\{?notarydid\}\}?/g, notarydid || 'did:web:registrationnumber.notary.lab.gaia-x.eu:v2')
-    .replace(/\{\{?vatid\}\}?/g, vatid || '')
-    .replace(/\{\{?country_code\}\}?/g, country_code || 'ES')
-    .replace(/\{\{?creation_datetime\}\}?/g, creation_datetime || new Date().toISOString())
-    .replace(/\{\{?expedition_datetime\}\}?/g, expedition_datetime || new Date().toISOString());
-  return JSON.parse(replaced);
-}
-
-export const renderVatIdCredential = renderLegalRegistrationNumberCredential;
+// The gx:VatID / registration number credential is never built here: it must be the
+// notary's own JWT, kept byte for byte (see services/credentialSet.js).
 
 // Template for VerifiablePresentation according to Gaia-X Trust Framework (Danube · v3 & v2 compatible)
 export const VERIFIABLE_PRESENTATION_TEMPLATE = {
@@ -181,7 +147,7 @@ export const VERIFIABLE_PRESENTATION_TEMPLATE = {
   "holder": "{{did}}",
   "issuer": "{{did}}",
   "validFrom": "{{creation_datetime}}",
-  "validUntil": "{{expidation_datetime}}",
+  "validUntil": "{{expedition_datetime}}",
   "verifiableCredential": [
     {
       "@context": "https://www.w3.org/ns/credentials/v2",
@@ -203,78 +169,37 @@ export const VERIFIABLE_PRESENTATION_TEMPLATE = {
 
 export const VP_TEMPLATE = VERIFIABLE_PRESENTATION_TEMPLATE;
 
-/**
- * Helper to resolve credential representation for VP verifiableCredential array.
- * If enveloped, wraps raw JWTs into data URI if needed.
- */
-function resolveCredentialRef(cred, isEnveloped = false) {
-  if (!cred) return '';
-  if (typeof cred === 'string') {
-    if (cred.startsWith('http') && cred.includes('wizard.lab.gaia-x.eu')) {
-      return ''; // ignore stale wizard url placeholder
-    }
-    return cred.startsWith('data:') ? cred : (cred.startsWith('eyJ') ? `data:application/vc+jwt,${cred}` : cred);
+// Returns data:application/vc+jwt,<jwt> for a compact JWT or a credential object holding one.
+function envelopeJwt(cred, label) {
+  const jwt = typeof cred === 'string'
+    ? cred.replace(/^data:application\/vc\+jwt,/, '').trim()
+    : (cred?._jwt?.jwt || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(jwt)) {
+    throw new Error(`${label} must be a signed VC-JWT`);
   }
-  const jwt = cred._jwt?.jwt || cred.jwt;
-  if (jwt) {
-    return jwt.startsWith('data:') ? jwt : `data:application/vc+jwt,${jwt}`;
-  }
-  return cred.id || JSON.stringify(cred);
+  return `data:application/vc+jwt,${jwt}`;
 }
 
 /**
- * Renders the VerifiablePresentation from the template
- * substituting tags: {{did}}, {{LegalPersonVerifiableCredential}},
- * {{TermAndConditionsCredential}}, {{LegalRegistrationNumberCredential}},
- * {{creation_datetime}}, {{expidation_datetime}} / {{expedition_datetime}}.
+ * Renders the VerifiablePresentation that envelopes the three signed JWTs.
+ * The registration number credential must be the notary's JWT: nothing is re-signed here.
  */
 export function renderVerifiablePresentation({
   did,
   legalPersonCredential,
   termsAndConditionsCredential,
   legalRegistrationNumberCredential,
-  LegalPersonVerifiableCredential,
-  TermAndConditionsCredential,
-  LegalRegistrationNumberCredential,
   creation_datetime,
-  expedition_datetime,
-  expidation_datetime,
-  privateKeyPem = null,
-  isP384 = true
+  expedition_datetime
 }) {
-  let lpVal = LegalPersonVerifiableCredential || resolveCredentialRef(legalPersonCredential, false);
-  let tcVal = TermAndConditionsCredential || resolveCredentialRef(termsAndConditionsCredential, true);
-  let lrnVal = LegalRegistrationNumberCredential || resolveCredentialRef(legalRegistrationNumberCredential, true);
-
-  if ((!lrnVal || lrnVal.includes('wizard.lab.gaia-x.eu') || lrnVal.endsWith('#vat-id')) && (legalRegistrationNumberCredential || did)) {
-    const credObj = (typeof legalRegistrationNumberCredential === 'object' && legalRegistrationNumberCredential)
-      ? legalRegistrationNumberCredential
-      : renderLegalRegistrationNumberCredential({ did, creation_datetime, expedition_datetime: (expidation_datetime || expedition_datetime) });
-    const jwtObj = createVcJwt({
-      credential: credObj,
-      issuerDid: credObj.issuer || 'did:web:registrationnumber.notary.lab.gaia-x.eu:v2',
-      keyId: `${credObj.issuer || 'did:web:registrationnumber.notary.lab.gaia-x.eu:v2'}#X509-JWK`,
-      privateKeyPem: privateKeyPem,
-      isP384: isP384
-    });
-    if (jwtObj?.jwt) {
-      lrnVal = `data:application/vc+jwt,${jwtObj.jwt}`;
-    }
-  }
-
-  const validFrom = creation_datetime || new Date().toISOString();
-  const validUntil = expidation_datetime || expedition_datetime || new Date().toISOString();
-
-  const jsonStr = JSON.stringify(VERIFIABLE_PRESENTATION_TEMPLATE, null, 2);
-  const replaced = jsonStr
-    .replace(/\{\{?did\}\}?/g, did || '')
-    .replace(/\{\{?LegalPersonVerifiableCredential\}\}?/g, lpVal)
-    .replace(/\{\{?TermAndConditionsCredential\}\}?/g, tcVal)
-    .replace(/\{\{?LegalRegistrationNumberCredential\}\}?/g, lrnVal)
-    .replace(/\{\{?creation_datetime\}\}?/g, validFrom)
-    .replace(/\{\{?expidation_datetime\}\}?/g, validUntil)
-    .replace(/\{\{?expedition_datetime\}\}?/g, validUntil);
-  return JSON.parse(replaced);
+  return fillTemplate(VERIFIABLE_PRESENTATION_TEMPLATE, {
+    did,
+    LegalPersonVerifiableCredential: envelopeJwt(legalPersonCredential, 'LegalPerson'),
+    TermAndConditionsCredential: envelopeJwt(termsAndConditionsCredential, 'Terms and conditions'),
+    LegalRegistrationNumberCredential: envelopeJwt(legalRegistrationNumberCredential, 'LegalRegistrationNumber (notary)'),
+    creation_datetime,
+    expedition_datetime
+  });
 }
 
 function uint8ArrayToB64(uint8) {
@@ -304,33 +229,138 @@ export function stringToBase64Url(str) {
   return base64Url(bytes);
 }
 
+const EC_CURVES = {
+  '1.2.840.10045.3.1.7': { crv: 'P-256', alg: 'ES256', size: 32, curve: p256, hash: () => forge.md.sha256.create() },
+  '1.3.132.0.34': { crv: 'P-384', alg: 'ES384', size: 48, curve: p384, hash: () => forge.md.sha384.create() }
+};
+const EC_BY_CRV = Object.fromEntries(Object.values(EC_CURVES).map(c => [c.crv, c]));
+const OID_EC_PUBLIC_KEY = '1.2.840.10045.2.1';
+const OID_RSA = '1.2.840.113549.1.1.1';
+
+function binaryToBytes(bin) {
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function leftPad(bytes, size) {
+  if (bytes.length === size) return bytes;
+  if (bytes.length > size) throw new Error('EC private key is longer than its curve allows');
+  const out = new Uint8Array(size);
+  out.set(bytes, size - bytes.length);
+  return out;
+}
+
+// SEC1 ECPrivateKey: SEQUENCE { version, OCTET STRING d, [0] curve OID OPTIONAL, [1] public key OPTIONAL }
+function ecFromSec1(node, curveOid) {
+  const dNode = node.value[1];
+  const params = node.value.find(n => n.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && n.type === 0);
+  const oid = curveOid || (params ? forge.asn1.derToOid(params.value[0].value) : null);
+  const curve = EC_CURVES[oid];
+  if (!curve) throw new Error('Unsupported EC curve: only P-256 and P-384 keys can sign Gaia-X credentials');
+  return { kty: 'EC', ...curve, d: leftPad(binaryToBytes(dNode.value), curve.size) };
+}
+
 /**
- * Creates a standard W3C VC-JWT (RFC 7519 / RFC 7515) representation for a Verifiable Credential.
- * Produces Header, Payload, Signature, and compact JWT string: header.payload.signature
+ * Parses a private key into { kty: 'EC', crv, alg, d, curve, hash } or { kty: 'RSA', alg: 'PS256', key }.
+ * Accepts PKCS#8 ("PRIVATE KEY"), SEC1 ("EC PRIVATE KEY"), PKCS#1 ("RSA PRIVATE KEY") PEM,
+ * or a raw 32/48-byte EC scalar. Encrypted keys are refused.
+ */
+export function parsePrivateKey(privateKey) {
+  if (privateKey instanceof Uint8Array) {
+    const curve = privateKey.length === 48 ? EC_BY_CRV['P-384'] : (privateKey.length === 32 ? EC_BY_CRV['P-256'] : null);
+    if (!curve) throw new Error(`Raw private key must be 32 or 48 bytes, got ${privateKey.length}`);
+    return { kty: 'EC', ...curve, d: privateKey };
+  }
+  if (typeof privateKey !== 'string' || !privateKey.includes('-----BEGIN')) {
+    throw new Error('No signing key: provide the private key PEM of the certificate');
+  }
+  const pem = privateKey.trim();
+  if (/ENCRYPTED/.test(pem)) throw new Error('Encrypted private keys are not supported here; decrypt it first');
+  const label = (pem.match(/-----BEGIN ([A-Z ]+)-----/) || [])[1];
+  if (label === 'RSA PRIVATE KEY') {
+    return { kty: 'RSA', alg: 'PS256', key: forge.pki.privateKeyFromPem(pem) };
+  }
+  const der = forge.util.decode64(pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''));
+  const node = forge.asn1.fromDer(der);
+  if (label === 'EC PRIVATE KEY') return ecFromSec1(node);
+  if (label !== 'PRIVATE KEY') throw new Error(`Unsupported key PEM type: ${label || 'unknown'}`);
+  const algId = node.value[1];
+  const algOid = forge.asn1.derToOid(algId.value[0].value);
+  if (algOid === OID_RSA) {
+    return { kty: 'RSA', alg: 'PS256', key: forge.pki.privateKeyFromAsn1(node) };
+  }
+  if (algOid !== OID_EC_PUBLIC_KEY) throw new Error(`Unsupported private key algorithm ${algOid}`);
+  const curveOid = forge.asn1.derToOid(algId.value[1].value);
+  return ecFromSec1(forge.asn1.fromDer(node.value[2].value), curveOid);
+}
+
+function bigIntegerToB64u(bn) {
+  let hex = bn.toString(16);
+  if (hex.length % 2) hex = '0' + hex;
+  return base64Url(binaryToBytes(forge.util.hexToBytes(hex)));
+}
+
+/** Public JWK (EC: kty/crv/x/y, RSA: kty/n/e) of a parsed or PEM private key. */
+export function publicJwkFromPrivateKey(privateKey) {
+  const k = privateKey?.kty ? privateKey : parsePrivateKey(privateKey);
+  if (k.kty === 'RSA') return { kty: 'RSA', n: bigIntegerToB64u(k.key.n), e: bigIntegerToB64u(k.key.e) };
+  const pub = k.curve.getPublicKey(k.d, false);
+  return {
+    kty: 'EC',
+    crv: k.crv,
+    x: base64Url(pub.subarray(1, 1 + k.size)),
+    y: base64Url(pub.subarray(1 + k.size))
+  };
+}
+
+/** True when two JWKs describe the same public key (ignores alg, kid, x5c...). */
+export function samePublicKey(a, b) {
+  if (!a || !b || a.kty !== b.kty) return false;
+  if (a.kty === 'EC') return a.crv === b.crv && a.x === b.x && a.y === b.y;
+  if (a.kty === 'RSA') return a.n === b.n && a.e === b.e;
+  return false;
+}
+
+/**
+ * Creates a W3C VC-JWT / VP-JWT (RFC 7515 compact JWS) signed with the participant's key.
+ * Refuses to sign unless:
+ * - the payload's issuer is issuerDid (header.iss === payload.issuer === own DID), and
+ * - the private key belongs to the certificate's leaf public key.
+ * alg follows the key: ES256 (P-256), ES384 (P-384) or PS256 (RSA).
  */
 export function createVcJwt({
   credential,
   issuerDid,
-  keyId,
   privateKeyPem,
-  isP384 = false,
+  certificatePem,
   isPresentation = false
 }) {
-  if (!credential) return null;
-
-  const alg = isP384 ? 'ES384' : 'ES256';
-  const effectiveIss = issuerDid || credential.issuer || 'did:web:zertifier.com:docs:danube:zertifier:main';
-  const effectiveKid = keyId || `${effectiveIss}#X509-JWK`;
+  if (!credential) throw new Error('Nothing to sign');
+  if (credential.issuer !== issuerDid) {
+    throw new Error(`Refusing to sign a credential issued by ${credential.issuer || '(none)'} as ${issuerDid}`);
+  }
+  const key = parsePrivateKey(privateKeyPem);
+  const certJwk = certificatePem ? extractJwkFromCertificate(certificatePem) : null;
+  if (!certJwk) throw new Error('Signing needs the X.509 certificate of the key');
+  // "Our own DID" is did:web:<a domain the certificate names>:credentials:<n>: never a notary's or anyone else's.
+  const own = parseCredentialsDid(issuerDid);
+  const certDomains = parseLeafCertificate(certificatePem).dnsNames;
+  if (!own || !certDomains.some(name => name === own.domain || (name.startsWith('*.') && own.domain.endsWith(name.slice(1))))) {
+    throw new Error(`Refusing to sign as ${issuerDid}: not a credentials DID on a domain of the certificate (${certDomains.join(', ') || 'none'})`);
+  }
+  if (!samePublicKey(publicJwkFromPrivateKey(key), certJwk)) {
+    throw new Error('The private key does not belong to the certificate: refusing to sign');
+  }
 
   const header = {
-    alg: alg,
+    alg: key.alg,
     typ: isPresentation ? 'vp+jwt' : 'vc+jwt',
     cty: isPresentation ? 'vp' : 'vc',
-    iss: effectiveIss,
-    kid: effectiveKid
+    iss: issuerDid,
+    kid: `${issuerDid}#X509-JWK`
   };
 
-  // The VC payload without any proof block
   const payload = JSON.parse(JSON.stringify(credential));
   delete payload.proof;
   delete payload._jwt;
@@ -339,88 +369,29 @@ export function createVcJwt({
   const payloadB64 = stringToBase64Url(JSON.stringify(payload));
   const signingInput = `${headerB64}.${payloadB64}`;
 
-  let signatureBytes = new Uint8Array(isP384 ? 96 : 64);
-  let signatureHex = '';
-
-  try {
-    let privBytes = null;
-    if (privateKeyPem) {
-      if (privateKeyPem instanceof Uint8Array) {
-        privBytes = privateKeyPem;
-      } else if (typeof privateKeyPem === 'string') {
-        const b64 = privateKeyPem.replace(/-----[^\n]+-----/g, '').replace(/\s+/g, '');
-        const der = b64ToUint8Array(b64);
-        let found384 = -1;
-        for (let i = 0; i <= der.length - 50; i++) {
-          if (der[i] === 0x04 && der[i + 1] === 0x30) {
-            found384 = i + 2;
-            break;
-          }
-        }
-        if (found384 !== -1) {
-          privBytes = der.subarray(found384, found384 + 48);
-        } else {
-          let foundIdx = -1;
-          for (let i = 0; i <= der.length - 34; i++) {
-            if (der[i] === 0x04 && der[i + 1] === 0x20) {
-              foundIdx = i + 2;
-              break;
-            }
-          }
-          if (foundIdx !== -1) {
-            privBytes = der.subarray(foundIdx, foundIdx + 32);
-          }
-        }
-      }
-    }
-
-    if (privBytes) {
-      if (isP384) {
-        const md384 = forge.md.sha384.create();
-        md384.update(signingInput, 'utf8');
-        const hashHex = md384.digest().toHex();
-        const hashBytes = b64ToUint8Array(forge.util.encode64(forge.util.hexToBytes(hashHex)));
-        const sig = p384.sign(hashBytes, privBytes);
-        if (typeof sig.toCompactRawBytes === 'function') {
-          signatureBytes = sig.toCompactRawBytes();
-        } else {
-          const rHex = sig.r.toString(16).padStart(96, '0');
-          const sHex = sig.s.toString(16).padStart(96, '0');
-          signatureBytes = b64ToUint8Array(forge.util.encode64(forge.util.hexToBytes(rHex + sHex)));
-        }
-      } else {
-        const md = forge.md.sha256.create();
-        md.update(signingInput, 'utf8');
-        const hashHex = md.digest().toHex();
-        const hashBytes = b64ToUint8Array(forge.util.encode64(forge.util.hexToBytes(hashHex)));
-        const sig = p256.sign(hashBytes, privBytes);
-        if (typeof sig.toCompactRawBytes === 'function') {
-          signatureBytes = sig.toCompactRawBytes();
-        } else {
-          const rHex = sig.r.toString(16).padStart(64, '0');
-          const sHex = sig.s.toString(16).padStart(64, '0');
-          signatureBytes = b64ToUint8Array(forge.util.encode64(forge.util.hexToBytes(rHex + sHex)));
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Error signing VC-JWT:', err);
+  let signatureBytes;
+  if (key.kty === 'EC') {
+    const md = key.hash();
+    md.update(signingInput, 'utf8');
+    // noble's sign() takes the message hash; JWS ECDSA signatures are raw r||s.
+    signatureBytes = key.curve.sign(binaryToBytes(md.digest().getBytes()), key.d).toCompactRawBytes();
+  } else {
+    const md = forge.md.sha256.create();
+    md.update(signingInput, 'utf8');
+    const pss = forge.pss.create({ md: forge.md.sha256.create(), mgf: forge.mgf.mgf1.create(forge.md.sha256.create()), saltLength: 32 });
+    signatureBytes = binaryToBytes(key.key.sign(md, pss));
   }
 
   let binaryStr = '';
-  for (let i = 0; i < signatureBytes.length; i++) {
-    binaryStr += String.fromCharCode(signatureBytes[i]);
-  }
-  signatureHex = forge.util.bytesToHex(binaryStr);
+  for (let i = 0; i < signatureBytes.length; i++) binaryStr += String.fromCharCode(signatureBytes[i]);
   const signatureB64 = base64Url(signatureBytes);
-  const jwt = `${headerB64}.${payloadB64}.${signatureB64}`;
 
   return {
-    jwt,
+    jwt: `${signingInput}.${signatureB64}`,
     header,
     payload,
     signature: signatureB64,
-    signatureHex,
+    signatureHex: forge.util.bytesToHex(binaryStr),
     parts: {
       headerB64,
       payloadB64,
@@ -1866,8 +1837,8 @@ export function extractJwkFromCertificate(pemOrDer) {
 
     if (allBase64Certs.length === 0) return null;
 
-    // Pick leaf certificate (last or first non-CA)
-    const leafBase64 = allBase64Certs[allBase64Certs.length - 1];
+    // The leaf comes first in a PEM chain (and in x5c); the rest are its issuers.
+    const leafBase64 = allBase64Certs[0];
     const derBytes = forge.util.decode64(leafBase64);
     const asn1 = forge.asn1.fromDer(derBytes, false);
     const tbs = asn1 && Array.isArray(asn1.value) ? asn1.value[0] : null;
@@ -1934,7 +1905,7 @@ export function extractJwkFromCertificate(pemOrDer) {
     // RSA Keys: algorithm OID is 1.2.840.113549.1.1.1 (rsaEncryption)
     if (algOid === '1.2.840.113549.1.1.1') {
       try {
-        const forgeCert = forge.pki.certificateFromPem(pemBlocks[pemBlocks.length - 1]);
+        const forgeCert = forge.pki.certificateFromPem(pemBlocks[0]);
         const jwk = convertForgePublicKeyToJwk(forgeCert.publicKey);
         if (jwk) {
           jwk.x5c = allBase64Certs;
@@ -1953,13 +1924,53 @@ export function extractJwkFromCertificate(pemOrDer) {
 }
 
 /**
- * Resolves a W3C did:web identifier to its official public document URL.
- * Fully compliant with Gaia-X Loire (v2) specification and custom sub-identifiers without .well-known:
- * - Root: did:web:zertifier.com -> https://zertifier.com/did.json
- * - Gaia-X Loire base: did:web:zertifier.com:v2 -> https://zertifier.com/v2/did.json
- * - Numbered credential: did:web:zertifier.com:v2:1 -> https://zertifier.com/v2/1/did.json
- * - Sub-identifier credential: did:web:zertifier.com:v2:3 -> https://zertifier.com/v2/3/did.json
- * - Named credential: did:web:zertifier.com:v2:josep -> https://zertifier.com/v2/josep/did.json
+ * Reads the leaf certificate (the first one in a PEM chain) with ASN.1 only, so it
+ * also works for EC certificates, which node-forge's certificate parser rejects.
+ * @returns {{ notBefore: string, notAfter: string, dnsNames: string[], commonName: string }}
+ */
+export function parseLeafCertificate(pemOrDer) {
+  const pem = normalizeCertificateToPem(pemOrDer);
+  const block = (pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/) || [])[0];
+  if (!block) throw new Error('No X.509 certificate found');
+  const der = forge.util.decode64(block.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''));
+  const tbs = forge.asn1.fromDer(der).value[0];
+  // TBSCertificate: [0] version (optional), serial, signature, issuer, validity, subject, spki, ... [3] extensions
+  const fields = tbs.value[0].tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? tbs.value.slice(1) : tbs.value;
+  const toDate = (node) => (node.type === forge.asn1.Type.UTCTIME
+    ? forge.asn1.utcTimeToDate(node.value)
+    : forge.asn1.generalizedTimeToDate(node.value));
+  const [notBeforeNode, notAfterNode] = fields[3].value;
+
+  let commonName = '';
+  for (const rdn of fields[4].value) {
+    for (const atv of rdn.value) {
+      if (forge.asn1.derToOid(atv.value[0].value) === '2.5.4.3') commonName = forge.util.decodeUtf8(atv.value[1].value);
+    }
+  }
+
+  const dnsNames = [];
+  const extWrapper = tbs.value.find(n => n.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && n.type === 3);
+  for (const ext of extWrapper ? extWrapper.value[0].value : []) {
+    if (forge.asn1.derToOid(ext.value[0].value) !== '2.5.29.17') continue;
+    const san = forge.asn1.fromDer(ext.value[ext.value.length - 1].value);
+    for (const name of san.value) {
+      if (name.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && name.type === 2) dnsNames.push(name.value.toLowerCase());
+    }
+  }
+  if (!dnsNames.length && normalizeDomain(commonName)) dnsNames.push(commonName.toLowerCase());
+
+  return {
+    notBefore: toDate(notBeforeNode).toISOString(),
+    notAfter: toDate(notAfterNode).toISOString(),
+    dnsNames,
+    commonName
+  };
+}
+
+/**
+ * Resolves a W3C did:web identifier to its public document URL (no .well-known for path DIDs):
+ * - Root: did:web:zertifier.com -> https://zertifier.com/.well-known/did.json
+ * - Credential set: did:web:zertifier.com:credentials:1 -> https://zertifier.com/credentials/1/did.json
  * @param {string} didWeb
  * @returns {string} URL to did.json
  */
@@ -1968,59 +1979,61 @@ export function didWebToDocumentUrl(didWeb) {
   const clean = didWeb.replace(/^did:web:/, '');
   const parts = clean.split(':');
   const domain = decodeURIComponent(parts[0]);
-  if (parts.length === 1) {
-    return `https://${domain}/did.json`;
-  }
   const subparts = parts.slice(1).map(decodeURIComponent).filter(s => s !== '.well-known' && s !== 'did.json');
   if (subparts.length === 0) {
-    return `https://${domain}/did.json`;
+    return `https://${domain}/.well-known/did.json`;
   }
   const path = subparts.join('/');
   return `https://${domain}/${path}/did.json`;
 }
 
 /**
- * Extracts a clean organization slug from a domain name (e.g. 'zertifier.com' -> 'zertifier')
+ * Credential sets live at https://<domain>/credentials/<n>/ (n = 1, 2, ...),
+ * so their DID is did:web:<domain>:credentials:<n>.
  */
-export function extractOrgSlugFromDomain(domain) {
-  if (!domain) return 'org';
-  const clean = domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./i, '').trim();
-  const labels = clean.split('.').filter(Boolean);
-  const rawSlug = labels.length >= 2 ? labels[labels.length - 2] : (labels[0] || 'org');
-  return rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'org';
+export const DID_PATH_ROOT = 'credentials';
+
+/** Returns n as a string when it is a positive integer, otherwise null. */
+export function normalizeCredentialIndex(sub) {
+  const s = String(sub ?? '').trim();
+  return /^[1-9][0-9]{0,5}$/.test(s) ? s : null;
+}
+
+/** Lower-case host name without scheme, path, port or a leading "*."; '' if it is not a DNS name. */
+export function normalizeDomain(domain) {
+  const host = String(domain || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/[/:?#].*$/, '')
+    .replace(/^\*\./, '')
+    .toLowerCase();
+  return /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(host) ? host : '';
 }
 
 /**
- * Builds a normalized Gaia-X Danube did:web string from domain and credential index/subpath:
- * - Index 0 (or empty / 'main'): did:web:<domain>:docs:danube:<org>:main
- *   -> https://<domain>/docs/danube/<org>/main/did.json
- * - Index N (e.g. 1, 2, ... or custom name): did:web:<domain>:docs:danube:<org>:<N>
- *   -> https://<domain>/docs/danube/<org>/<N>/did.json
- * @param {string} domain
- * @param {string|number} subpath
- * @returns {string}
+ * did:web:<domain>:credentials:<n>  ->  https://<domain>/credentials/<n>/did.json
+ * Returns '' when the domain or the folder number is not valid: there is no fallback domain.
  */
-export function buildDidWeb(domain, subpath = 'main') {
-  if (!domain) return '';
-  const clean = domain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
-  const orgSlug = extractOrgSlugFromDomain(clean);
+export function buildDidWeb(domain, subpath = '1') {
+  const host = normalizeDomain(domain);
+  const n = normalizeCredentialIndex(subpath);
+  if (!host || !n) return '';
+  return `did:web:${host}:${DID_PATH_ROOT}:${n}`;
+}
 
-  const rawSub = (subpath !== undefined && subpath !== null)
-    ? subpath.toString().trim().replace(/^\/+|\/+$/g, '')
-    : '';
+/** { domain, n } for did:web:<domain>:credentials:<n>, otherwise null. */
+export function parseCredentialsDid(did) {
+  const m = /^did:web:([a-z0-9.-]+):credentials:([1-9][0-9]{0,5})$/.exec(did || '');
+  return m && normalizeDomain(m[1]) === m[1] ? { domain: m[1], n: m[2] } : null;
+}
 
-  // If already a full docs:danube:... path, preserve it (normalizing trailing :0 -> :main)
-  if (rawSub.startsWith('docs:danube:') || rawSub.startsWith('docs/danube/')) {
-    const segs = rawSub.split(/[:/]+/).map(s => s.replace(/[^a-zA-Z0-9_\-\.]/g, '')).filter(Boolean);
-    if (segs.length > 0 && segs[segs.length - 1] === '0') {
-      segs[segs.length - 1] = 'main';
-    }
-    return `did:web:${clean}:${segs.join(':')}`;
-  }
+export const isCredentialsDid = (did) => parseCredentialsDid(did) !== null;
 
-  const cleanLeaf = rawSub.replace(/[^a-zA-Z0-9_\-\.]/g, '');
-  const leaf = (!cleanLeaf || cleanLeaf === '0' || cleanLeaf === 'main') ? 'main' : cleanLeaf;
-  return `did:web:${clean}:docs:danube:${orgSlug}:${leaf}`;
+/** Folder that holds a did:web's did.json, with a trailing slash. */
+export function didWebToBaseUrl(did) {
+  const url = didWebToDocumentUrl(did);
+  if (!url) throw new Error(`Not a did:web: ${did || '(empty)'}`);
+  return url.replace(/did\.json$/, '');
 }
 
 /**
@@ -2364,19 +2377,29 @@ export function parseCertificate(pemOrDer) {
     }
 
     const publicKeyJwk = extractJwkFromCertificate(cleanPem);
+    let leaf = null;
+    try {
+      leaf = parseLeafCertificate(cleanPem);
+    } catch (leafErr) {
+      console.warn('parseLeafCertificate failed:', leafErr);
+    }
 
     const evSslWarning = !isEvSsl 
       ? "WARNING: This certificate DOES NOT contain the EV-SSL OID (2.23.140.1.1). Official Gaia-X Danube (v3 / v2) Clearing Houses will reject it for production (OID 2.23.140.1.1 required)." 
       : null;
 
     return {
-      orgName: orgName || 'MYCOMPANY SL',
+      orgName: orgName || '',
       country: country || 'ES',
-      registrationNumber: finalRegNumber || '123456789X',
+      registrationNumber: finalRegNumber || '',
       lrnType: detectedLrnType,
       suggestedVatId,
       rawOrganizationIdentifier: registrationNumber,
       validityNotBefore: validityNotBefore || new Date().toISOString().split('T')[0],
+      // Exact instant the certificate expires; no credential may outlive it.
+      validityNotAfter: leaf?.notAfter || null,
+      // Domains the certificate really names (SAN dNSName, else a DNS-like CN). webDomain may be guessed.
+      certDnsNames: leaf?.dnsNames || [],
       issuer: issuerStr || 'CN=ACCV-CA2, O=Autoritat de Certificació de la Comunitat Valenciana, C=ES',
       streetAddress: streetAddress || '',
       locality: locality || '',
@@ -2692,61 +2715,22 @@ export function convertForgePublicKeyToJwk(publicKey) {
 }
 
 /**
- * Generates a did:web DID document representation using verification key JWK.
- * Handles ECDSA P-256 / ES256 and RSA PS256, ensuring Gaia-X compliance.
- * Prioritizes the active signing key (P-256) so compliance signature verification succeeds.
+ * Generates the did:web DID document. Its key is always the certificate's leaf key
+ * (with the chain as x5c), since Clearing Houses check that the JWK matches x5c.
+ * If signingKeyJwk is given and is a different key, this throws: the set could never verify.
  * @param {string} didWeb
- * @param {object} rawPublicKeyOrJwk
- * @param {string} [certPem]
+ * @param {object|null} signingKeyJwk public JWK of the key that will sign
+ * @param {string} certPem leaf + chain PEM
  */
-export function generateDidDocument(didWeb, rawPublicKeyOrJwk, certPem = null) {
-  let jwk = null;
-
-  // 1. Prioritize active signing key JWK (rsaKeys.jwk or object with jwk/kty)
-  // Gaia-X Loire Compliance verifies the VC/VP signature against this exact verificationMethod key!
-  if (rawPublicKeyOrJwk && typeof rawPublicKeyOrJwk === 'object') {
-    if (rawPublicKeyOrJwk.jwk) {
-      jwk = { ...rawPublicKeyOrJwk.jwk };
-    } else if (rawPublicKeyOrJwk.kty === 'EC' || rawPublicKeyOrJwk.kty === 'RSA') {
-      jwk = { ...rawPublicKeyOrJwk };
-    } else if (rawPublicKeyOrJwk.n && rawPublicKeyOrJwk.e) {
-      jwk = convertForgePublicKeyToJwk(rawPublicKeyOrJwk);
-    }
-  }
-
-  // 2. If no active signing key JWK provided, fallback to extracting from certificate PEM
-  if (!jwk && certPem) {
-    jwk = extractJwkFromCertificate(certPem);
-  }
-
+export function generateDidDocument(didWeb, signingKeyJwk, certPem) {
+  if (!didWeb || !certPem) return null;
+  const jwk = extractJwkFromCertificate(certPem);
   if (!jwk) return null;
-
-  // Preserve ECDSA curve and algorithm (Danube supports ES384 / P-384 and ES256 / P-256)
-  if (jwk.kty === 'EC') {
-    if (jwk.crv === 'P-384') {
-      jwk.alg = 'ES384';
-    } else {
-      jwk.crv = jwk.crv || 'P-256';
-      jwk.alg = jwk.alg || 'ES256';
-    }
+  const signingJwk = signingKeyJwk?.jwk || signingKeyJwk;
+  if (signingJwk && signingJwk.kty && !samePublicKey(signingJwk, jwk)) {
+    throw new Error('The signing key is not the certificate key: did.json would not match the signatures');
   }
-
-  // Embed X.509 certificate chain (x5c) if certPem is provided and not already present
-  if (certPem && !jwk.x5c) {
-    const pemMatches = String(certPem).match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g);
-    if (pemMatches && pemMatches.length > 0) {
-      jwk.x5c = pemMatches.map(block =>
-        block
-          .replace(/-----BEGIN CERTIFICATE-----/g, '')
-          .replace(/-----END CERTIFICATE-----/g, '')
-          .replace(/\s+/g, '')
-      );
-    }
-  }
-
-  jwk.kid = jwk.kid || 'X509-JWK';
   const vmId = `${didWeb}#X509-JWK`;
-
   return {
     "@context": [
       "https://www.w3.org/ns/did/v1",
@@ -2759,7 +2743,7 @@ export function generateDidDocument(didWeb, rawPublicKeyOrJwk, certPem = null) {
         "id": vmId,
         "type": "JsonWebKey",
         "controller": didWeb,
-        "publicKeyJwk": jwk
+        "publicKeyJwk": { ...jwk, kid: 'X509-JWK' }
       }
     ],
     "assertionMethod": [
@@ -2898,28 +2882,15 @@ export function verifyVcJwtDetailed({
   jwtString,
   publicKeyJwk,
   publicKeyPem,
-  fallbackIssuerDid = 'did:web:zertifier.com:v2:1',
-  privateKeyPem = null
+  fallbackIssuerDid = ''
 }) {
+  // Only verifies what was signed: a credential without its JWT has nothing to check.
   let rawJwt = jwtString;
-
   if (!rawJwt && credentialObject) {
     if (typeof credentialObject === 'string' && credentialObject.split('.').length === 3) {
       rawJwt = credentialObject;
     } else if (credentialObject._jwt?.jwt) {
       rawJwt = credentialObject._jwt.jwt;
-    } else {
-      const isP384 = (publicKeyJwk?.crv === 'P-384') || 
-                     (publicKeyPem && publicKeyPem.includes('384')) || 
-                     credentialObject?.proof?.cryptosuite === 'ecdsa-rdfc-2019';
-      const created = createVcJwt({
-        credential: credentialObject,
-        issuerDid: credentialObject.issuer || fallbackIssuerDid,
-        keyId: `${credentialObject.issuer || fallbackIssuerDid}#1`,
-        privateKeyPem: privateKeyPem,
-        isP384
-      });
-      if (created) rawJwt = created.jwt;
     }
   }
 
@@ -2943,7 +2914,7 @@ export function verifyVcJwtDetailed({
   const isP384 = alg === 'ES384';
   const hashAlg = isP384 ? 'SHA-384' : 'SHA-256';
   const curveName = isP384 ? 'secp384r1 (NIST P-384)' : 'secp256r1 (NIST P-256)';
-  const kid = header.kid || `${header.iss || fallbackIssuerDid}#1`;
+  const kid = header.kid || `${header.iss || fallbackIssuerDid}#X509-JWK`;
   const iss = header.iss || fallbackIssuerDid;
 
   // 2. Compute signing input digest using the exact hash algorithm declared in the header
@@ -3053,4 +3024,4 @@ export function verifyVcJwtDetailed({
   };
 }
 
-export { initTrezor, getTrezorAddress, signTrezorMessage, signTrezorTransaction, signAndBroadcastTx } from './trezor';
+export { initTrezor, getTrezorAddress, signTrezorMessage, signTrezorTransaction, signAndBroadcastTx } from './trezor.js';

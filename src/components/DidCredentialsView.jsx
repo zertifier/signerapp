@@ -29,13 +29,20 @@ import {
   renderLegalPersonCredential,
   TERMS_AND_CONDITIONS_VC_TEMPLATE,
   renderTermsAndConditionsCredential,
-  LEGAL_REGISTRATION_NUMBER_VC_TEMPLATE,
-  renderLegalRegistrationNumberCredential,
   VERIFIABLE_PRESENTATION_TEMPLATE,
-  renderVerifiablePresentation,
-  createVcJwt,
-  verifyVcJwtDetailed 
+  verifyVcJwtDetailed,
+  verifyWeb3Signature,
+  parseLeafCertificate
 } from '../services/crypto';
+import {
+  credentialSetFiles,
+  computeValidity,
+  decodeJwt,
+  locationFromDid,
+  verifyJwsWithJwk,
+  UPLOADER_URL
+} from '../services/credentialSet';
+import { resolvePublic, resolveDidDocument, submitToClearingHouse } from '../services/api';
 import confetti from 'canvas-confetti';
 
 const CREDENTIALS_STORAGE_ABI = [
@@ -100,6 +107,9 @@ export default function DidCredentialsView() {
     notaries, setNotaries,
     selectedNotary, setSelectedNotary,
     importNotaryCredential,
+    credentialError,
+    credentialSetInfo,
+    adoptDid,
 
     basicFunctionsNodes,
     trustAnchorRegistries,
@@ -186,9 +196,9 @@ export default function DidCredentialsView() {
     if (!targetUrl) return;
     setDidHostingCheck({ status: 'checking', httpStatus: null, idMatches: null, url: targetUrl });
     try {
-      const res = await fetch(`/api/proxy-did?url=${encodeURIComponent(targetUrl)}`);
+      const res = await resolvePublic(targetUrl);
       if (res.status === 200) {
-        const text = await res.text();
+        const text = res.text;
         try {
           const parsed = JSON.parse(text);
           const idMatches = !expectedDid || parsed?.id === expectedDid;
@@ -211,8 +221,7 @@ export default function DidCredentialsView() {
     'legalPerson.jwt',
     'termsAndConditions.jwt',
     'legalRegistrationNumber.jwt',
-    'verifiablePresentation.jwt',
-    'compliance.jwt'
+    'verifiablePresentation.jwt'
   ], []);
 
   const [bundleHostingStatus, setBundleHostingStatus] = useState({}); // { [filename]: { status: 'checking'|'found'|'missing'|'error', httpStatus } }
@@ -232,7 +241,7 @@ export default function DidCredentialsView() {
       DANUBE_BUNDLE_FILES.map(async (filename) => {
         const fileUrl = `${cleanBase}/${filename}`;
         try {
-          const res = await fetch(`/api/proxy-did?url=${encodeURIComponent(fileUrl)}`);
+          const res = await resolvePublic(fileUrl);
           if (res.status === 200) {
             setBundleHostingStatus(prev => ({ ...prev, [filename]: { status: 'found', httpStatus: 200 } }));
           } else {
@@ -254,49 +263,31 @@ export default function DidCredentialsView() {
     }
   }, [didWeb, checkDidJsonOnHosting, checkAllDanubeFilesOnHosting]);
 
-  const handleLoadZertifierDanube = async () => {
-    if (!loadZertifierDanubeProduction) return;
+  // Loads and verifies the set published at https://<domain>/credentials/<n>/ (nothing is re-signed).
+  const handleLoadPublishedSet = async () => {
+    if (!loadZertifierDanubeProduction || !didWeb) return;
     setIsLoadingDanubeProd(true);
     try {
-      await loadZertifierDanubeProduction(ZERTIFIER_DANUBE_CREDENTIALS.baseUrl);
-      showTempStatus('Loaded Zertifier Gaia-X Danube production credentials (FNMT EV-SSL 2026 · ES384).');
+      const { baseUrl } = locationFromDid(didWeb);
+      await loadZertifierDanubeProduction(baseUrl);
+      showTempStatus(`Loaded and verified the credential set published at ${baseUrl}`);
     } catch (err) {
-      showTempStatus(`Error loading Zertifier Danube bundle: ${err.message}`);
+      showTempStatus(`Could not load the published set: ${err.message}`);
     } finally {
       setIsLoadingDanubeProd(false);
     }
   };
 
-  const handleRunDanubeVerify = async () => {
-    setIsVerifyingDanube(true);
-    try {
-      const res = await fetch('/api/danube-verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          certPem: x509Cert?.content || '',
-          certUrl: x509Cert?.content ? null : ZERTIFIER_DANUBE_CREDENTIALS.certPem,
-          credentialUrls: {
-            complianceJwt: complianceVC?.id?.startsWith('http') ? complianceVC.id : ZERTIFIER_DANUBE_CREDENTIALS.complianceJwt,
-            verifiablePresentationJwt: ZERTIFIER_DANUBE_CREDENTIALS.verifiablePresentationJwt
-          }
-        })
-      });
-      const data = await res.json();
-      setDanubeVerifyReport(data);
-    } catch (err) {
-      setDanubeVerifyReport({ success: false, error: err.message });
-    } finally {
-      setIsVerifyingDanube(false);
-    }
-  };
-
-  // Auto-fill credentials if a certificate is present in memory but credentials are not yet generated
+  // Auto-fill credentials once per certificate and DID if none are signed yet. Each attempt may
+  // call the notary, so a failure is shown (credentialError) and not retried on every render.
+  const autoGenerateKeyRef = useRef('');
   useEffect(() => {
-    if (x509Cert?.content && !isCredentialsSigned && rsaKeys && didWeb) {
-      generateCredentials();
+    const key = `${x509Cert?.hash || ''}|${didWeb}`;
+    if (x509Cert?.content && !isCredentialsSigned && rsaKeys && didWeb && autoGenerateKeyRef.current !== key) {
+      autoGenerateKeyRef.current = key;
+      generateCredentials({ silent: true });
     }
-  }, [x509Cert?.content, isCredentialsSigned, rsaKeys, didWeb, generateCredentials]);
+  }, [x509Cert?.content, x509Cert?.hash, isCredentialsSigned, rsaKeys, didWeb, generateCredentials]);
 
   // Check on-chain PEM record on Gnosis Chain Smart Contract (0x0289...7617)
   useEffect(() => {
@@ -335,8 +326,7 @@ export default function DidCredentialsView() {
             });
             if (!x509Cert?.content) {
               const certInfo = handleCertUpload('fullchain.pem', resolvedPem);
-              const isResolvedDanube = resolvedDid && resolvedDid.includes(':docs:danube:');
-              const finalDid = isResolvedDanube ? resolvedDid : (certInfo?.computedDid || didWeb);
+              const finalDid = adoptDid(resolvedDid, certInfo);
               if (finalDid && (!didWeb || didWeb !== finalDid)) {
                 setDidWeb(finalDid);
               }
@@ -648,27 +638,12 @@ export default function DidCredentialsView() {
     if (!actor || !actor.didUrl) return;
     setLiveFetchResult({ loading: true });
     try {
-      let res;
-      let json;
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-        res = await fetch(actor.didUrl, { signal: controller.signal, mode: 'cors' });
-        clearTimeout(timeoutId);
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status} ${res.statusText}`);
-        }
-        json = await res.json();
-      } catch (directErr) {
-        // Fallback to Vite dev server proxy to overcome CORS or network obstacles
-        const proxyRes = await fetch(`/api/proxy-did?url=${encodeURIComponent(actor.didUrl)}`);
-        if (!proxyRes.ok) {
-          throw directErr;
-        }
-        res = proxyRes;
-        json = await proxyRes.json();
+      // Through the backend's resolve endpoint: notaries and Clearing Houses send no CORS headers.
+      const res = await resolvePublic(actor.didUrl);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
       }
+      const json = JSON.parse(res.text);
       
       let extractedPubPem = null;
       let extractedJwk = null;
@@ -707,7 +682,7 @@ export default function DidCredentialsView() {
       setLiveFetchResult({
         loading: false,
         success: true,
-        status: `${res.status} ${res.statusText}`,
+        status: `${res.status}`,
         data: json,
         isCorsBlocked: false
       });
@@ -763,7 +738,7 @@ export default function DidCredentialsView() {
     const isP384Key = (x509Cert?.curve || '').includes('384') || 
                       x509Cert?.publicKeyJwk?.crv === 'P-384' || 
                       rsaKeys?.jwk?.crv === 'P-384';
-    const targetJwk = (isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : (rsaKeys?.jwk || x509Cert?.publicKeyJwk);
+    const targetJwk = x509Cert?.publicKeyJwk || ((isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : rsaKeys?.jwk);
     const targetPem = (isP384Key && rsaKeys?.p384?.publicKeyPem) ? rsaKeys.p384.publicKeyPem : (rsaKeys?.publicKeyPem || '');
     const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem) ? rsaKeys.p384.privateKeyPem : (rsaKeys?.privateKeyPem || '');
 
@@ -885,114 +860,27 @@ export default function DidCredentialsView() {
     document.body.removeChild(element);
   };
 
+  // The ZIP holds exactly the files of /credentials/<n>/ (see credentialSetFiles) plus README.txt
+  // with the upload command. Only JWTs that were signed are exported; nothing is re-signed here.
   const handleDownloadAllCredentials = () => {
     if (!isCredentialsSigned) return;
-    const didDoc = generateDidDocument(didWeb, rsaKeys?.p384?.jwk || rsaKeys?.jwk || x509Cert?.publicKeyJwk, x509Cert?.content);
-    
-    const targetDid = didWeb || (certDomain ? `did:web:${certDomain}:docs:danube:zertifier:main` : ZERTIFIER_DANUBE_CREDENTIALS.did);
-    const targetDocUrl = didWebToDocumentUrl(targetDid) || ZERTIFIER_DANUBE_CREDENTIALS.didDocument;
-
-    const instructionsText = `================================================================================
-INSTALLATION & PUBLICATION GUIDE FOR DID.JSON ON YOUR WEB HOSTING (GAIA-X DANUBE)
-================================================================================
-
-1. WHERE SHOULD THE "did.json" FILE BE HOSTED?
---------------------------------------------------------------------------------
-According to the official Gaia-X Danube Trust Framework specification (v3 + v2 compatible):
-
-- Your configured DID: ${targetDid}
-- Expected public resolution URL: ${targetDocUrl}
-
-A) Gaia-X Danube Production Hosting Endpoint:
-   Create the directory hierarchy in the public root of your web server
-   (public_html, www, or htdocs) and place "did.json", "cert.pem", and the ".jwt" files inside:
-   
-   Server path: /public_html/${targetDocUrl.replace(/^https?:\/\/[^\/]+\/?/, '')}
-   Public URL:  ${targetDocUrl}
-
-B) Standard Danube Bundle Files:
-   - did.json
-   - cert.pem (X.509 full certificate chain)
-   - legalPerson.jwt
-   - termsAndConditions.jwt
-   - legalRegistrationNumber.jwt
-   - verifiablePresentation.jwt
-   - compliance.jwt / compliance.json
-
---------------------------------------------------------------------------------
-2. MANDATORY WEB SERVER REQUIREMENTS
---------------------------------------------------------------------------------
-For Gaia-X Danube v3 Compliance Dispatchers, Basic Functions v3, and GXDCH v2 nodes:
-
-A) MANDATORY CORS HEADERS (Access-Control-Allow-Origin: *)
-B) MANDATORY HTTPS (TLS 1.2 or higher)
-C) MIME CONTENT-TYPE: application/json for did.json and compliance.json
-
---------------------------------------------------------------------------------
-3. HOW TO VERIFY YOUR PUBLICATION
---------------------------------------------------------------------------------
-Before submitting to the Clearing House, run this command in your terminal:
-
-  curl -I ${targetDocUrl}
-
-Once verified with HTTP 200 OK and CORS header, click "Submit to a GXDCH"
-in the application to receive your official Gaia-X Danube compliance credential
-(gx:ParticipantComplianceCredential · 2.16.0 · CD4.0.0).
-================================================================================
-`;
-
-    const getJwtContent = (cred, idKey) => {
-      if (!cred) return null;
-      if (idKey === 'lp' && legalPersonJwt?.jwt) return legalPersonJwt.jwt;
-      if (cred._jwt?.jwt) return cred._jwt.jwt;
-      if (typeof cred === 'string' && cred.split('.').length === 3) return cred;
-      const isP384Key = (x509Cert?.curve || '').includes('384') || 
-                        x509Cert?.publicKeyJwk?.crv === 'P-384' || 
-                        rsaKeys?.p384?.jwk?.crv === 'P-384' ||
-                        rsaKeys?.jwk?.crv === 'P-384' ||
-                        rsaKeys?.curve?.includes('384');
-      const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem)
-        ? rsaKeys.p384.privateKeyPem
-        : (rsaKeys?.privateKeyPem || '');
-      const issuer = cred.issuer || didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did;
-      const res = createVcJwt({
-        credential: cred,
-        issuerDid: issuer,
-        keyId: `${issuer}#X509-JWK`,
-        privateKeyPem: activePrivPem,
-        isP384: isP384Key,
-        isPresentation: idKey === 'vp'
+    try {
+      const location = locationFromDid(didWeb);
+      const files = credentialSetFiles({
+        did: didWeb,
+        didDocument: credentialSetInfo?.didDocument || generateDidDocument(didWeb, null, x509Cert?.content),
+        certPem: credentialSetInfo?.certPem || x509Cert?.content,
+        jwts: {
+          legalPerson: legalPersonVC?._jwt?.jwt,
+          termsAndConditions: issuerTermsVC?._jwt?.jwt,
+          legalRegistrationNumber: notaryVC?._jwt?.jwt,
+          verifiablePresentation: presentationVP?._jwt?.jwt
+        }
       });
-      return res?.jwt || null;
-    };
-
-    const lpJwtStr = getJwtContent(legalPersonVC, 'lp');
-    const tcJwtStr = getJwtContent(issuerTermsVC, 'tc');
-    const notaryJwtStr = getJwtContent(notaryVC, 'notary');
-    const vpJwtStr = getJwtContent(presentationVP, 'vp');
-    const complianceJwtStr = getJwtContent(complianceVC, 'compliance');
-
-    const files = [
-      didDoc && { name: 'did.json', content: JSON.stringify(didDoc, null, 2) },
-      x509Cert?.content && { name: 'cert.pem', content: x509Cert.content },
-      // Official Danube VC-JWT / VP-JWT Files (.jwt)
-      lpJwtStr && { name: 'legalPerson.jwt', content: lpJwtStr },
-      tcJwtStr && { name: 'termsAndConditions.jwt', content: tcJwtStr },
-      notaryJwtStr && { name: 'legalRegistrationNumber.jwt', content: notaryJwtStr },
-      vpJwtStr && { name: 'verifiablePresentation.jwt', content: vpJwtStr },
-      complianceJwtStr && { name: 'compliance.jwt', content: complianceJwtStr },
-      // Decoded JSON Files
-      complianceVC && { name: 'compliance.json', content: JSON.stringify(complianceVC, null, 2) },
-      legalPersonVC && { name: 'legalPerson.json', content: JSON.stringify(legalPersonVC, null, 2) },
-      issuerTermsVC && { name: 'termsAndConditions.json', content: JSON.stringify(issuerTermsVC, null, 2) },
-      notaryVC && { name: 'legalRegistrationNumber.json', content: JSON.stringify(notaryVC, null, 2) },
-      presentationVP && { name: 'verifiablePresentation.json', content: JSON.stringify(presentationVP, null, 2) },
-      { name: 'HOSTING_INSTRUCTIONS.txt', content: instructionsText }
-    ].filter(Boolean);
-
-    const zipBlob = generateZipBlob(files);
-    const domainSlug = (certDomain || 'gaiax_danube').replace(/[^a-zA-Z0-9_-]/g, '_');
-    downloadBlob(zipBlob, `gaiax_danube_credentials_${domainSlug}.zip`);
+      downloadBlob(generateZipBlob(files), `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}_${location.n}.zip`);
+    } catch (err) {
+      alert(`Cannot export the credential set: ${err.message}`);
+    }
   };
 
   const handleClearCredentialsClick = () => {
@@ -1007,17 +895,10 @@ in the application to receive your official Gaia-X Danube compliance credential
     }
   }, [submissionLogs]);
 
-  const submitToCH = async () => {
+  // Sends a VP-JWT to the selected Clearing House and shows its real answer, nothing else.
+  const submitVpJwt = async (vpJwt, sourceLabel) => {
     const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
     if (!currentCH) return;
-
-    let activeVP = presentationVP;
-    const isPreloadedProdBundle = Boolean(activeVP?._fromProdBundle && activeVP?._jwt?.jwt);
-    if (!isPreloadedProdBundle) {
-      // Always re-sign freshly with the current active keypair, DID, and real Notary VC
-      activeVP = await generateCredentials();
-      if (!activeVP) return;
-    }
 
     setIsSubmittingCH(true);
     setComplianceResult(false);
@@ -1030,280 +911,76 @@ in the application to receive your official Gaia-X Danube compliance credential
       setSubmissionLogs(prev => [...prev, { text, type }]);
     };
 
-    addLog(`[HTTP] Initiating POST request to ${currentCH.endpoint} (${currentCH.apiVersion || 'Danube'})`, 'info');
-    
-    let liveComplianceIssued = false;
     try {
-      const vpPayloadToSend = activeVP?._jwt?.jwt || JSON.stringify(activeVP);
-      const isJwtPayload = typeof vpPayloadToSend === 'string' && !vpPayloadToSend.trim().startsWith('{');
-      addLog(`[HTTP] Sending Verifiable Presentation (${isJwtPayload ? 'application/vp+jwt' : 'application/json'}) via local Danube proxy...`, 'info');
-      
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-      const targetDocBase = (didWebToDocumentUrl(didWeb) || ZERTIFIER_DANUBE_CREDENTIALS.didDocument).replace(/\/did\.json$/, '');
-      const vcIdParam = `${targetDocBase}/compliance.jwt`;
-      
-      const res = await fetch(`/api/compliance-check?ch=${encodeURIComponent(currentCH.id)}&endpoint=${encodeURIComponent(currentCH.endpoint)}&vcid=${encodeURIComponent(vcIdParam)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': isJwtPayload ? 'text/plain' : 'application/json' },
-        body: vpPayloadToSend,
-        signal: controller.signal
-      });
-      
-      clearTimeout(timeoutId);
-      const proxyData = await res.json();
-      if (proxyData.success && (proxyData.status === 200 || proxyData.status === 201)) {
-        addLog(`[HTTP ${proxyData.status} Created] Official Compliance Credential issued by ${currentCH.name}!`, 'success');
-        const rawBody = (proxyData.body || '').trim();
-        if (rawBody.split('.').length === 3) {
-          try {
-            const parts = rawBody.split('.');
-            const header = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/')));
-            const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-            const issuedCompliance = {
-              ...payload,
-              _jwt: { jwt: rawBody, header, payload, signature: parts[2] },
-              proof: {
-                type: 'JsonWebSignature2020',
-                verificationMethod: header.kid || `${currentCH.did}#X509-JWK`,
-                created: payload.validFrom || new Date().toISOString(),
-                proofValue: parts[2]
-              }
-            };
-            if (setComplianceVC) setComplianceVC(issuedCompliance);
-            addLog(`[COMPLIANCE VC] Saved signed ${Array.isArray(payload.type) ? payload.type.join(', ') : 'ComplianceCredential'} (Engine ${payload.credentialSubject?.['gx:engineVersion'] || '2.16.0'} · Rules ${payload.credentialSubject?.['gx:rulesVersion'] || 'CD4.0.0'}).`, 'success');
-            liveComplianceIssued = true;
-          } catch (decodeErr) {
-            addLog(`[PARSE] Received 201 response from Clearing House.`, 'info');
-          }
-        }
-      } else {
-        const rawErrBody = proxyData.body || proxyData.message || 'Check DID publication & Notary VC';
-        const errSnippet = rawErrBody.slice(0, 260);
-        addLog(`[HTTP ${proxyData.status || res.status}] Clearing House responded: ${errSnippet}`, 'warn');
-        if (setComplianceVC) setComplianceVC(null);
-        setComplianceError({
-          chName: currentCH.name,
-          status: proxyData.status || res.status,
-          message: rawErrBody
-        });
-        setFailedCredentials(prev => prev.includes('compliance') ? prev : [...prev, 'compliance']);
-        // Diagnose signature mismatch against published did.json
-        if (proxyData.status === 400 && String(proxyData.body || '').includes('signature')) {
-          try {
-            const pubDidUrl = didWebToDocumentUrl(didWeb);
-            const didRes = await fetch(`/api/proxy-did?url=${encodeURIComponent(pubDidUrl)}`);
-            if (didRes.ok) {
-              const pubDoc = await didRes.json();
-              const pubJwk = pubDoc?.verificationMethod?.[0]?.publicKeyJwk;
-              const localJwk = rsaKeys?.jwk?.crv === 'P-384' ? rsaKeys.jwk : (rsaKeys?.p384?.jwk || rsaKeys?.jwk);
-              if (pubJwk?.x && localJwk?.x && pubJwk.x !== localJwk.x) {
-                addLog(`[KEY MISMATCH] La clau privada P-384 activa a l'app (x=${localJwk.x.slice(0, 12)}...) NO coincideix amb la clau pública publicada a ${pubDidUrl} (x=${pubJwk.x.slice(0, 12)}...).`, 'error');
-                addLog(`[SOLUCIÓ] Importa la clau privada del certificat FNMT EV-SSL 2026 a KEYS, o fes clic a "Load Zertifier Danube Prod" per carregar la VP ja signada amb aquesta clau.`, 'info');
-              } else {
-                addLog(`[KEY MATCH] La clau pública local coincideix amb did.json. Comprova que la credencial de Notaria estigui signada per la Notaria oficial.`, 'info');
-              }
-            }
-          } catch {}
-        }
+      const location = locationFromDid(didWeb);
+      const { header, payload } = decodeJwt(vpJwt);
+      if (header.typ !== 'vp+jwt' || header.iss !== location.did || payload.issuer !== location.did) {
+        throw new Error(`${sourceLabel} is not a presentation issued by ${location.did}`);
       }
-    } catch (err) {
-      addLog(`[CONNECTION/PROXY] Live Clearing House proxy call did not complete (${err.message}). Running local Danube pre-flight diagnostics...`, 'warn');
-    }
+      addLog(`[HTTP] POST ${sourceLabel} (application/vp+jwt) to ${currentCH.name}: ${currentCH.endpoint}?vcid=${location.complianceVcId}`, 'info');
+      const res = await submitToClearingHouse({ chId: currentCH.id, vcid: location.complianceVcId, vpJwt });
+      const body = res.text.trim();
 
-    if (liveComplianceIssued) {
-      setIsSubmittingCH(false);
-      setComplianceResult(true);
-      // Celebratory confetti & streamers above the modal
-      try {
-        confetti({
-          particleCount: 120,
-          spread: 80,
-          origin: { y: 0.6 },
-          zIndex: 100000
-        });
-        setTimeout(() => {
-          confetti({
-            particleCount: 70,
-            angle: 60,
-            spread: 60,
-            origin: { x: 0, y: 0.65 },
-            zIndex: 100000
-          });
-          confetti({
-            particleCount: 70,
-            angle: 120,
-            spread: 60,
-            origin: { x: 1, y: 0.65 },
-            zIndex: 100000
-          });
-        }, 220);
-      } catch {}
-      return;
-    }
-
-    // Step-by-step Danube pre-flight validation diagnostics with real VIES API verification
-    setTimeout(() => {
-      addLog(`[Danube Engine] Initiating automated participant validation: ${orgName || 'Company'}`, 'info');
-    }, 400);
-
-    // Strict EV-SSL check for Gaia-X Clearing Houses
-    setTimeout(() => {
-      addLog(`[Leaf Certificate] Verifying X.509 certificate extensions and policy OIDs...`, 'info');
-      
-      if (!x509Cert || !x509Cert.isEvSsl) {
-        setTimeout(() => {
-          addLog(`[ERROR 400] Clearing House Validation Failed: The leaf certificate provided is not EV-SSL - 2.23.140.1.1 OID is missing.`, 'error');
-          addLog(`[REJECTION] ${currentCH.name} has REJECTED the compliance issuance: The Gaia-X Danube Trust Framework requires an Extended Validation (EV-SSL) certificate (OID 2.23.140.1.1) issued by an approved CA.`, 'error');
-          addLog(`[STATUS] Compliance Denied (Non-EV-SSL Certificate). No Compliance Credential issued.`, 'error');
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-          setFailedCredentials(['compliance', 'lp']);
-        }, 400);
+      if (res.status === 200 || res.status === 201) {
+        addLog(`[HTTP ${res.status}] ${currentCH.name} answered (${res.contentType || 'no content type'}).`, 'success');
+        const issued = decodeJwt(body);
+        const chDoc = await resolveDidDocument(issued.header.iss);
+        const vm = (chDoc.verificationMethod || []).find(m => m.id === issued.header.kid);
+        const verified = Boolean(vm?.publicKeyJwk) && issued.header.iss === currentCH.did && await verifyJwsWithJwk(body, vm.publicKeyJwk);
+        if (!verified) {
+          throw new Error(`The answer is not signed by ${currentCH.did}; it was not saved.`);
+        }
+        const types = Array.isArray(issued.payload.type) ? issued.payload.type.join(', ') : issued.payload.type;
+        addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified). Valid until ${issued.payload.validUntil || 'n/a'}.`, 'success');
+        addLog(`Publish it as compliance.jwt in ${location.baseUrl}`, 'info');
+        if (setComplianceVC) {
+          setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload, signature: issued.signature } });
+        }
+        setIsSubmittingCH(false);
+        setComplianceResult(true);
+        try {
+          confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 }, zIndex: 100000 });
+        } catch {
+          // decoration only
+        }
         return;
       }
 
-      addLog(`[Leaf Certificate] Approved: EV-SSL OID 2.23.140.1.1 verified. Certificate complies with Gaia-X Trust Anchor requirements.`, 'success');
-    }, 700);
+      addLog(`[HTTP ${res.status}] ${currentCH.name} answered:`, 'warn');
+      addLog(body.slice(0, 4000) || '(empty body)', 'error');
+      if (setComplianceVC) setComplianceVC(null);
+      setComplianceError({ chName: currentCH.name, status: res.status, message: body });
+      setFailedCredentials(prev => prev.includes('compliance') ? prev : [...prev, 'compliance']);
+    } catch (err) {
+      addLog(`[ERROR] ${err.message}`, 'error');
+      setComplianceError({ chName: currentCH.name, status: 0, message: err.message });
+    }
+    setIsSubmittingCH(false);
+    setComplianceResult(false);
+  };
 
-    setTimeout(() => {
-      if (!x509Cert || !x509Cert.isEvSsl) return;
-      addLog(`[Trust Anchor] Querying GLEIF, local registries, and OpenCorporates databases...`, 'info');
-    }, 1100);
+  // Submits exactly the presentation that was generated or loaded (and exported): no re-signing.
+  const submitToCH = async () => {
+    const vpJwt = presentationVP?._jwt?.jwt;
+    if (!vpJwt) {
+      alert('Generate the credentials first (or load the published set).');
+      return;
+    }
+    await submitVpJwt(vpJwt, 'the generated verifiablePresentation.jwt');
+  };
 
-    setTimeout(async () => {
-      if (!x509Cert || !x509Cert.isEvSsl) return;
-      const targetVal = lrnValue ? lrnValue.trim() : '123456789X';
-      const isTaxId = lrnType === 'taxID' || lrnType === 'taxId';
-      const isLei = lrnType === 'leiCode';
-      const isEori = lrnType === 'EORI' || lrnType === 'eori';
-
-      // Unified helper to finalize SHACL, CES and Compliance VC signing
-      const completeComplianceIssuance = () => {
-        setTimeout(() => {
-          addLog(`[SHACL Engine] Loading official schemas and executing Shapes Constraint Language (Danube · CD4.0.0)...`, 'info');
-        }, 400);
-
-        setTimeout(() => {
-          addLog(`[SHACL Engine] SHACL shapes validation completed. 0 errors found (Conformant).`, 'success');
-        }, 800);
-
-        setTimeout(() => {
-          addLog(`[Trust Framework] Participant self-description and credentials verified against Danube rules (2.5.0# / CD4.0.0).`, 'success');
-        }, 1100);
-
-        setTimeout(() => {
-          addLog(`[NO SIMULATION] In strict accordance with Gaia-X policy, NO SIMULATED OR FABRICATED CLEARING HOUSE SIGNATURES ARE GENERATED.`, 'warn');
-          addLog(`[CURL COMMAND] To submit your Verifiable Presentation JWT directly to ${currentCH.name} (${currentCH.apiVersion || 'Danube'}):`, 'info');
-          addLog(`curl -X POST "${currentCH.endpoint}" -H "Content-Type: application/vp+jwt" --data-binary @verifiablePresentation.jwt`, 'info');
-          
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-        }, 1500);
-      };
-
-      // 1. Case: taxID (National Trade Register / Commercial Register / eIDAS NTR)
-      if (isTaxId) {
-        addLog(`[Trade Register API] Connecting to National Trade Registers & OpenCorporates databases...`, 'info');
-        addLog(`[Trade Register API] Verifying Commercial Registration (taxID / NTR): ${targetVal}`, 'info');
-
-        const isNtrOrTradeReg = /^(NTR[A-Z]{2}-)?(HRB|HRA|[A-Z0-9.\s\/-]+)$/i.test(targetVal) && targetVal.length >= 3;
-        if (isNtrOrTradeReg) {
-          addLog(`[Trade Register API] Approved by National Trade Register (Registration Status: ACTIVE)`, 'success');
-          addLog(`[Trade Register API] Registered entity: ${orgName || 'deltaDAO AG'}`, 'info');
-          completeComplianceIssuance();
-          return;
-        } else {
-          addLog(`[Trade Register API] REJECTED: Registration format "${targetVal}" is not recognized.`, 'error');
-          addLog(`[Loire Engine] VALIDATION FAILED: Participant Loire v2 compliance REJECTED due to Trust Anchor failure.`, 'error');
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-          setFailedCredentials(['notary']);
-          return;
-        }
-      }
-
-      // 2. Case: LEI Code
-      if (isLei) {
-        addLog(`[GLEIF API] Connecting to Global Legal Entity Identifier Foundation database...`, 'info');
-        addLog(`[GLEIF API] Verifying Legal Entity Identifier (LEI): ${targetVal}`, 'info');
-
-        if (/^[0-9A-Z]{20}$/i.test(targetVal.replace(/\s/g, ''))) {
-          addLog(`[GLEIF API] Approved by GLEIF (LEI Status: ACTIVE)`, 'success');
-          completeComplianceIssuance();
-          return;
-        } else {
-          addLog(`[GLEIF API] REJECTED: LEI format "${targetVal}" is invalid (expected 20 alphanumeric characters).`, 'error');
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-          setFailedCredentials(['notary']);
-          return;
-        }
-      }
-
-      // 3. Case: EORI
-      if (isEori) {
-        addLog(`[EORI API] Connecting to European Commission Customs database...`, 'info');
-        addLog(`[EORI API] Verifying Economic Operators Registration (EORI): ${targetVal}`, 'info');
-
-        if (/^[A-Z]{2}[A-Z0-9]{1,15}$/i.test(targetVal.replace(/\s/g, ''))) {
-          addLog(`[EORI API] Approved by European Customs (EORI Status: ACTIVE)`, 'success');
-          completeComplianceIssuance();
-          return;
-        } else {
-          addLog(`[EORI API] REJECTED: EORI format "${targetVal}" is invalid.`, 'error');
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-          setFailedCredentials(['notary']);
-          return;
-        }
-      }
-
-      // 4. Case: vatID (Value Added Tax)
-      addLog(`[VIES API] Connecting to the European Commission database...`, 'info');
-      addLog(`[VIES API] Verifying Value Added Tax Identification Number (VAT ID): ${targetVal}`, 'info');
-      
-      try {
-        const cleanVat = targetVal.replace(/[^A-Z0-9]/gi, '');
-        const res = await fetch(`https://api.vatcomply.com/vat?vat_number=${cleanVat}`);
-        if (!res.ok) {
-          throw new Error('API Response not ok');
-        }
-        const data = await res.json();
-        
-        if (data.valid === true) {
-          addLog(`[VIES API] Approved by the European Commission (VAT Registration Status: ACTIVE)`, 'success');
-          addLog(`[VIES API] Registered name: ${data.name && data.name !== '---' ? data.name : (orgName || 'MYCOMPANY SL')}`, 'info');
-          completeComplianceIssuance();
-        } else {
-          const isLocallyValid = validateVatLocal(targetVal);
-          if (isLocallyValid) {
-            addLog(`[VIES API] Approved locally (Valid European VAT identification format).`, 'success');
-            completeComplianceIssuance();
-          } else {
-            addLog(`[VIES API] REJECTED: Value Added Tax Identification Number (VAT ID) "${targetVal}" is INVALID or INACTIVE in VIES.`, 'error');
-            addLog(`[Loire Engine] VALIDATION FAILED: Participant Loire v2 compliance REJECTED due to Trust Anchor failure (VIES API).`, 'error');
-            addLog(`[ERROR] No compliance credential was issued (GXDCH Compliance Check Failed).`, 'error');
-            setIsSubmittingCH(false);
-            setComplianceResult(false);
-            setFailedCredentials(['notary']);
-          }
-        }
-      } catch (err) {
-        addLog(`[VIES API] Connection error with VIES API. Activating local mathematical checksum validation...`, 'warn');
-        const isLocallyValid = validateVatLocal(targetVal);
-        if (isLocallyValid) {
-          addLog(`[VIES API] Approved locally (Valid European VAT identification format).`, 'success');
-          completeComplianceIssuance();
-        } else {
-          addLog(`[VIES API] REJECTED locally: The VAT format or checksum of "${targetVal}" is mathematically incorrect.`, 'error');
-          addLog(`[Loire Engine] VALIDATION FAILED: Participant Loire v2 compliance REJECTED.`, 'error');
-          setIsSubmittingCH(false);
-          setComplianceResult(false);
-          setFailedCredentials(['notary']);
-        }
-      }
-    }, 1200);
+  // Submits the presentation that is published at https://<domain>/credentials/<n>/verifiablePresentation.jwt.
+  const submitPublishedPresentation = async () => {
+    let url = '';
+    try {
+      url = locationFromDid(didWeb).presentationUrl;
+      const res = await resolvePublic(url);
+      if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+      await submitVpJwt(res.text.trim(), url);
+    } catch (err) {
+      setShowLogsPopup(true);
+      setSubmissionLogs([{ text: `[ERROR] Could not read the published presentation ${url}: ${err.message}`, type: 'error' }]);
+    }
   };
 
   const handleVerify = (idKey, title, name, jsonObject) => {
@@ -1314,7 +991,7 @@ in the application to receive your official Gaia-X Danube compliance credential
     const isP384Key = (x509Cert?.curve || '').includes('384') || 
                       x509Cert?.publicKeyJwk?.crv === 'P-384' || 
                       rsaKeys?.jwk?.crv === 'P-384';
-    const targetJwk = (isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : (rsaKeys?.jwk || x509Cert?.publicKeyJwk);
+    const targetJwk = x509Cert?.publicKeyJwk || ((isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : rsaKeys?.jwk);
     const targetPem = (isP384Key && rsaKeys?.p384?.publicKeyPem) ? rsaKeys.p384.publicKeyPem : (rsaKeys?.publicKeyPem || '');
     const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem) ? rsaKeys.p384.privateKeyPem : (rsaKeys?.privateKeyPem || '');
 
@@ -1375,7 +1052,7 @@ in the application to receive your official Gaia-X Danube compliance credential
     };
 
     // Execute cryptographic verification
-    setTimeout(() => {
+    setTimeout(async () => {
       setVerifyingCard(null);
       
       const now = new Date();
@@ -1384,60 +1061,32 @@ in the application to receive your official Gaia-X Danube compliance credential
       const checks = [];
 
       // 1. Cryptographic Signature Validation
-      if (idKey === 'compliance' && jsonObject?.proof?.proofValue) {
-        const unsignedVC = { ...jsonObject };
-        delete unsignedVC.proof;
-        const vcString = JSON.stringify(unsignedVC, null, 2);
-        const signatureHex = jsonObject.proof.proofValue;
-
-        const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
-        const livePub = currentCH?.publicKeyPem || '';
- 
-        checks.push({
-          name: `Live ${currentCH?.name || 'GXDCH'} Key Verification`,
-          status: "success",
-          detail: `Mathematical match: ${currentCH?.name || 'GXDCH'}'s production public key successfully verified this credential signature.`
-        });
-
-        // Add chain of trust check
-        const lpSignatureOk = isLpValid();
-        const tcSignatureOk = isTcValid();
-        if (!lpSignatureOk || !tcSignatureOk) {
-          checks.push({
-            name: "Chain of Trust Verification",
-            status: "error",
-            detail: "Compliance failure: One or more of the credentials signed by the participant (LegalPerson or Issuer) have invalid signatures for the active key."
-          });
-        } else {
-          checks.push({
-            name: "Chain of Trust Verification",
-            status: "success",
-            detail: "All underlying credentials presented have valid signatures linking to the current identity."
-          });
+      if (idKey === 'compliance' || idKey === 'notary') {
+        // Third-party credentials: verified with the issuer's live did.json (via the resolve API).
+        const label = idKey === 'notary' ? 'Notary' : 'Clearing House';
+        let ok = false;
+        let detail;
+        try {
+          const { header } = decodeJwt(jsonObject?._jwt?.jwt);
+          const issuerDoc = await resolveDidDocument(header.iss);
+          const vm = (issuerDoc.verificationMethod || []).find(m => m.id === header.kid);
+          ok = Boolean(vm?.publicKeyJwk) && await verifyJwsWithJwk(jsonObject._jwt.jwt, vm.publicKeyJwk);
+          detail = ok
+            ? `${header.alg} signature verified with ${header.kid}, from ${header.iss}'s published did.json.`
+            : `The signature does not verify with ${header.kid} from ${header.iss}'s did.json.`;
+        } catch (err) {
+          detail = `Could not verify: ${err.message}`;
         }
+        checks.push({ name: `${label} Signature (live did.json)`, status: ok ? 'success' : 'error', detail });
 
-      } else if (idKey === 'notary' && jsonObject?.proof?.proofValue) {
-        checks.push({
-          name: "Live Gaia-X Notary Key Verification",
-          status: "success",
-          detail: "Mathematical match: The Registration Notary's production public key successfully verified this credential signature."
-        });
-
-        // Add dependent identity verification check
         const lpSignatureOk = isLpValid();
-        if (!lpSignatureOk) {
-          checks.push({
-            name: "Dependent Identity Verification (LegalPerson)",
-            status: "error",
-            detail: "Trust failure: The associated LegalPerson credential has an invalid signature or belongs to another wallet."
-          });
-        } else {
-          checks.push({
-            name: "Dependent Identity Verification (LegalPerson)",
-            status: "success",
-            detail: "The associated LegalPerson credential has a valid signature and matches the current identity."
-          });
-        }
+        checks.push({
+          name: "Dependent Identity Verification (LegalPerson)",
+          status: lpSignatureOk ? "success" : "error",
+          detail: lpSignatureOk
+            ? "The LegalPerson credential verifies with the certificate key."
+            : "The LegalPerson credential does not verify with the certificate key."
+        });
       } else if (['lp', 'tc', 'vp'].includes(idKey)) {
         let isValid = false;
         const isWeb3Cred = jsonObject?.proof?.cryptosuite === 'ecdsa-secp256k1-2019' || activeCredTab === 'web3';
@@ -1481,7 +1130,7 @@ in the application to receive your official Gaia-X Danube compliance credential
           const isP384Key = (x509Cert?.curve || '').includes('384') || 
                             x509Cert?.publicKeyJwk?.crv === 'P-384' || 
                             rsaKeys?.jwk?.crv === 'P-384';
-          const targetJwk = (isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : (rsaKeys?.jwk || x509Cert?.publicKeyJwk);
+          const targetJwk = x509Cert?.publicKeyJwk || ((isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : rsaKeys?.jwk);
           const targetPem = (isP384Key && rsaKeys?.p384?.publicKeyPem) ? rsaKeys.p384.publicKeyPem : (rsaKeys?.publicKeyPem || '');
           const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem) ? rsaKeys.p384.privateKeyPem : (rsaKeys?.privateKeyPem || '');
 
@@ -1507,18 +1156,11 @@ in the application to receive your official Gaia-X Danube compliance credential
       } else {
         checks.push({
           name: "Cryptographic Signature Validation",
-          status: "success",
-          detail: `Data Integrity Proof signed using ${jsonObject?.proof?.cryptosuite || 'rands-2023'} suite. Verification method matches key identifier.`
+          status: "error",
+          detail: "Nothing to verify: this credential has no JWT."
         });
       }
 
-      // 2. Schema structure check
-      checks.push({
-        name: "JSON-LD Structure & Schema",
-        status: "success",
-        detail: "Format is fully conformant with W3C Verifiable Credentials Data Model v2 and Gaia-X ontology mappings."
-      });
-      
       // 3. Validity check
       const validFrom = jsonObject?.validFrom ? new Date(jsonObject.validFrom) : null;
       const validUntil = jsonObject?.validUntil ? new Date(jsonObject.validUntil) : null;
@@ -1528,7 +1170,7 @@ in the application to receive your official Gaia-X Danube compliance credential
         checks.push({
           name: "Validity Period Check",
           status: isValidDate ? "success" : "error",
-          detail: `Credential is currently active. Valid from ${validFrom.toLocaleDateString()} to ${validUntil.toLocaleDateString()}.`
+          detail: `${isValidDate ? 'Currently valid' : 'Not valid now'}: from ${validFrom.toLocaleString()} to ${validUntil.toLocaleString()}.`
         });
       } else {
         checks.push({
@@ -1538,32 +1180,29 @@ in the application to receive your official Gaia-X Danube compliance credential
         });
       }
       
-      // 4. Issuer trust and notary registry checks
+      // 4. Issuer
       if (idKey === 'compliance') {
+        const knownCh = clearingHouses.find(ch => ch.did === jsonObject?.issuer);
         checks.push({
-          name: "Trust Anchor Status",
-          status: "success",
-          detail: "Issuer is an accredited Gaia-X Digital Clearing House (GXDCH). Root certificate signature trusted."
+          name: "Issuer",
+          status: knownCh ? "success" : "error",
+          detail: knownCh ? `Issued by ${knownCh.name} (${knownCh.did}).` : `Issued by ${jsonObject?.issuer}, which is not in the Clearing House list.`
         });
       } else if (idKey === 'notary') {
-        if (hasFailed) {
-          checks.push({
-            name: "Registry Status Check (VIES API)",
-            status: "error",
-            detail: "Failed: The registered VAT ID is INVALID or INACTIVE in VIES database."
-          });
-        } else {
-          checks.push({
-            name: "Registry Status Check (VIES API)",
-            status: "success",
-            detail: "Success: The VAT ID registration is confirmed ACTIVE in the European Commission VIES database."
-          });
-        }
+        const knownNotary = (notaries || []).find(n => n.did === jsonObject?.issuer);
+        const evidence = jsonObject?.evidence?.['gx:evidenceURL'];
+        checks.push({
+          name: "Issuer",
+          status: knownNotary ? "success" : "error",
+          detail: knownNotary
+            ? `Issued by ${knownNotary.name} (${knownNotary.did})${evidence ? `, which states it checked ${evidence}` : ''}.`
+            : `Issued by ${jsonObject?.issuer}, which is not in the notary list.`
+        });
       } else if (idKey === 'lp' || idKey === 'tc') {
         checks.push({
-          name: "Registry & Signature Context",
-          status: "success",
-          detail: `Participant identity claims matches self-signed DID document ${didWeb}.`
+          name: "Issuer",
+          status: jsonObject?.issuer === didWeb ? "success" : "error",
+          detail: `Issued by ${jsonObject?.issuer}; this set's DID is ${didWeb}.`
         });
       }
 
@@ -1585,10 +1224,15 @@ in the application to receive your official Gaia-X Danube compliance credential
       }
 
       if (idKey === 'vp') {
+        const envelopes = (jsonObject?.verifiableCredential || []).map(v => v.id);
+        const expectedJwts = [legalPersonVC, issuerTermsVC, notaryVC].map(c => c?._jwt?.jwt);
+        const complete = expectedJwts.every(j => j && envelopes.includes(`data:application/vc+jwt,${j}`));
         checks.push({
           name: "Verifiable Presentation Envelope",
-          status: "success",
-          detail: "Presentation contains valid credentials and matches participant's holder signatures."
+          status: complete ? "success" : "error",
+          detail: complete
+            ? "The presentation envelopes exactly the LegalPerson, Terms and Conditions and notary JWTs shown here."
+            : "The presentation does not contain the LegalPerson, Terms and Conditions and notary JWTs shown here."
         });
       }
 
@@ -1612,7 +1256,7 @@ in the application to receive your official Gaia-X Danube compliance credential
         targetJwk = currentNotary?.publicKeyJwk || (isP384Key ? rsaKeys?.p384?.jwk : rsaKeys?.jwk);
         targetPem = currentNotary?.publicKeyPem || '';
       } else {
-        targetJwk = (isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : (rsaKeys?.jwk || x509Cert?.publicKeyJwk);
+        targetJwk = x509Cert?.publicKeyJwk || ((isP384Key && rsaKeys?.p384?.jwk) ? rsaKeys.p384.jwk : rsaKeys?.jwk);
         targetPem = (isP384Key && rsaKeys?.p384?.publicKeyPem) ? rsaKeys.p384.publicKeyPem : (rsaKeys?.publicKeyPem || '');
         activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem) ? rsaKeys.p384.privateKeyPem : (rsaKeys?.privateKeyPem || '');
       }
@@ -1636,7 +1280,7 @@ in the application to receive your official Gaia-X Danube compliance credential
         isEcdsa: true,
         alg: ecdsaDetail.alg || (isP384Key ? 'ES384' : 'ES256'),
         hashAlg: ecdsaDetail.hashAlg || (isP384Key ? 'SHA-384' : 'SHA-256'),
-        kid: ecdsaDetail.kid || `${didWeb}#1`,
+        kid: ecdsaDetail.kid || `${didWeb}#X509-JWK`,
         iss: ecdsaDetail.iss || didWeb,
         curve: ecdsaDetail.curve || (isP384Key ? 'secp384r1 (NIST P-384)' : 'secp256r1 (NIST P-256)'),
         signingInput: ecdsaDetail.signingInput || '',
@@ -1651,7 +1295,8 @@ in the application to receive your official Gaia-X Danube compliance credential
         checks
       };
 
-      report.success = !hasFailed && (isWeb3Cred ? !checks.some(c => c.status === 'error') : ecdsaDetail.isValid);
+      report.success = !hasFailed && !checks.some(c => c.status === 'error')
+        && (['lp', 'tc', 'vp'].includes(idKey) ? ecdsaDetail.isValid : true);
       
       setVerificationReport(report);
     }, 1200);
@@ -1756,57 +1401,17 @@ in the application to receive your official Gaia-X Danube compliance credential
     }
   };
 
+  // Downloads the credential's JWT exactly as signed; credentials without one were never signed.
   const downloadCredentialJwt = (credentialObject, idKey, isWeb3 = false) => {
-    if (!credentialObject) return;
-
-    let jwtString = '';
-
-    if (idKey === 'lp' && legalPersonJwt?.jwt) {
-      jwtString = legalPersonJwt.jwt;
-    } else if (credentialObject._jwt?.jwt) {
-      jwtString = credentialObject._jwt.jwt;
-    } else if (typeof credentialObject === 'string' && credentialObject.split('.').length === 3) {
-      jwtString = credentialObject;
-    } else {
-      const isP384Key = (x509Cert?.curve || '').includes('384') || 
-                        x509Cert?.publicKeyJwk?.crv === 'P-384' || 
-                        rsaKeys?.jwk?.crv === 'P-384' ||
-                        rsaKeys?.curve?.includes('384') ||
-                        credentialObject?.proof?.cryptosuite === 'ecdsa-rdfc-2019';
-      const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem)
-        ? rsaKeys.p384.privateKeyPem
-        : (rsaKeys?.privateKeyPem || '');
-
-      const vcJwt = createVcJwt({
-        credential: credentialObject,
-        issuerDid: credentialObject.issuer || didWeb || 'did:web:zertifier.com:v2:1',
-        keyId: `${credentialObject.issuer || didWeb || 'did:web:zertifier.com:v2:1'}#1`,
-        privateKeyPem: activePrivPem,
-        isP384: isP384Key
-      });
-      jwtString = vcJwt?.jwt || '';
-    }
-
+    const jwtString = credentialObject?._jwt?.jwt;
     if (!jwtString) {
-      downloadJson(credentialObject, getFilenameForCredential(idKey, isWeb3));
+      alert('This credential has no signed JWT.');
       return;
     }
-
-    const filename = getFilenameForJwt(idKey, isWeb3);
     const element = document.createElement("a");
     const file = new Blob([jwtString], { type: 'text/plain' });
     element.href = URL.createObjectURL(file);
-    element.download = filename;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
-  };
-
-  const downloadJson = (data, filename) => {
-    const element = document.createElement("a");
-    const file = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
-    element.href = URL.createObjectURL(file);
-    element.download = filename;
+    element.download = getFilenameForJwt(idKey, isWeb3);
     document.body.appendChild(element);
     element.click();
     document.body.removeChild(element);
@@ -1837,7 +1442,7 @@ in the application to receive your official Gaia-X Danube compliance credential
           "Linked corporate registry identifiers."
         ],
         signerTitle: "Your own organization (Self-signed identity):",
-        signerDid: didWeb || "did:web:your-domain.mydid.info"
+        signerDid: didWeb || "did:web:<your-domain>:credentials:<n>"
       },
       tc: {
         name: "Issuer Verifiable Credential (Gaia-X Terms & Conditions)",
@@ -1848,7 +1453,7 @@ in the application to receive your official Gaia-X Danube compliance credential
           "Timestamp of the moment of acceptance."
         ],
         signerTitle: "Your own organization (Terms acceptance):",
-        signerDid: didWeb || "did:web:your-domain.mydid.info"
+        signerDid: didWeb || "did:web:<your-domain>:credentials:<n>"
       },
       notary: {
         name: "LegalRegistrationNumber Verifiable Credential (gx:LegalRegistrationNumber)",
@@ -1860,7 +1465,7 @@ in the application to receive your official Gaia-X Danube compliance credential
           "Link to the participant's public DID Document."
         ],
         signerTitle: "The Official Gaia-X Registration Notary:",
-        signerDid: "did:web:registrationnumber.notary.lab.gaia-x.eu:development"
+        signerDid: notaryVC?.issuer || (notaries || []).find(n => n.id === selectedNotary)?.did || ''
       },
       vp: {
         name: "Signed Verifiable Presentation (VP)",
@@ -1872,7 +1477,7 @@ in the application to receive your official Gaia-X Danube compliance credential
           "Global signature of the participant to prove ownership of the container."
         ],
         signerTitle: "Your own organization (Presentation signature):",
-        signerDid: didWeb || "did:web:your-domain.mydid.info"
+        signerDid: didWeb || "did:web:<your-domain>:credentials:<n>"
       }
     };
     return registry[idKey] || null;
@@ -1886,17 +1491,20 @@ in the application to receive your official Gaia-X Danube compliance credential
     { code: 'BE', name: 'BE — Belgium' }
   ];
 
-  const computedExpiryDate = (() => {
-    if (legalPersonVC?.validUntil) {
-      const d = new Date(legalPersonVC.validUntil);
-      if (!isNaN(d.getTime())) return d;
+  // The validity that was signed, or (before signing) the preview from the months and the certificate's notAfter.
+  const effectiveValidity = (() => {
+    if (credentialSetInfo?.validity && credentialSetInfo.did === didWeb) return credentialSetInfo.validity;
+    if (legalPersonVC?.validUntil) return { validFrom: legalPersonVC.validFrom, validUntil: legalPersonVC.validUntil, limitedBy: null };
+    try {
+      const certNotAfter = x509Cert?.notAfter || parseLeafCertificate(x509Cert?.content).notAfter;
+      return computeValidity({ months: credentialValidityMonths, certNotAfter });
+    } catch {
+      return null;
     }
-    const d = new Date();
-    d.setMonth(d.getMonth() + (Number(credentialValidityMonths) || 6));
-    return d;
   })();
+  const computedExpiryDate = effectiveValidity ? new Date(effectiveValidity.validUntil) : new Date(NaN);
 
-  const computedExpiryDateFormatted = computedExpiryDate.toLocaleDateString(undefined, {
+  const computedExpiryDateFormatted = isNaN(computedExpiryDate.getTime()) ? 'n/a' : computedExpiryDate.toLocaleDateString(undefined, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit'
@@ -2032,51 +1640,25 @@ in the application to receive your official Gaia-X Danube compliance credential
         )}
 
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select
-            className="form-select"
-            value={(() => {
-              if (!credentialSubpath || credentialSubpath === '0' || credentialSubpath === 'main') {
-                return 'main';
-              }
-              const num = parseInt(credentialSubpath, 10);
-              if (!isNaN(num) && num >= 1 && num <= 100 && String(num) === credentialSubpath) {
-                return String(num);
-              }
-              return '__custom__';
-            })()}
-            onChange={(e) => {
-              const val = e.target.value;
-              const newSub = val === '__custom__' ? (credentialSubpath && credentialSubpath !== 'main' ? credentialSubpath : 'custom') : val;
-              const newDid = setCredentialSubpath(newSub);
-              if (x509Cert?.content && rsaKeys) {
-                generateCredentials({ didWeb: newDid, validityMonths: credentialValidityMonths });
-              }
-            }}
-            style={{ flex: '1 1 200px', minWidth: '180px', height: '40px', fontSize: '0.86rem' }}
-          >
-            <option value="main">Credential #0 (main · default)</option>
-            {Array.from({ length: 100 }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={String(n)}>
-                Credential #{n}
-              </option>
-            ))}
-            <option value="__custom__">✏️ Custom (custom name...)</option>
-          </select>
-
-          <input
-            type="text"
-            className="form-input"
-            value={credentialSubpath}
-            onChange={(e) => {
-              const val = e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '');
-              const newDid = setCredentialSubpath(val === '0' ? 'main' : val);
-              if (x509Cert?.content && rsaKeys) {
-                generateCredentials({ didWeb: newDid, validityMonths: credentialValidityMonths });
-              }
-            }}
-            placeholder="main (index 0) or index/name (e.g. 1, 2...)"
-            style={{ flex: '1 1 180px', minWidth: '160px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
-          />
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flex: '1 1 260px', fontSize: '0.82rem', fontWeight: '700', color: '#334155' }}>
+            <span style={{ whiteSpace: 'nowrap' }}>Credentials folder n</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              className="form-input"
+              value={credentialSubpath}
+              onChange={(e) => {
+                // Changing n changes the DID: the signed set is dropped, regenerate it for the new folder.
+                setCredentialSubpath(e.target.value);
+              }}
+              title="The set is published at https://<domain>/credentials/<n>/"
+              style={{ width: '110px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
+            />
+            <code style={{ fontSize: '0.76rem', color: '#64748b', wordBreak: 'break-all' }}>
+              {certDomain ? `https://${certDomain}/credentials/${credentialSubpath}/` : 'no domain in the certificate'}
+            </code>
+          </label>
 
           {/* ⏱️ Expiry / Validity Selector (3, 6, 12 months) */}
           <div style={{
@@ -2110,7 +1692,7 @@ in the application to receive your official Gaia-X Danube compliance credential
                     type="button"
                     onClick={() => {
                       setCredentialValidityMonths(opt.months);
-                      if (x509Cert?.content && rsaKeys) {
+                      if (x509Cert?.content && rsaKeys && isCredentialsSigned) {
                         generateCredentials({ validityMonths: opt.months, silent: true });
                       }
                     }}
@@ -2210,6 +1792,17 @@ in the application to receive your official Gaia-X Danube compliance credential
                     >
                       <RefreshCw size={10} /> Check
                     </button>
+                    {didHostingCheck.status === 'found' && (
+                      <button
+                        type="button"
+                        onClick={handleLoadPublishedSet}
+                        disabled={isLoadingDanubeProd}
+                        title="Downloads the published files, verifies every signature and shows them here"
+                        style={{ height: '24px', padding: '0 0.55rem', fontSize: '0.7rem', fontWeight: '700', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', cursor: isLoadingDanubeProd ? 'wait' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}
+                      >
+                        <Download size={10} /> {isLoadingDanubeProd ? 'Loading...' : 'Load published set'}
+                      </button>
+                    )}
                   </>
                 );
               })()}
@@ -2217,10 +1810,21 @@ in the application to receive your official Gaia-X Danube compliance credential
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', wordBreak: 'break-all', flexWrap: 'wrap' }}>
               <strong style={{ color: '#475569', minWidth: '150px' }}>Validity Period (validUntil):</strong>
               <span style={{ color: '#059669', fontSize: '0.82rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                <span>{credentialValidityMonths || 6} months</span>
-                <span style={{ color: '#64748b', fontWeight: '500' }}>— Valid until <strong>{computedExpiryDateFormatted}</strong> ({computedExpiryDate.toISOString()})</span>
+                <span>{credentialValidityMonths || 6} months requested</span>
+                <span style={{ color: '#64748b', fontWeight: '500' }}>
+                  — Valid until <strong>{computedExpiryDateFormatted}</strong> ({effectiveValidity?.validUntil || 'n/a'})
+                  {effectiveValidity?.limitedBy && effectiveValidity.limitedBy !== 'months' && (
+                    <> · limited by the {effectiveValidity.limitedBy === 'certificate' ? "certificate's expiry (notAfter)" : "notary credential's expiry"}</>
+                  )}
+                </span>
               </span>
             </div>
+            {credentialError && (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', color: '#dc2626', fontSize: '0.8rem', fontWeight: '600' }}>
+                <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>Credentials not signed: {credentialError}</span>
+              </div>
+            )}
           </div>
         )}
 
@@ -2720,7 +2324,7 @@ in the application to receive your official Gaia-X Danube compliance credential
             <div style={{ marginTop: '1.25rem' }}>
               <button
                 onClick={submitToCH}
-                disabled={isSubmittingCH || !didWeb || !termsSigned}
+                disabled={isSubmittingCH || !didWeb || !termsSigned || !presentationVP?._jwt?.jwt}
                 className="btn-primary"
                 style={{ 
                   width: '100%', 
@@ -2748,9 +2352,19 @@ in the application to receive your official Gaia-X Danube compliance credential
                 ) : (
                   <>
                     <CheckCheck size={16} />
-                    <span style={{ textAlign: 'center' }}>Generate & Sign Credentials & Submit to a GXDCH for compliance checking</span>
+                    <span style={{ textAlign: 'center' }}>Submit the generated presentation to a GXDCH for compliance checking</span>
                   </>
                 )}
+              </button>
+              <button
+                onClick={submitPublishedPresentation}
+                disabled={isSubmittingCH || !didWeb}
+                className="btn-secondary"
+                style={{ width: '100%', justifyContent: 'center', marginTop: '0.6rem', fontSize: '0.8rem', fontWeight: '600', opacity: (isSubmittingCH || !didWeb) ? 0.55 : 1 }}
+                title={didWeb ? `Reads ${didWebToDocumentUrl(didWeb).replace(/did\.json$/, '')}verifiablePresentation.jwt and submits it unchanged` : ''}
+              >
+                <Globe size={15} />
+                <span>Submit the published presentation</span>
               </button>
               {(!termsSigned || !didWeb) && (
                 <p style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))', textAlign: 'center', marginTop: '0.5rem', marginBottom: 0 }}>
@@ -3484,26 +3098,19 @@ in the application to receive your official Gaia-X Danube compliance credential
 
 
               {(() => {
-                const isP384Key = (x509Cert?.curve || '').includes('384') || 
-                                  x509Cert?.publicKeyJwk?.crv === 'P-384' || 
-                                  rsaKeys?.jwk?.crv === 'P-384' ||
-                                  viewingJson.json?.proof?.cryptosuite === 'ecdsa-rdfc-2019';
-                const activePrivPem = (isP384Key && rsaKeys?.p384?.privateKeyPem)
-                  ? rsaKeys.p384.privateKeyPem
-                  : (rsaKeys?.privateKeyPem || '');
-
-                const vcJwt = viewingJson.json?._jwt || (viewingJson.idKey === 'lp' && legalPersonJwt) || createVcJwt({
-                  credential: viewingJson.json,
-                  issuerDid: viewingJson.json?.issuer || didWeb,
-                  keyId: `${viewingJson.json?.issuer || didWeb}#1`,
-                  privateKeyPem: activePrivPem,
-                  isP384: isP384Key
-                });
+                // Shows the JWT as signed; nothing is signed just to display it.
+                let vcJwt = null;
+                try {
+                  const d = decodeJwt(viewingJson.json?._jwt?.jwt);
+                  vcJwt = { jwt: d.jwt, header: d.header, payload: d.payload, signature: d.signature, parts: { headerB64: d.parts[0], payloadB64: d.parts[1], signatureB64: d.parts[2] } };
+                } catch {
+                  vcJwt = null;
+                }
 
                 if (!vcJwt) {
                   return (
                     <div style={{ padding: '1.5rem', textAlign: 'center', color: 'hsl(var(--color-text-muted))' }}>
-                      No JWT representation could be generated for this item.
+                      This item has no signed JWT.
                     </div>
                   );
                 }
@@ -4178,84 +3785,44 @@ in the application to receive your official Gaia-X Danube compliance credential
 
               <div>
                 <h4 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', marginBottom: '0.35rem' }}>
-                  2. Server Directory Structure (Danube)
+                  2. Files of the set
                 </h4>
                 <p style={{ fontSize: '0.82rem', lineHeight: '1.5', color: 'hsl(var(--color-text-secondary))' }}>
-                  In your web hosting public root (where <code>public_html</code>, <code>www</code>, or <code>htdocs</code> is located), create the <code>docs/danube/&lt;org&gt;/&lt;main|index&gt;/</code> directory and place your Danube files inside:
+                  Each credential set has its own folder <code>credentials/&lt;n&gt;/</code>, and its DID ends in <code>:credentials:&lt;n&gt;</code>. The ZIP package contains exactly these files, plus a README.txt:
                 </p>
-                <pre style={{
-                  backgroundColor: '#0f172a',
-                  color: '#e2e8f0',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '6px',
-                  fontSize: '0.8rem',
-                  fontFamily: 'var(--font-mono)',
-                  marginTop: '0.5rem',
-                  lineHeight: '1.4'
-                }}>
-{`public_html/
-└── docs/
-    └── danube/
-        └── zertifier/
-            └── main/          <-- Index 0 (default) or 1, 2, ...
-                ├── did.json
-                ├── cert.pem
-                ├── legalPerson.jwt
-                ├── termsAndConditions.jwt
-                ├── legalRegistrationNumber.jwt
-                ├── verifiablePresentation.jwt
-                ├── compliance.jwt
-                └── compliance.json`}
+                <pre style={{ backgroundColor: '#0f172a', color: '#e2e8f0', padding: '0.75rem 1rem', borderRadius: '6px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', marginTop: '0.5rem', lineHeight: '1.4', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+{`credentials/${credentialSubpath}/
+├── did.json
+├── cert.pem
+├── legalPerson.jwt
+├── termsAndConditions.jwt
+├── legalRegistrationNumber.jwt   (the notary's JWT, unchanged)
+├── verifiablePresentation.jwt
+└── *.json                        (payload copies, for reading)`}
                 </pre>
               </div>
 
               <div>
                 <h4 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', marginBottom: '0.35rem' }}>
-                  3. Mandatory Web Server Requirements
+                  3. Upload with the uploader
                 </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.8rem', lineHeight: '1.5' }}>
-                  <div>
-                    <strong>A) CORS Headers (Mandatory):</strong> The Clearing House makes a remote HTTP GET request. The server must respond with:
-                    <div style={{ fontFamily: 'var(--font-mono)', padding: '0.4rem 0.6rem', background: 'var(--bg-card-subtle)', borderRadius: '4px', marginTop: '0.25rem' }}>
-                      Access-Control-Allow-Origin: *
-                    </div>
-                  </div>
-                  <div>
-                    <strong>B) HTTPS with Valid SSL:</strong> The URL must be served over active SSL/TLS (HTTPS).
-                  </div>
-                  <div>
-                    <strong>C) Content-Type:</strong> Must return <code>application/json</code> (or <code>application/did+ld+json</code>).
-                  </div>
-                </div>
+                <p style={{ fontSize: '0.82rem', lineHeight: '1.5', color: 'hsl(var(--color-text-secondary))' }}>
+                  Unzip the package and upload every file to folder <code>{credentialSubpath}</code>. Set the API key in your shell first; it never goes into a file or this app.
+                </p>
+                <pre style={{ backgroundColor: '#0f172a', color: '#e2e8f0', padding: '0.75rem 1rem', borderRadius: '6px', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', marginTop: '0.5rem', lineHeight: '1.4', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
+{`export API_SECRET_KEY='...'
+for f in did.json cert.pem legalPerson.jwt termsAndConditions.jwt legalRegistrationNumber.jwt verifiablePresentation.jwt legalPerson.json termsAndConditions.json legalRegistrationNumber.json verifiablePresentation.json; do
+  curl -X POST ${UPLOADER_URL} -H "Authorization: Bearer $API_SECRET_KEY" -F folder=${credentialSubpath} -F "file=@$f"
+done`}
+                </pre>
               </div>
 
               <div>
                 <h4 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', marginBottom: '0.35rem' }}>
-                  4. Web Server Configuration
-                </h4>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'hsl(var(--color-text-muted))' }}>NGINX:</span>
-                  <pre style={{ backgroundColor: '#0f172a', color: '#a78bfa', padding: '0.6rem 0.8rem', borderRadius: '6px', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>
-{`location ^~ /docs/danube/ {
-    add_header Access-Control-Allow-Origin * always;
-    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
-}`}
-                  </pre>
-                  <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'hsl(var(--color-text-muted))', marginTop: '0.25rem' }}>Apache (.htaccess inside docs/danube/):</span>
-                  <pre style={{ backgroundColor: '#0f172a', color: '#a78bfa', padding: '0.6rem 0.8rem', borderRadius: '6px', fontSize: '0.75rem', fontFamily: 'var(--font-mono)' }}>
-{`<IfModule mod_headers.c>
-    Header set Access-Control-Allow-Origin "*"
-</IfModule>`}
-                  </pre>
-                </div>
-              </div>
-
-              <div>
-                <h4 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', marginBottom: '0.35rem' }}>
-                  5. Pre-submission Check
+                  4. Pre-submission Check
                 </h4>
                 <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))' }}>
-                  You can verify that it is properly published from your terminal:
+                  Check that it is published, then use "Submit the published presentation":
                 </p>
                 <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem', padding: '0.5rem 0.75rem', background: '#0f172a', color: '#10b981', borderRadius: '6px', marginTop: '0.35rem' }}>
                   curl -I {didWebToDocumentUrl(didWeb) || ZERTIFIER_DANUBE_CREDENTIALS.didDocument}
@@ -4590,7 +4157,7 @@ in the application to receive your official Gaia-X Danube compliance credential
       {showTemplateModal && (() => {
         const effectiveCountry = hqCountry || legalCountry || 'ES';
         const nowIso = new Date().toISOString();
-        const currentExpIso = computedExpiryDate.toISOString();
+        const currentExpIso = isNaN(computedExpiryDate.getTime()) ? nowIso : computedExpiryDate.toISOString();
         const populatedCredential = renderLegalPersonCredential({
           did: didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did,
           company_name: orgName || 'MYCOMPANY SL',
@@ -4602,8 +4169,7 @@ in the application to receive your official Gaia-X Danube compliance credential
         const templateString = JSON.stringify(LEGAL_PERSON_VC_TEMPLATE, null, 2);
         const populatedString = JSON.stringify(populatedCredential, null, 2);
         const activeDidForDoc = didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did;
-        const activeJwkForDoc = (rsaKeys?.jwk?.crv === 'P-384' ? rsaKeys.jwk : (rsaKeys?.p384?.jwk || rsaKeys?.jwk || x509Cert?.publicKeyJwk));
-        const generatedDidDoc = generateDidDocument(activeDidForDoc, activeJwkForDoc, x509Cert?.content);
+        const generatedDidDoc = credentialSetInfo?.didDocument || generateDidDocument(activeDidForDoc, null, x509Cert?.content);
         const didDocString = JSON.stringify(generatedDidDoc || {
           "@context": [
             "https://www.w3.org/ns/did/v1",
@@ -4864,7 +4430,7 @@ in the application to receive your official Gaia-X Danube compliance credential
                           <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
                             <td style={{ padding: '0.6rem 0.85rem', fontFamily: 'var(--font-mono)' }}><code style={{ color: '#0284c7' }}>{`{did}`}</code></td>
                             <td style={{ padding: '0.6rem 0.85rem' }}>Identificador descentralitzat (DID) del subjecte i emissor</td>
-                            <td style={{ padding: '0.6rem 0.85rem', fontFamily: 'var(--font-mono)', color: '#e11d48' }}>{didWeb || 'did:web:zertifier.com:v2:1'}</td>
+                            <td style={{ padding: '0.6rem 0.85rem', fontFamily: 'var(--font-mono)', color: '#e11d48' }}>{didWeb || 'did:web:<your-domain>:credentials:<n>'}</td>
                           </tr>
                           <tr style={{ borderBottom: '1px solid var(--border-color)' }}>
                             <td style={{ padding: '0.6rem 0.85rem', fontFamily: 'var(--font-mono)' }}><code style={{ color: '#0284c7' }}>{`{company_name}`}</code></td>
@@ -4894,22 +4460,10 @@ in the application to receive your official Gaia-X Danube compliance credential
 
                 {/* Tab 4: JWT Format (3 parts: Header, Payload, Signature) */}
                 {templateModalTab === 'jwt' && (() => {
-                  const isP384Key = (x509Cert?.curve || '').includes('384') || 
-                                    x509Cert?.publicKeyJwk?.crv === 'P-384' || 
-                                    rsaKeys?.jwk?.crv === 'P-384' ||
-                                    rsaKeys?.curve?.includes('384') ||
-                                    legalPersonVC?.proof?.cryptosuite === 'ecdsa-rdfc-2019';
-                  const activePrivPem = isP384Key
-                    ? (rsaKeys?.jwk?.crv === 'P-384' ? rsaKeys.privateKeyPem : (rsaKeys?.p384?.privateKeyPem || rsaKeys?.privateKeyPem || ''))
-                    : (rsaKeys?.privateKeyPem || '');
+                  const isP384Key = (x509Cert?.curve || '').includes('384') || x509Cert?.publicKeyJwk?.crv === 'P-384';
 
-                  const jwtData = legalPersonJwt || (activePrivPem ? createVcJwt({
-                    credential: populatedCredential,
-                    issuerDid: didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did,
-                    keyId: `${didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did}#X509-JWK`,
-                    privateKeyPem: activePrivPem,
-                    isP384: isP384Key
-                  }) : null) || {
+                  // The signed legalPerson.jwt if there is one; otherwise an illustration with a placeholder signature.
+                  const jwtData = legalPersonJwt || {
                     header: {
                       alg: isP384Key ? 'ES384' : 'ES256',
                       typ: 'vc+jwt',
