@@ -28,7 +28,7 @@ import {
   CREDENTIAL_FILES
 } from '../src/services/credentialSet.js';
 import fs from 'node:fs';
-import { NOW, fixture, makeThrowawayCert, findProofKeys } from './helpers.mjs';
+import { NOW, fixture, makeThrowawayCert, derLookingEcKeyPem, findProofKeys } from './helpers.mjs';
 
 const NOTARY_DID = 'did:web:www.delta-dao.com:notary:v2';
 const notaryJwt = fixture('notary-vatid-set1.jwt').trim();
@@ -247,7 +247,8 @@ test('a published set is loaded only if every file verifies', async () => {
 });
 
 test('validUntil is capped by a certificate that ends before the notary credential', async () => {
-  const shortCert = makeThrowawayCert({ curve: 'P-256', days: 30 });
+  // A fixed kind of key (point bytes that also read as DER), so the outcome never depends on chance.
+  const shortCert = makeThrowawayCert({ curve: 'P-256', days: 30, keyPem: derLookingEcKeyPem('P-256') });
   try {
     const notary = await verifyNotaryCredential(notaryJwt, expected, { resolveDidDocument, now: NOW });
     const set = await signCredentialSet({
@@ -264,6 +265,36 @@ test('validUntil is capped by a certificate that ends before the notary credenti
     shortCert.cleanup();
   }
 });
+
+test('a certificate key whose point bytes also read as DER is still found (P-256 fixture)', () => {
+  // SPKI BIT STRING 00 04 3f ...: "04 3f ..." is a complete OCTET STRING, which node-forge decodes by default.
+  const pem = fixture('der-looking-p256-cert.pem');
+  const expectedJwk = crypto.createPublicKey(pem).export({ format: 'jwk' });
+  const jwk = extractJwkFromCertificate(pem);
+  assert.ok(jwk, 'extractJwkFromCertificate returned null');
+  assert.deepEqual({ kty: jwk.kty, crv: jwk.crv, alg: jwk.alg, x: jwk.x, y: jwk.y },
+    { kty: 'EC', crv: 'P-256', alg: 'ES256', x: expectedJwk.x, y: expectedJwk.y });
+  const didDoc = generateDidDocument(location.did, null, pem);
+  assert.equal(didDoc.verificationMethod[0].publicKeyJwk.x, expectedJwk.x);
+});
+
+for (const curve of ['P-256', 'P-384']) {
+  test(`a ${curve} key whose point bytes also read as DER signs, publishes did.json and verifies`, async () => {
+    const cert = makeThrowawayCert({ curve, keyPem: derLookingEcKeyPem(curve) });
+    try {
+      const jwk = extractJwkFromCertificate(cert.certPem);
+      assert.ok(jwk, 'extractJwkFromCertificate returned null');
+      assert.equal(jwk.crv, curve);
+      assert.equal(samePublicKey(jwk, publicJwkFromPrivateKey(cert.keyPem)), true);
+      const signed = createVcJwt({ credential: { issuer: location.did, id: 'x' }, issuerDid: location.did, privateKeyPem: cert.keyPem, certificatePem: cert.certPem });
+      assert.equal(signed.header.alg, curve === 'P-256' ? 'ES256' : 'ES384');
+      const didDoc = generateDidDocument(location.did, publicJwkFromPrivateKey(cert.keyPem), cert.certPem);
+      assert.equal(await verifyJwsWithJwk(signed.jwt, didDoc.verificationMethod[0].publicKeyJwk), true);
+    } finally {
+      cert.cleanup();
+    }
+  });
+}
 
 test('createVcJwt refuses to sign rather than produce a wrong JWT', () => {
   const did = location.did;

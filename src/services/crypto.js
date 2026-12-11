@@ -648,8 +648,8 @@ const SIG_ALGS = {
 };
 
 /** tbs bytes, signature algorithm OID, signature bytes, issuer/subject DER and SPKI node of one certificate. */
-function certificateParts(der) {
-  const node = ASN1.fromDer(der, { decodeBitStrings: false });
+function certificateParts(der, { strict = true } = {}) {
+  const node = ASN1.fromDer(der, { strict, decodeBitStrings: false });
   if (!isCertificateAsn1(node)) throw new Error('Not an X.509 certificate');
   const [tbs, alg, sig] = node.value;
   const f = tbs.value[0]?.tagClass === ASN1.Class.CONTEXT_SPECIFIC ? tbs.value.slice(1) : tbs.value;
@@ -917,7 +917,7 @@ export function parseCertificateChainToJson(pemOrDer) {
 
       try {
         const derBytes = forge.util.decode64(base64);
-        const asn1 = forge.asn1.fromDer(derBytes, false);
+        const asn1 = forge.asn1.fromDer(derBytes, { strict: false, decodeBitStrings: false });
         const tbs = asn1 && Array.isArray(asn1.value) ? asn1.value[0] : null;
         if (!tbs || !Array.isArray(tbs.value)) continue;
 
@@ -1003,7 +1003,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               if (extOid === '2.5.29.19') {
                 let pathLen;
                 try {
-                  const bcAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const bcAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   if (bcAsn1 && Array.isArray(bcAsn1.value)) {
                     for (const item of bcAsn1.value) {
                       if (item.type === forge.asn1.Type.BOOLEAN) {
@@ -1022,7 +1022,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               else if (extOid === '2.5.29.17') {
                 const sanList = [];
                 try {
-                  const sanAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const sanAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   if (sanAsn1 && Array.isArray(sanAsn1.value)) {
                     for (const gn of sanAsn1.value) {
                       if (gn.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && typeof gn.value === 'string') {
@@ -1039,7 +1039,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               else if (extOid === '2.5.29.15') {
                 const purposes = [];
                 try {
-                  const kuAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const kuAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   if (kuAsn1 && typeof kuAsn1.value === 'string' && kuAsn1.value.length >= 2) {
                     const b1 = kuAsn1.value.charCodeAt(1);
                     if (b1 & 0x80) purposes.push('Digital Signature');
@@ -1058,7 +1058,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               else if (extOid === '2.5.29.37') {
                 const ekuList = [];
                 try {
-                  const ekuAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const ekuAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   if (ekuAsn1 && Array.isArray(ekuAsn1.value)) {
                     for (const oidNode of ekuAsn1.value) {
                       if (oidNode.type === forge.asn1.Type.OID) {
@@ -1074,7 +1074,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               else if (extOid === '2.5.29.31') {
                 const crls = [];
                 try {
-                  const crlAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const crlAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   const collectUris = (n) => {
                     if (!n) return;
                     if (n.tagClass === forge.asn1.Class.CONTEXT_SPECIFIC && n.type === 6 && typeof n.value === 'string') {
@@ -1092,7 +1092,7 @@ export function parseCertificateChainToJson(pemOrDer) {
               else if (extOid === '1.3.6.1.5.5.7.1.1') {
                 const aia = {};
                 try {
-                  const aiaAsn1 = forge.asn1.fromDer(rawOctets, false);
+                  const aiaAsn1 = forge.asn1.fromDer(rawOctets, { strict: false, decodeBitStrings: false });
                   if (aiaAsn1 && Array.isArray(aiaAsn1.value)) {
                     for (const desc of aiaAsn1.value) {
                       if (Array.isArray(desc.value) && desc.value.length === 2 && desc.value[0]?.type === forge.asn1.Type.OID) {
@@ -1178,26 +1178,15 @@ export function extractJwkFromCertificate(pemOrDer) {
     // The leaf comes first in a PEM chain (and in x5c); the rest are its issuers.
     const leafBase64 = allBase64Certs[0];
     const derBytes = forge.util.decode64(leafBase64);
-    const asn1 = forge.asn1.fromDer(derBytes, false);
-    const tbs = asn1 && Array.isArray(asn1.value) ? asn1.value[0] : null;
-    if (!tbs || !Array.isArray(tbs.value)) return null;
-
-    // subjectPublicKeyInfo is usually at index 6 in TBSCertificate
-    let spkiNode = tbs.value.find(node => 
-      Array.isArray(node.value) && 
-      node.value.length === 2 && 
-      Array.isArray(node.value[0]?.value) && 
-      (node.value[1]?.tag === 3 || node.value[1]?.type === forge.asn1.Type.BITSTRING)
-    );
-
-    if (!spkiNode && tbs.value[6] && Array.isArray(tbs.value[6].value)) {
-      spkiNode = tbs.value[6];
-    }
-
-    if (!spkiNode) return null;
+    // Same ASN.1 reader as the chain checks: BIT STRINGs stay raw bytes. With forge's default
+    // (decodeBitStrings: true) a point whose bytes happen to form valid DER (about 1 key in 256)
+    // came back as an ASN.1 node and the key was lost.
+    const spkiNode = certificateParts(derBytes, { strict: false }).spki;
+    if (!spkiNode || !Array.isArray(spkiNode.value) || spkiNode.value.length !== 2) return null;
 
     const algSeq = spkiNode.value[0];
     const keyBitStr = spkiNode.value[1];
+    if (!Array.isArray(algSeq.value) || typeof keyBitStr.value !== 'string') return null;
     const algOid = forge.asn1.derToOid(algSeq.value[0].value);
 
     // EC Keys: algorithm OID is 1.2.840.10045.2.1 (id-ecPublicKey)
@@ -1222,6 +1211,9 @@ export function extractJwkFromCertificate(pemOrDer) {
         alg = 'ES256';
         coordLen = 32;
       }
+
+      // Only an uncompressed point (0x00 unused bits, 0x04 tag, X, Y) gives a usable JWK.
+      if (raw.length !== 2 + 2 * coordLen || raw.charCodeAt(0) !== 0 || raw.charCodeAt(1) !== 4) return null;
 
       // Byte 0: unused bits (0x00), Byte 1: uncompressed point tag (0x04)
       const xBytes = raw.substring(2, 2 + coordLen);
@@ -1271,7 +1263,7 @@ export function parseLeafCertificate(pemOrDer) {
   const block = (pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/) || [])[0];
   if (!block) throw new Error('No X.509 certificate found');
   const der = forge.util.decode64(block.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''));
-  const tbs = forge.asn1.fromDer(der).value[0];
+  const tbs = forge.asn1.fromDer(der, { decodeBitStrings: false }).value[0];
   // TBSCertificate: [0] version (optional), serial, signature, issuer, validity, subject, spki, ... [3] extensions
   const fields = tbs.value[0].tagClass === forge.asn1.Class.CONTEXT_SPECIFIC ? tbs.value.slice(1) : tbs.value;
   const toDate = (node) => (node.type === forge.asn1.Type.UTCTIME
@@ -1521,7 +1513,7 @@ export function parseCertificate(pemOrDer) {
         if (!base64) continue;
 
         const derBytes = forge.util.decode64(base64);
-        const asn1 = forge.asn1.fromDer(derBytes, false);
+        const asn1 = forge.asn1.fromDer(derBytes, { strict: false, decodeBitStrings: false });
         const tbs = asn1 && Array.isArray(asn1.value) ? asn1.value[0] : null;
         if (!tbs || !Array.isArray(tbs.value)) continue;
 
