@@ -12,6 +12,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
 require_method('POST');
+require_same_origin();
 
 $ch = find_endpoint('clearingHouses', query_param('ch'));
 if ($ch === null) {

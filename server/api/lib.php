@@ -57,6 +57,50 @@ function require_method(string $method): void {
     }
 }
 
+/**
+ * Only the SignerApp's own fetch() calls are served, as the dev relay does
+ * (isSameOrigin() in signerapp/dev/signerapp-api.mjs). Refused with a 403
+ * before any rate limit or upstream request: a request from another site
+ * (an <img> or fetch() on a third-party page, which would make every visitor
+ * of that page drive the relay), a navigation (a link opened from a mail or
+ * chat, which would download someone else's document from this origin) and
+ * any other destination than fetch(). Browsers send Sec-Fetch-* on every
+ * https request; curl and other tools send none and are let through, as they
+ * could call the upstreams themselves. An Origin header, when there is one,
+ * must name this host.
+ */
+function require_same_origin(): void {
+    if (!is_same_origin($_SERVER)) {
+        json_error(403, 'cross-origin requests are not allowed');
+    }
+}
+
+/** The test behind require_same_origin(), on a $_SERVER-like array. */
+function is_same_origin(array $server): bool {
+    $site = strtolower((string)($server['HTTP_SEC_FETCH_SITE'] ?? ''));
+    if ($site === 'cross-site' || $site === 'same-site') {
+        return false;
+    }
+    if (strtolower((string)($server['HTTP_SEC_FETCH_MODE'] ?? '')) === 'navigate') {
+        return false;
+    }
+    $dest = strtolower((string)($server['HTTP_SEC_FETCH_DEST'] ?? ''));
+    if ($dest !== '' && $dest !== 'empty') {
+        return false;
+    }
+    if (!isset($server['HTTP_ORIGIN'])) {
+        return true; // same-origin GETs and tools send none
+    }
+    $o = parse_url((string)$server['HTTP_ORIGIN']);
+    if ($o === false || !isset($o['scheme'], $o['host']) || isset($o['path']) || isset($o['user'])) {
+        return false; // "null", or not a plain scheme://host[:port]
+    }
+    $default = ['https' => 443, 'http' => 80][strtolower($o['scheme'])] ?? null;
+    $origin = strtolower($o['host']) . (isset($o['port']) && $o['port'] !== $default ? ':' . $o['port'] : '');
+    $host = strtolower((string)($server['HTTP_HOST'] ?? ''));
+    return $host !== '' && ($host === $origin || ($default !== null && $host === "$origin:$default"));
+}
+
 /** A query parameter as a string; arrays (?a[]=) and missing values become ''. */
 function query_param(string $name): string {
     $v = $_GET[$name] ?? '';

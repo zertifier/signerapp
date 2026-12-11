@@ -12,6 +12,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
 require_method('GET');
+require_same_origin();
 
 $url = query_param('url');
 if (!is_https_url($url)) {

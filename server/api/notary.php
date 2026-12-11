@@ -12,6 +12,7 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
 require_method('GET');
+require_same_origin();
 
 $notary = find_endpoint('notaries', query_param('notary'));
 if ($notary === null) {

@@ -1,6 +1,7 @@
 <?php
 /**
- * relay_type(): the Content-Type sent back for a relayed upstream answer.
+ * relay_type(): the Content-Type sent back for a relayed upstream answer;
+ * is_same_origin(): which requests the relay serves at all.
  * Run: php website/test/relay.test.php   (exits 1 if any case fails)
  */
 
@@ -34,10 +35,42 @@ $cases = [
 ];
 
 $failed = 0;
+function report(bool $ok, string $label, string $detail = ''): void {
+    global $failed;
+    $failed += $ok ? 0 : 1;
+    printf("%s %-58s %s\n", $ok ? 'ok  ' : 'FAIL', $label, $ok ? '' : $detail);
+}
 foreach ($cases as [$upstream, $want, $label]) {
     $got = relay_type($upstream);
-    $ok = $got === $want;
-    $failed += $ok ? 0 : 1;
-    printf("%s %-40s %s\n", $ok ? 'ok  ' : 'FAIL', $label, $ok ? '' : "got $got, want $want");
+    report($got === $want, $label, "got $got, want $want");
 }
+
+// [extra $_SERVER entries, served?, what it checks]; HTTP_HOST is empower-x.io unless given.
+$fetch = ['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_SEC_FETCH_MODE' => 'cors', 'HTTP_SEC_FETCH_DEST' => 'empty'];
+$origin = [
+    [[],                                                                          true,  'no Sec-Fetch, no Origin (curl, tools)'],
+    [$fetch,                                                                      true,  "the app's GET fetch()"],
+    [$fetch + ['HTTP_ORIGIN' => 'https://empower-x.io'],                          true,  "the app's POST fetch() (Origin of this host)"],
+    [['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_SEC_FETCH_MODE' => 'same-origin', 'HTTP_SEC_FETCH_DEST' => 'empty'], true, 'mode same-origin'],
+    [['HTTP_ORIGIN' => 'http://127.0.0.1:28480', 'HTTP_HOST' => '127.0.0.1:28480'], true, 'Origin with a port, same host and port'],
+    [['HTTP_ORIGIN' => 'https://empower-x.io', 'HTTP_HOST' => 'empower-x.io:443'], true, 'Host with the default port'],
+    [['HTTP_ORIGIN' => 'https://Empower-X.io'],                                   true,  'host names compare case-insensitively'],
+    [['HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_SEC_FETCH_MODE' => 'no-cors', 'HTTP_SEC_FETCH_DEST' => 'image'], false, '<img> on another site'],
+    [['HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_SEC_FETCH_MODE' => 'cors', 'HTTP_SEC_FETCH_DEST' => 'empty'], false, 'fetch() from another site'],
+    [['HTTP_SEC_FETCH_SITE' => 'same-site', 'HTTP_SEC_FETCH_MODE' => 'cors', 'HTTP_SEC_FETCH_DEST' => 'empty'], false, 'fetch() from a sibling subdomain'],
+    [['HTTP_SEC_FETCH_SITE' => 'none', 'HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document'], false, 'URL typed or pasted (navigation)'],
+    [['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document'], false, 'link on this site (navigation)'],
+    [['HTTP_SEC_FETCH_SITE' => 'same-origin', 'HTTP_SEC_FETCH_MODE' => 'no-cors', 'HTTP_SEC_FETCH_DEST' => 'script'], false, 'same-origin <script src>'],
+    [['HTTP_SEC_FETCH_DEST' => 'iframe'],                                         false, 'only a non-empty Sec-Fetch-Dest'],
+    [['HTTP_ORIGIN' => 'https://evil.example'],                                   false, 'Origin of another host'],
+    [['HTTP_ORIGIN' => 'https://empower-x.io.evil.example'],                      false, 'Origin that only starts with this host'],
+    [['HTTP_ORIGIN' => 'https://empower-x.io:8443'],                              false, 'Origin of this host on another port'],
+    [['HTTP_ORIGIN' => 'null'],                                                   false, 'Origin null (sandboxed or opaque)'],
+    [['HTTP_ORIGIN' => 'https://evil.example', 'HTTP_HOST' => ''],               false, 'Origin with no Host'],
+];
+foreach ($origin as [$server, $want, $label]) {
+    $got = is_same_origin($server + ['HTTP_HOST' => 'empower-x.io']);
+    report($got === $want, "origin: $label", 'got ' . var_export($got, true));
+}
+
 exit($failed === 0 ? 0 : 1);
