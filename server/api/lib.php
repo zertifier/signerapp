@@ -244,22 +244,36 @@ const PEM_TYPES = [
 ];
 
 /**
- * Relay an upstream answer: its status, a safe content type and the body.
- * The body is someone else's content served from our origin, so it is always
- * an attachment in a sandbox: a browser opening the link renders nothing and
- * runs nothing, while the SignerApp's fetch() reads it as usual.
+ * The Content-Type to send for an upstream one. Only a type from the lists
+ * above goes out, rebuilt from scratch: the upstream string itself never does.
+ * Browsers split Content-Type on commas and use the last part, so passing on
+ * "application/json;,text/javascript" would make the body a same-origin script.
  */
-function relay(array $r): never {
-    $mime = strtolower(trim(explode(';', $r['type'])[0]));
-    $type = match (true) {
-        in_array($mime, PASS_TYPES, true) => $r['type'],
+function relay_type(string $upstream): string {
+    if (str_contains($upstream, ',')) {
+        return 'application/octet-stream';
+    }
+    $mime = strtolower(trim(explode(';', $upstream)[0]));
+    return match (true) {
+        in_array($mime, PASS_TYPES, true) => $mime . (str_starts_with($mime, 'text/') ? '; charset=utf-8' : ''),
         in_array($mime, PEM_TYPES, true)  => 'text/plain; charset=utf-8',
         default                           => 'application/octet-stream',
     };
+}
+
+/**
+ * Relay an upstream answer: its status, a safe content type and the body.
+ * The body is someone else's content served from our origin, so it is always
+ * an attachment in a sandbox: a browser opening the link renders nothing and
+ * runs nothing, while the SignerApp's fetch() reads it as usual. CORP keeps
+ * other sites from loading it as a subresource.
+ */
+function relay(array $r): never {
     http_response_code($r['status']);
-    header('Content-Type: ' . $type);
+    header('Content-Type: ' . relay_type($r['type']));
     header('Content-Disposition: attachment');
     header("Content-Security-Policy: sandbox; default-src 'none'");
+    header('Cross-Origin-Resource-Policy: same-origin');
     echo $r['body'];
     exit;
 }
