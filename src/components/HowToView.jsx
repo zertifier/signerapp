@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import {
-  Shield, ShieldCheck, Award, FileText, CheckCircle2, ChevronDown, ChevronUp,
-  Copy, Check, ArrowRight, BookOpen, Key, HardDrive, Database,
-  Globe, HelpCircle, Server, FileSignature, Sparkles, ExternalLink, Lock
+  Shield, Award, ChevronDown, ChevronUp,
+  Copy, Check, Key, Globe, HelpCircle, Lock
 } from 'lucide-react';
 
 export default function HowToView({ setCurrentView }) {
@@ -11,7 +10,6 @@ export default function HowToView({ setCurrentView }) {
     evSsl: false,
     didWeb: false,
     credentials: false,
-    dataSpaces: false,
     keyVault: false
   });
 
@@ -41,7 +39,7 @@ export default function HowToView({ setCurrentView }) {
           <div>
             <h1 style={styles.title}>How-To & Guides</h1>
             <p style={styles.subtitle}>
-              Step-by-step architectural workflows and procedures for Gaia-X Danube compliance (v3 + v2), EV SSL certification (ES384), <code>did:web</code> publishing, and Data Spaces.
+              Step-by-step procedures for Gaia-X Danube compliance, EV SSL certification (ES384) and <code>did:web</code> publishing.
             </p>
           </div>
         </div>
@@ -94,20 +92,8 @@ export default function HowToView({ setCurrentView }) {
                 1. Request EV SSL Certificate with your Key
               </div>
               <p style={styles.stepText}>
-                When requesting an <strong>Extended Validation (EV) SSL Certificate</strong> from the Certificate Authority (CA) (such as ACCV, Camerfirma, DigiCert, Sectigo, etc.), they will require your public key in <strong>NIST P-256 (<code>secp256r1</code>)</strong> or <strong>NIST P-384 (<code>secp384r1</code>)</strong> format generated in the Keys Vault to sign and issue your organization's legal certificate.
+                When requesting an <strong>Extended Validation (EV) SSL Certificate</strong> from the Certificate Authority (CA) (such as ACCV, Camerfirma, DigiCert, Sectigo, etc.), they will require a certificate signing request (CSR) with your public key in <strong>NIST P-256 (<code>secp256r1</code>)</strong> or <strong>NIST P-384 (<code>secp384r1</code>)</strong> format. Generate the key on the machine that will sign, for example with <code>openssl ecparam -name secp384r1 -genkey -noout -out key.pem</code> and <code>openssl req -new -key key.pem -out request.csr</code>, and keep <code>key.pem</code> encrypted or in a password manager.
               </p>
-              {setCurrentView && (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('keys')}
-                    style={styles.navLinkBtn}
-                  >
-                    <Key size={14} />
-                    <span>Go to Keys Vault to export your Public Key →</span>
-                  </button>
-                </div>
-              )}
             </div>
 
             {/* Step 2 */}
@@ -270,8 +256,7 @@ export default function HowToView({ setCurrentView }) {
         )}
       </div>
 
-      {/* ================================================================= */}
-      {/* GUIDE 3: How to Protect and Recover Keys with Vault Encryption Key */}
+      {/* GUIDE 3: The private key in this app                              */}
       {/* ================================================================= */}
       <div className="glass-panel" style={styles.card}>
         <div
@@ -284,10 +269,10 @@ export default function HowToView({ setCurrentView }) {
             </div>
             <div>
               <h3 style={styles.cardTitle}>
-                How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)
+                Your Private Key in this App
               </h3>
               <span style={styles.cardSubtitle}>
-                Zero-knowledge key backup to your local hard drive or the decentralized KeyStorage smart contract
+                Loaded for one session, checked against the certificate, never stored
               </span>
             </div>
           </div>
@@ -304,225 +289,17 @@ export default function HowToView({ setCurrentView }) {
         {openSections.keyVault && (
           <div style={styles.guideBody}>
             <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                1. Vault Encryption Key & Universal AES-256 Guarantee
-              </div>
               <p style={styles.stepText}>
-                When you connect your Web3 wallet (MetaMask, Trezor, Passkey, Keystore), the application generates a 256-bit symmetric encryption key by signing the canonical string <code>"aes256"</code>. This key is used strictly inside your browser to protect private keys before saving them anywhere.
+                The credentials are signed with the private key of your certificate. On the Certificate page you paste it or load it from a file
+                (unencrypted PEM). The app accepts it only if its public key is the certificate&apos;s.
               </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.6rem', padding: '0.65rem 0.85rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
                 <Lock size={15} style={{ color: '#10b981', flexShrink: 0 }} />
                 <span style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-primary))' }}>
-                  <strong>Universal AES-256 Protection:</strong> In all cases, your private key is encrypted with AES-256-GCM before being stored on-chain or saved to a disk file. Raw private keys are never exposed in plaintext.
+                  Software key held in this browser tab only; it is not stored and is lost on reload. It is never sent to the server,
+                  written to the browser&apos;s storage or to a blockchain. Keep your own copy encrypted (for example in a password manager).
                 </span>
               </div>
-            </div>
-
-            <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                2. Three Methods to Sourcing & Managing Your Private Key
-              </div>
-              <p style={styles.stepText}>
-                The Cryptographic Key Vault supports three flexible methods to obtain and manage your keypair:
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', marginTop: '0.5rem' }}>
-                <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#2563eb' }}>
-                    <Sparkles size={16} /> Derived from Web3 Wallet Signature
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    Deterministically generated from your wallet's signature (<code>"Hello Gaia-x"</code>). Always guarantees the <strong>exact same keypair</strong> for the same Web3 account without needing manual backups.
-                  </p>
-                </div>
-                <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#6366f1' }}>
-                    <Database size={16} /> Recovered from Smart Contract
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    Recovered on-chain from the Gnosis Chain <code>KeyStorage.sol</code> contract. Gives you the sovereignty to <strong>store and restore any custom or certified key</strong> of your choice.
-                  </p>
-                </div>
-                <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#10b981' }}>
-                    <HardDrive size={16} /> Keystore File on Hard Drive (.vault.json)
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    Exported and saved locally to your hard drive as an encrypted keystore file. Allows secure offline storage and easy loading across devices.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ================================================================= */}
-      {/* GUIDE 4: How to Adhere to Data Spaces & Participate in DAO Governance */}
-      {/* ================================================================= */}
-      <div className="glass-panel" style={styles.card}>
-        <div
-          onClick={() => toggleSection('dataSpaces')}
-          style={styles.cardHeaderClickable}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-            <div style={{ ...styles.cardIconBox, background: 'rgba(245, 158, 11, 0.12)' }}>
-              <FileSignature size={22} style={{ color: '#d97706' }} />
-            </div>
-            <div>
-              <h3 style={styles.cardTitle}>
-                Digitization of the Adhesion Contract & Data Space DAO Governance
-              </h3>
-              <span style={styles.cardSubtitle}>
-                Clearing House prerequisites, W3C digital signing, initial token allocation, and democratic admission decisions by the DAO
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            style={styles.iconToggleBtn}
-            title={openSections.dataSpaces ? 'Collapse guide' : 'Expand guide'}
-          >
-            {openSections.dataSpaces ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </button>
-        </div>
-
-        {openSections.dataSpaces && (
-          <div style={styles.guideBody}>
-            {/* Step 1: Pre-requisites */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#0284c7', background: 'rgba(2, 132, 199, 0.1)' }}>
-                  Step 1 · Mandatory Prerequisites
-                </span>
-                <span className="mono-display" style={styles.stepTag}>
-                  Web3 + Clearing House
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                1. Web3 Identity and Clearing House Verifiable Credentials
-              </div>
-              <p style={styles.stepText}>
-                Before applying for admission to any data space (such as <strong>EMPOWER-X</strong> or <strong>REGENAG-X</strong>), the organization must fulfill the following mandatory prerequisites:
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li><strong>Active Web3 Identity:</strong> An active Ethereum / EVM address connected (via MetaMask, Trezor, Passkey, or Keystore) to interact with Gnosis Chain Smart Contracts.</li>
-                <li><strong>Legal EV SSL Certificate & did:web:</strong> An Extended Validation digital certificate with Gaia-X OID <code>2.23.140.1.1</code> anchored to the corporate domain.</li>
-                <li><strong>Credentials Validated by an Official Clearing House:</strong> Verification by an accredited Gaia-X Digital Clearing House (Aire Networks, deltaDAO, or Gaia-X Lab), issuing the <code>gx:compliance</code> credential. Without this official endorsement, data spaces cannot accept the application.</li>
-              </ul>
-            </div>
-
-            {/* Step 2: Digital Adhesion Contract */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
-                  Step 2 · Contract Digitization
-                </span>
-                <span className="mono-display" style={styles.stepTag}>
-                  UNE 0087:2025
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                2. Digitization & Cryptographic Signing of the Master Adhesion Contract
-              </div>
-              <p style={styles.stepText}>
-                The core objective is to <strong>eliminate paper-based bureaucracy by fully digitizing the adhesion contract</strong>:
-              </p>
-              <p style={styles.stepText}>
-                The framework contract (drafted according to the <strong>UNE 0087:2025</strong> specification, GDPR, the Data Governance Act - DGA, and the EU Data Act) is signed cryptographically using the organization's private key (NIST P-256 / P-384 / Trezor), generating an immutable, interoperable W3C credential: <code>gx:DataSpaceAdhesionContract</code>.
-              </p>
-            </div>
-
-            {/* Step 3: Initial Governance & Token Distribution */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#10b981', background: 'rgba(16, 185, 129, 0.1)' }}>
-                  Step 3 · Initial Governance Phase
-                </span>
-                <span className="mono-display" style={styles.stepTag}>
-                  Governing Authority
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                3. Submission to Data Space Manager & DAO Token Allocation
-              </div>
-              <p style={styles.stepText}>
-                Once the adhesion credential is generated, the application is transmitted to the <strong>Data Space Manager</strong> (the <em>Governing Authority</em>, represented in the demonstrator phase by <strong>Zertifier SL</strong> as initial promoter).
-              </p>
-              <p style={styles.stepText}>
-                The Data Space Manager, holding initial governance under a leadership model (<em>Leadership Model</em>):
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li>Verifies the authenticity of the EV SSL certificate and the Clearing House compliance credential.</li>
-                <li>Co-signs the adhesion approval credential digitally (<code>gx:DataSpaceGovernanceApproval</code>).</li>
-                <li><strong>Allocates DAO governance tokens to the new participant</strong> (granting 1 voting token to their Web3 address to participate in data space decisions).</li>
-              </ul>
-              
-              <div style={{
-                marginTop: '0.65rem',
-                padding: '0.75rem 0.95rem',
-                borderRadius: '10px',
-                background: 'rgba(245, 158, 11, 0.08)',
-                border: '1px solid rgba(245, 158, 11, 0.25)',
-                fontSize: '0.76rem',
-                lineHeight: '1.5',
-                color: 'hsl(var(--color-text-secondary))'
-              }}>
-                <strong style={{ color: '#d97706', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.25rem' }}>
-                  <ShieldCheck size={14} />
-                  Gaia-X Ecosystem Discussion Note:
-                </strong>
-                <span>
-                  The <code>gx:DataSpaceGovernanceApproval</code> credential does not currently exist within the official Gaia-X Trust Framework ontology. We believe it should be formally discussed within Gaia-X working groups for incorporation (or identifying an equivalent standardized type). Remember that this must always be a Verifiable Credential cryptographically signed by the designated entity responsible for managing the data space.
-                </span>
-              </div>
-            </div>
-
-            {/* Step 4: Evolution to Decentralized DAO Admissions */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
-                  Step 4 · Decentralized Governance
-                </span>
-                <span className="mono-display" style={styles.stepTag}>
-                  DAO On-Chain
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                4. The DAO Democratically Decides on New Admissions
-              </div>
-              <p style={styles.stepText}>
-                As the Data Space expands and when deemed appropriate (transitioning towards <em>Shared Governance</em> or a neutral NAO):
-              </p>
-              <p style={styles.stepText}>
-                Governance shifts from the initial manager to the <strong>DAO</strong>:
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li><strong>Democratic Admission Decisions:</strong> When a new organization requests adhesion, existing <strong>DAO members</strong> (holding voting tokens) vote on-chain to approve or reject the admission.</li>
-                <li><strong>Collective Rule Control:</strong> DAO members vote on contract amendments, financing/transaction fee models, and data usage policies (ODRL/REGO).</li>
-                <li><strong>On-Chain Transparency:</strong> All votes, quorums, and resolutions are processed automatically and immutably via Smart Contracts on Gnosis Chain.</li>
-              </ul>
-
-              {setCurrentView && (
-                <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('adhesion')}
-                    style={styles.navLinkBtn}
-                  >
-                    <FileSignature size={14} />
-                    <span>Go to Data Spaces (Adhesion) →</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('empower-x-governance')}
-                    style={{ ...styles.navLinkBtn, background: 'rgba(124, 58, 237, 0.1)', color: '#7c3aed', borderColor: 'rgba(124, 58, 237, 0.25)' }}
-                  >
-                    <ShieldCheck size={14} />
-                    <span>DAO Governance Portal →</span>
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         )}
