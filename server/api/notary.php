@@ -28,7 +28,7 @@ if (preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/', $value) !== 1) {
 }
 $vcId = query_param('vcId');
 $subjectId = query_param('subjectId');
-if (!is_https_url($vcId) || !is_https_url($subjectId)) {
+if (!is_https_url($vcId) || !is_https_url($subjectId, true)) {
     json_error(400, 'vcId and subjectId must be https URLs');
 }
 

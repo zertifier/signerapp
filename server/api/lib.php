@@ -84,10 +84,12 @@ function find_endpoint(string $section, string $id): ?array {
 
 /**
  * Is $url an absolute https URL we are willing to send upstream or fetch?
- * No credentials, no port other than 443, no fragment, no whitespace or
- * control characters, at most 512 characters.
+ * No credentials, no port other than 443, no whitespace or control
+ * characters, at most 512 characters. A fragment is only allowed in an
+ * identifier (a credential subject id such as …/legalRegistrationNumber.jwt#cs),
+ * never in a URL we fetch.
  */
-function is_https_url(string $url): bool {
+function is_https_url(string $url, bool $allowFragment = false): bool {
     if ($url === '' || strlen($url) > 512 || preg_match('/[^\x21-\x7E]/', $url) === 1) {
         return false;
     }
@@ -95,7 +97,7 @@ function is_https_url(string $url): bool {
     if ($p === false || strtolower($p['scheme'] ?? '') !== 'https' || !isset($p['host'])) {
         return false;
     }
-    if (isset($p['user']) || isset($p['pass']) || isset($p['fragment'])) {
+    if (isset($p['user']) || isset($p['pass']) || (isset($p['fragment']) && !$allowFragment)) {
         return false;
     }
     if (isset($p['port']) && $p['port'] !== 443) {
