@@ -1,83 +1,90 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import confetti from 'canvas-confetti';
 import {
-  ShieldCheck, Search, CheckCircle2, XCircle, RefreshCw, ExternalLink,
-  Globe, Award, AlertTriangle, FileCheck2, ShieldAlert, ChevronDown, ChevronUp,
-  Landmark, Clock
+  ShieldCheck, Search, CheckCircle2, XCircle, RefreshCw, ExternalLink, AlertTriangle, ShieldAlert
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ZERTIFIER_DANUBE_CREDENTIALS } from '../services/crypto';
+import { checkComplianceCredential, decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
+import { resolvePublic, resolveDidDocument } from '../services/api';
+
+const fetchText = async (url) => {
+  const res = await resolvePublic(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  return res.text;
+};
+
+/**
+ * Checks the set published for a credentials DID, in the browser: did.json, cert.pem, every
+ * signature, the notary credential and compliance.jwt (signed by a listed Clearing House for this
+ * set). Only public files are read, through /signerapp/api/resolve; nothing is submitted anywhere.
+ */
+async function verifyPublishedDid(did, { notaries, clearingHouses }) {
+  const location = locationFromDid(did);
+  const checks = [];
+  try {
+    const set = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses });
+    checks.push({ name: 'did.json and cert.pem', ok: true, detail: `${location.didJsonUrl} names ${did}; cert.pem holds its key ${location.kid}` });
+    checks.push({ name: 'legalPerson.jwt, termsAndConditions.jwt, verifiablePresentation.jwt', ok: true, detail: `Issued by ${did}; signatures verify with did.json` });
+    const notary = decodeJwt(set.jwts.legalRegistrationNumber).header.iss;
+    checks.push({ name: 'legalRegistrationNumber.jwt', ok: true, detail: `Issued by ${notaries.find(n => n.did === notary)?.name || notary}; verified with its live did.json, for this set` });
+  } catch (err) {
+    checks.push({ name: 'Published credential set', ok: false, detail: err.message });
+  }
+
+  let compliance = null;
+  try {
+    const jwt = await fetchText(`${location.baseUrl}compliance.jwt`);
+    compliance = await checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument });
+    const cs = compliance.payload.credentialSubject || {};
+    checks.push({
+      name: 'compliance.jwt',
+      ok: true,
+      detail: `Signed by ${compliance.clearingHouse.name}; label ${cs['gx:labelLevel'] || 'n/a'}, rules ${cs['gx:rulesVersion'] || 'n/a'}; valid until ${compliance.payload.validUntil}`
+    });
+  } catch (err) {
+    checks.push({ name: 'compliance.jwt', ok: false, detail: err.message });
+  }
+
+  return {
+    did,
+    location,
+    checks,
+    compliance: compliance?.payload || null,
+    certified: checks.every(c => c.ok)
+  };
+}
 
 export default function DidVerifierView() {
-  const { didWeb } = useApp();
+  const { didWeb, notaries, clearingHouses } = useApp();
 
   const [inputDid, setInputDid] = useState(didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did);
   const [isChecking, setIsChecking] = useState(false);
   const [report, setReport] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  const [showMoreInfo, setShowMoreInfo] = useState(false);
-
-  useEffect(() => {
-    if (didWeb && !inputDid) {
-      setInputDid(didWeb);
-    }
-  }, [didWeb, inputDid]);
 
   const handleVerify = async (e) => {
     if (e) e.preventDefault();
     const targetDid = (inputDid || '').trim();
-    if (!targetDid || !targetDid.startsWith('did:web:')) {
-      setErrorMsg('Please enter a valid did:web identifier (e.g. did:web:zertifier.com:credentials:1)');
-      return;
-    }
-
-    setIsChecking(true);
     setErrorMsg('');
     setReport(null);
-    setShowMoreInfo(false);
-
+    let result;
+    setIsChecking(true);
     try {
-      const res = await fetch('/api/verify-did-certification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ did: targetDid })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        setErrorMsg(data.message || 'Verification could not be completed.');
-      } else {
-        setReport(data);
-        if (data.certified) {
-          try {
-            confetti({
-              particleCount: 110,
-              spread: 80,
-              origin: { y: 0.6 },
-              zIndex: 100000
-            });
-            setTimeout(() => {
-              confetti({
-                particleCount: 65,
-                angle: 60,
-                spread: 60,
-                origin: { x: 0, y: 0.65 },
-                zIndex: 100000
-              });
-              confetti({
-                particleCount: 65,
-                angle: 120,
-                spread: 60,
-                origin: { x: 1, y: 0.65 },
-                zIndex: 100000
-              });
-            }, 220);
-          } catch {}
-        }
-      }
+      result = await verifyPublishedDid(targetDid, { notaries, clearingHouses });
     } catch (err) {
-      setErrorMsg(`Connection error with the verification server: ${err.message}`);
+      setErrorMsg(err.message);
+      return;
     } finally {
       setIsChecking(false);
+    }
+    setReport(result);
+    if (result.certified) {
+      try {
+        confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 }, zIndex: 100000 });
+      } catch {
+        // decoration only
+      }
     }
   };
 
@@ -109,7 +116,7 @@ export default function DidVerifierView() {
           marginBottom: '0.75rem'
         }}>
           <ShieldCheck size={13} />
-          <span>Gaia-X Danube · Basic Functions v3</span>
+          <span>Gaia-X Danube · published credential sets</span>
         </div>
         <h1 style={{
           fontSize: '1.9rem',
@@ -125,7 +132,7 @@ export default function DidVerifierView() {
           fontSize: '0.92rem',
           margin: 0
         }}>
-          Check in real time whether a <code>did:web</code> is certified by an official Gaia-X Clearing House.
+          Checks the files published for a <code>did:web:&lt;domain&gt;:credentials:&lt;n&gt;</code>: every signature, the notary credential and the Clearing House's compliance.jwt.
         </p>
       </div>
 
@@ -211,352 +218,71 @@ export default function DidVerifierView() {
         )}
       </form>
 
-      {/* Result Section */}
       {report && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          {/* Primary Verdict Card — Focused & Scannable */}
-          <div
-            className="glass-panel"
-            style={{
-              borderRadius: '16px',
-              padding: '1.5rem 1.75rem',
-              border: report.certified ? '1px solid rgba(16, 185, 129, 0.38)' : '1px solid rgba(239, 68, 68, 0.38)',
-              borderTop: report.certified ? '4px solid #10b981' : '4px solid #ef4444',
-              background: report.certified
-                ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.07) 0%, rgba(255, 255, 255, 0.96) 60%)'
-                : 'linear-gradient(135deg, rgba(239, 68, 68, 0.07) 0%, rgba(255, 255, 255, 0.96) 60%)',
-              boxShadow: '0 12px 28px -12px rgba(15, 23, 42, 0.1)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1.25rem'
-            }}
-          >
-            {/* Status Row */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-              <div style={{
-                width: '48px',
-                height: '48px',
-                borderRadius: '12px',
-                background: report.certified
-                  ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
-                  : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#ffffff',
-                flexShrink: 0
-              }}>
-                {report.certified ? <ShieldCheck size={26} /> : <ShieldAlert size={26} />}
-              </div>
-              <div style={{ flex: 1, minWidth: '220px' }}>
-                <h2 style={{
-                  margin: 0,
-                  fontSize: '1.2rem',
-                  fontWeight: '800',
-                  fontFamily: 'var(--font-display)',
-                  color: report.certified ? '#065f46' : '#991b1b'
-                }}>
-                  {report.isAccreditedIssuer
-                    ? `Accredited Gaia-X Trusted Issuer (${(report.trustedIssuerMatch?.roles || []).map(r => r.role).join(', ')})`
-                    : report.certified
-                      ? 'Certified by Gaia-X Clearing House'
-                      : 'Not Certified by Clearing House'}
-                </h2>
-                <code className="mono-display" style={{ fontSize: '0.78rem', color: '#475569', wordBreak: 'break-all' }}>
-                  {report.did}
-                </code>
-              </div>
-            </div>
-
-            {/* 3 Essential Facts — Clean Horizontal Rows */}
-            {report.complianceSummary && (
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-                width: '100%'
-              }}>
-                <div style={{
-                  background: '#ffffff',
-                  border: '1px solid rgba(148, 163, 184, 0.22)',
-                  borderRadius: '10px',
-                  padding: '0.7rem 1rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.72rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    <Landmark size={14} style={{ color: '#0284c7' }} />
-                    <span>Clearing House</span>
-                  </div>
-                  <code style={{ fontSize: '0.8rem', fontWeight: '700', color: '#0369a1', wordBreak: 'break-all' }}>
-                    {report.complianceSummary.issuer}
-                  </code>
-                </div>
-
-                <div style={{
-                  background: '#ffffff',
-                  border: '1px solid rgba(148, 163, 184, 0.22)',
-                  borderRadius: '10px',
-                  padding: '0.7rem 1rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.72rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    <Award size={14} style={{ color: '#10b981' }} />
-                    <span>Compliance</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.82rem', fontWeight: '800', color: '#047857' }}>
-                      {(report.complianceSummary.type || []).filter(t => t !== 'VerifiableCredential').join(', ')} · {report.complianceSummary.labelLevel || 'SC'}
-                    </span>
-                    <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
-                      ({report.complianceSummary.rulesVersion || 'CD4.0.0'} · Engine {report.complianceSummary.engineVersion || '—'})
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{
-                  background: '#ffffff',
-                  border: '1px solid rgba(148, 163, 184, 0.22)',
-                  borderRadius: '10px',
-                  padding: '0.7rem 1rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.75rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.72rem', color: '#64748b', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    <Clock size={14} style={{ color: '#6366f1' }} />
-                    <span>Valid Until</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '0.86rem', fontWeight: '800', color: '#047857' }}>
-                      {report.complianceSummary.validUntil ? new Date(report.complianceSummary.validUntil).toLocaleDateString('en-GB') : '—'}
-                    </span>
-                    <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
-                      (Issued {report.complianceSummary.validFrom ? new Date(report.complianceSummary.validFrom).toLocaleDateString('en-GB') : '—'})
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Compact 3-Check Summary Strip */}
+        <div
+          className="glass-panel"
+          style={{
+            borderRadius: '16px',
+            padding: '1.5rem 1.75rem',
+            border: report.certified ? '1px solid rgba(16, 185, 129, 0.38)' : '1px solid rgba(239, 68, 68, 0.38)',
+            borderTop: report.certified ? '4px solid #10b981' : '4px solid #ef4444',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.1rem'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
             <div style={{
-              display: 'flex',
-              gap: '0.55rem',
-              flexWrap: 'wrap',
-              paddingTop: '0.75rem',
-              borderTop: '1px solid rgba(148, 163, 184, 0.18)'
-            }}>
-              <span style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                padding: '0.28rem 0.65rem',
-                borderRadius: '999px',
-                fontSize: '0.73rem',
-                fontWeight: '700',
-                background: report.didValid ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                color: report.didValid ? '#047857' : '#b91c1c'
-              }}>
-                {report.didValid ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                DID Valid ({report.scores.did})
-              </span>
-
-              <span style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                padding: '0.28rem 0.65rem',
-                borderRadius: '999px',
-                fontSize: '0.73rem',
-                fontWeight: '700',
-                background: report.certified ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                color: report.certified ? '#047857' : '#b91c1c'
-              }}>
-                {report.certified ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-                {report.isAccreditedIssuer ? 'Trusted Issuer Accredited' : `Compliance Trusted (${report.scores.compliance})`}
-              </span>
-
-              <span style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.3rem',
-                padding: '0.28rem 0.65rem',
-                borderRadius: '999px',
-                fontSize: '0.73rem',
-                fontWeight: '700',
-                background: 'rgba(99, 102, 241, 0.1)',
-                color: '#4338ca'
-              }}>
-                <Globe size={12} />
-                Trust Anchors ({report.scores.trustAnchor})
-              </span>
-            </div>
-          </div>
-
-          {/* Collapsible "More information" Drawer */}
-          <button
-            type="button"
-            onClick={() => setShowMoreInfo(prev => !prev)}
-            className="glass-panel"
-            style={{
-              width: '100%',
+              width: '48px',
+              height: '48px',
+              borderRadius: '12px',
+              background: report.certified ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)' : 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0.85rem 1.25rem',
-              cursor: 'pointer',
-              background: 'hsl(var(--bg-card))',
-              border: '1px solid var(--border-color)',
-              borderRadius: '12px',
-              color: 'hsl(var(--color-text-primary))',
-              fontWeight: '700',
-              fontSize: '0.88rem',
-              textAlign: 'left'
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
-              <FileCheck2 size={17} style={{ color: '#0284c7' }} />
-              <span>More information</span>
-              <span style={{ fontSize: '0.74rem', fontWeight: '500', color: 'hsl(var(--color-text-muted))' }}>
-                Hosting paths · Basic Functions v3 · Trust Anchors v2
-              </span>
-            </span>
-            {showMoreInfo ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
-          </button>
+              justifyContent: 'center',
+              color: '#ffffff',
+              flexShrink: 0
+            }}>
+              {report.certified ? <ShieldCheck size={26} /> : <ShieldAlert size={26} />}
+            </div>
+            <div style={{ flex: 1, minWidth: '220px' }}>
+              <h2 style={{ margin: 0, fontSize: '1.2rem', fontWeight: '800', fontFamily: 'var(--font-display)', color: report.certified ? '#065f46' : '#991b1b' }}>
+                {report.certified ? 'Gaia-X compliant: every published file verifies' : 'Not verified'}
+              </h2>
+              <code className="mono-display" style={{ fontSize: '0.8rem', wordBreak: 'break-all' }}>{report.did}</code>
+            </div>
+            <a href={report.location.baseUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0369a1', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+              {report.location.baseUrl} <ExternalLink size={11} />
+            </a>
+          </div>
 
-          {showMoreInfo && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {/* Exact Hosting Paths */}
-              <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Verified Hosting Paths</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.76rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <strong style={{ minWidth: '110px', color: '#475569' }}>did.json:</strong>
-                    <a href={report.didUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0369a1', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                      {report.didUrl} ({report.didDocStatus || 'err'}) <ExternalLink size={11} />
-                    </a>
-                  </div>
-                  {report.isAccreditedIssuer ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <strong style={{ minWidth: '110px', color: '#475569' }}>trusted-issuers:</strong>
-                      <a href={report.trustedIssuerMatch?.registryUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#059669', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                        {report.trustedIssuerMatch?.registryUrl} (200) <ExternalLink size={11} />
-                      </a>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <strong style={{ minWidth: '110px', color: '#475569' }}>compliance.jwt:</strong>
-                      <a href={report.complianceUrl} target="_blank" rel="noopener noreferrer" style={{ color: report.complianceFetchStatus === 200 ? '#0369a1' : '#dc2626', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                        {report.complianceUrl} ({report.complianceFetchStatus || 'err'}) <ExternalLink size={11} />
-                      </a>
-                    </div>
-                  )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {report.checks.map((c, i) => (
+              <div key={i} style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '0.6rem',
+                padding: '0.6rem 0.8rem',
+                borderRadius: '8px',
+                border: `1px solid ${c.ok ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`
+              }}>
+                {c.ok ? <CheckCircle2 size={16} style={{ color: '#10b981', flexShrink: 0 }} /> : <XCircle size={16} style={{ color: '#ef4444', flexShrink: 0 }} />}
+                <div>
+                  <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{c.name}</div>
+                  <div style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-word' }}>{c.detail}</div>
                 </div>
               </div>
+            ))}
+          </div>
 
-              {/* Basic Functions v3 */}
-              <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Basic Functions v3 (3 nodes)</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {(report.basicFunctionsResults || []).map(node => (
-                    <div
-                      key={node.id}
-                      style={{
-                        padding: '0.75rem 0.95rem',
-                        borderRadius: '8px',
-                        border: '1px solid var(--border-color)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '0.6rem'
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{node.name}</div>
-                        <code style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>{node.endpoint}</code>
-                      </div>
-                      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <span className={`badge ${node.didVerify?.valid ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', ...(!node.didVerify?.valid ? { background: 'rgba(239,68,68,0.12)', color: '#dc2626' } : {}) }}>
-                          DID: {node.didVerify?.valid ? 'VALID' : `FAIL (${node.didVerify?.status || 'err'})`}
-                        </span>
-                        {!report.isAccreditedIssuer && (
-                          <span className={`badge ${node.complianceVerify?.valid ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', ...(!node.complianceVerify?.valid ? { background: 'rgba(239,68,68,0.12)', color: '#dc2626' } : {}) }}>
-                            Compliance: {node.complianceVerify?.valid ? 'TRUSTED' : `INVALID (${node.complianceVerify?.status || 'err'})`}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Trust Anchor Registries v2 */}
-              <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Trust Anchor Registries v2 ({report.scores.trustAnchor})</h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' }}>
-                  {(report.trustAnchorResults || []).map(reg => (
-                    <div
-                      key={reg.id}
-                      style={{
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        padding: '0.75rem 0.95rem',
-                        borderRadius: '8px',
-                        border: reg.ok ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)',
-                        background: reg.ok ? 'rgba(16, 185, 129, 0.04)' : 'rgba(239, 68, 68, 0.04)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '0.6rem'
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{reg.name}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{reg.endpoint}</div>
-                      </div>
-                      <span className={`badge ${reg.ok ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', fontWeight: '700', ...(!reg.ok ? { background: 'rgba(239,68,68,0.12)', color: '#dc2626' } : {}) }}>
-                        {reg.ok ? '200 OK (true)' : `ERR (${reg.status || 'net'})`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Certified Credentials */}
-              {report.complianceSummary?.compliantCredentials?.length > 0 && (
-                <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                  <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Certified Credentials</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                    {report.complianceSummary.compliantCredentials.map((cc, idx) => (
-                      <div key={idx} style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.74rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                          <span className="badge badge-primary" style={{ fontSize: '0.68rem' }}>{cc['gx:credentialType']}</span>
-                          <a href={cc.id} target="_blank" rel="noopener noreferrer" style={{ color: '#0369a1', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all' }}>
-                            {cc.id}
-                          </a>
-                        </div>
-                        {cc.digestSRI && (
-                          <div style={{ fontSize: '0.66rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', marginTop: '0.25rem', wordBreak: 'break-all' }}>
-                            {cc.digestSRI}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+          {report.compliance?.credentialSubject?.['gx:compliantCredentials']?.length > 0 && (
+            <div style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))' }}>
+              <strong>Credentials covered by compliance.jwt:</strong>
+              <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.2rem' }}>
+                {report.compliance.credentialSubject['gx:compliantCredentials'].map(cc => (
+                  <li key={cc.id}><code>{cc.id}</code> ({cc['gx:credentialType']})</li>
+                ))}
+              </ul>
             </div>
           )}
         </div>

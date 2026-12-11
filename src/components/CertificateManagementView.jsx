@@ -1,87 +1,38 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   FileText, Upload, CheckCircle2, ChevronDown, ChevronUp, Download,
-  Building, Shield, AlertTriangle, Copy, Check, HardDrive, Database,
-  ArrowRight, Sparkles, RefreshCw, Trash2, ExternalLink
+  Shield, AlertTriangle, Copy, Check, Sparkles, Trash2
 } from 'lucide-react';
-import { ethers } from 'ethers';
 import { useApp } from '../context/AppContext';
-import { 
-  normalizeCertificateToPem, 
-  completeCertificateChain, 
-  parseCertificateChainToJson, 
-  didWebToDocumentUrl,
-  signAndBroadcastTx,
-  encryptAes256,
-  decryptAes256
+import {
+  normalizeCertificateToPem,
+  completeCertificateChain,
+  parseCertificateChainToJson
 } from '../services/crypto';
-
-const CREDENTIALS_STORAGE_ABI = [
-  "function setKey(string calldata keyData, string calldata encType, string calldata keyType) external",
-  "function getKey(address owner) external view returns (string memory keyData, string memory encType, string memory keyType)",
-  "function setPem(string calldata pemData, string calldata encType, string calldata did) external",
-  "function getPem(address owner) external view returns (string memory pemData, string memory encType, string memory did)"
-];
-
-const CREDENTIALS_CONTRACT_ADDRESS = '0x0289b43Ca55247BE0DB4205F0dF20EE628357617';
+import SigningKeyCard from './SigningKeyCard';
 
 export default function CertificateManagementView({ setCurrentView }) {
   const {
     orgName,
-    lrnType, setLrnType,
-    lrnValue, setLrnValue,
-    lrnVcUri,
+    lrnValue,
     hqCountry,
     legalCountry,
-    certNotBefore, setCertNotBefore,
-    certIssuer, setCertIssuer,
-    certStreet, setCertStreet,
-    certLocality, setCertLocality,
-    certDomain, setCertDomain,
+    certIssuer,
+    certLocality,
+    certDomain,
     x509Cert,
-    didWeb, setDidWeb,
-    credentialSubpath, setCredentialSubpath,
-    buildDidWeb,
-    setLrnVcUri,
     handleCertUpload,
-    clearCredentials,
-    generateCredentials,
-    adoptDid,
-    registerDataOnContract,
-    walletAddress,
-    signature,
-    isWalletConnected,
-    isTrezorMode,
-    trezorDeviceInfo,
-    keystorePrivateKey,
-    selectedNetwork,
-    rsaKeys
+    clearCredentials
   } = useApp();
 
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isOrgDataExpanded, setIsOrgDataExpanded] = useState(true);
   const [isChainInspectorOpen, setIsChainInspectorOpen] = useState(false);
-  // Written by the on-chain check below; it was never declared, so that effect threw a ReferenceError.
-  const [, setOnChainPemRecord] = useState(null);
   const [certViewFormat, setCertViewFormat] = useState('pem'); // 'pem' | 'json'
   const [selectedCertTab, setSelectedCertTab] = useState('all'); // 'all' (Full Chain) | 0 | 1 | ...
   const [copiedPem, setCopiedPem] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
-
-  // Auto-complete chain if a certificate was loaded without intermediate & root CAs
-  React.useEffect(() => {
-    if (x509Cert?.content) {
-      const completed = completeCertificateChain(x509Cert.content);
-      const currentBlocks = (x509Cert.content.match(/-----BEGIN CERTIFICATE-----/g) || []).length;
-      const completedBlocks = (completed.match(/-----BEGIN CERTIFICATE-----/g) || []).length;
-      if (completed && completedBlocks > currentBlocks) {
-        handleCertUpload(x509Cert.filename || 'certificate_ssl_ev.cer', completed);
-      } else if (!certDomain || certDomain === 'mycompany.com') {
-        handleCertUpload(x509Cert.filename || 'certificate_ssl_ev.cer', x509Cert.content);
-      }
-    }
-  }, [x509Cert?.content]);
 
   // Parse X.509 certificate chain into structured JSON & individual items
   const parsedChain = React.useMemo(() => {
@@ -207,70 +158,6 @@ export default function CertificateManagementView({ setCurrentView }) {
     showTempStatus('fullchain.pem downloaded to your Hard Drive (public certificate chain in PEM format with all certificates).');
   };
 
-  // Auto-check on Gnosis Chain if the connected wallet already has a fullchain.pem & DID stored in CredentialsStorage
-  useEffect(() => {
-    if (!walletAddress) {
-      setOnChainPemRecord(null);
-      return;
-    }
-    let cancelled = false;
-    const checkOnChainPem = async () => {
-      try {
-        const rpcUrl = 'https://rpc.gnosischain.com';
-        const provider = new ethers.JsonRpcProvider(rpcUrl);
-        const contract = new ethers.Contract(CREDENTIALS_CONTRACT_ADDRESS, CREDENTIALS_STORAGE_ABI, provider);
-        const [rawPem, encType, rawDid] = await contract.getPem(walletAddress);
-        if (!cancelled && rawPem && rawPem.trim().length > 0) {
-          let resolvedPem = rawPem;
-          let resolvedDid = rawDid;
-          if ((encType && encType.toUpperCase().includes('AES')) || rawPem.includes('.')) {
-            try {
-              resolvedPem = decryptAes256(rawPem, signature, keystorePrivateKey);
-              resolvedDid = decryptAes256(rawDid, signature, keystorePrivateKey);
-            } catch (decErr) {
-              console.warn('Could not decrypt on-chain PEM:', decErr);
-            }
-          }
-          setOnChainPemRecord({
-            pemData: resolvedPem,
-            encType: encType || 'AES-256-GCM',
-            did: resolvedDid,
-            stored: true
-          });
-
-          // Auto-load certificate into state if present on-chain and fill Credentials Management
-          if (resolvedPem && resolvedPem.includes('-----BEGIN CERTIFICATE-----')) {
-            const certInfo = handleCertUpload('fullchain.pem', resolvedPem);
-            // A stored DID is only kept if it is a credentials DID of the certificate's domain.
-            const finalDid = adoptDid(resolvedDid, certInfo);
-            if (finalDid && (!didWeb || didWeb !== finalDid)) {
-              setDidWeb(finalDid);
-            }
-
-            // Automatically fill Credentials Management (LegalPerson VC, Terms VC, Notary, VP)
-            if (generateCredentials) {
-              generateCredentials({
-                rsaKeys,
-                didWeb: finalDid,
-                x509Cert: certInfo?.x509Cert,
-                orgName: certInfo?.details?.orgName,
-                hqCountry: certInfo?.details?.country,
-                legalCountry: certInfo?.details?.country,
-                lrnValue: certInfo?.details?.registrationNumber,
-                lrnType: certInfo?.details?.lrnType
-              });
-            }
-            showTempStatus('Certificate and DID recovered from the Gnosis Chain smart contract (0x0289...7617); generating the credentials.');
-          }
-        }
-      } catch (err) {
-        // Contract not yet called or RPC error
-      }
-    };
-    checkOnChainPem();
-    return () => { cancelled = true; };
-  }, [walletAddress, signature, keystorePrivateKey]);
-
   const handleCopyFullchainPem = () => {
     if (!x509Cert?.content) return;
     navigator.clipboard.writeText(displayedContent);
@@ -278,13 +165,9 @@ export default function CertificateManagementView({ setCurrentView }) {
     setTimeout(() => setCopiedPem(false), 2000);
   };
 
-  const handleGoToGenerateCredentials = async () => {
-    if (x509Cert) {
-      await generateCredentials();
-    }
-    if (setCurrentView) {
-      setCurrentView('did');
-    }
+  // Signing happens on the Credentials page, after the terms are accepted there.
+  const handleGoToGenerateCredentials = () => {
+    if (setCurrentView) setCurrentView('did');
   };
 
   return (
@@ -647,6 +530,8 @@ export default function CertificateManagementView({ setCurrentView }) {
         )}
       </div>
 
+      {x509Cert && <SigningKeyCard />}
+
       {/* Centered Action Button: Generate Credentials -> Credentials Management */}
       <div style={{ display: 'flex', justifyContent: 'center', margin: '0.25rem 0 1rem' }}>
         <button
@@ -655,7 +540,7 @@ export default function CertificateManagementView({ setCurrentView }) {
           style={styles.generateCredsBtn}
         >
           <Sparkles size={17} />
-          <span>Generate Credentials (Go to Credentials Management) →</span>
+          <span>Go to Credentials Management →</span>
         </button>
       </div>
     </div>

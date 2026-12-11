@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
 import {
-  base64UrlToUint8Array,
-  buildP384KeypairFromScalar,
   buildDidWeb,
   createVcJwt,
+  extractJwkFromCertificate,
   generateDidDocument,
+  parsePrivateKey,
   parseLeafCertificate,
   publicJwkFromPrivateKey,
   renderVerifiablePresentation,
+  samePublicKey,
   stringToBase64Url
 } from '../src/services/crypto.js';
 import {
@@ -293,13 +294,15 @@ test('an RSA certificate key signs PS256', async () => {
   }
 });
 
-test("the app's own compact PKCS#8 key format signs too", () => {
-  // KeysView/importPrivateKey keep keys as PKCS#8 without the embedded public key.
-  const d = crypto.createPrivateKey(p384.keyPem).export({ format: 'jwk' }).d;
-  const appKey = buildP384KeypairFromScalar(base64UrlToUint8Array(d), true);
-  const signed = createVcJwt({ credential: { issuer: location.did }, issuerDid: location.did, privateKeyPem: appKey.privateKeyPem, certificatePem: p384.certPem });
-  assert.equal(signed.header.alg, 'ES384');
-  const ok = crypto.verify('sha384', Buffer.from(signed.jwt.split('.').slice(0, 2).join('.')),
-    { key: crypto.createPublicKey(p384.certPem), dsaEncoding: 'ieee-p1363' }, Buffer.from(signed.signature, 'base64url'));
-  assert.equal(ok, true);
+test('a signing key is accepted only for its own certificate', () => {
+  // The same checks loadSigningKey runs before it keeps a key in memory.
+  const certJwk = extractJwkFromCertificate(p384.certPem);
+  assert.equal(parsePrivateKey(p384.keyPem).alg, 'ES384');
+  assert.equal(samePublicKey(publicJwkFromPrivateKey(p384.keyPem), certJwk), true);
+  const other = makeThrowawayCert({ curve: 'P-384' });
+  try {
+    assert.equal(samePublicKey(publicJwkFromPrivateKey(other.keyPem), certJwk), false);
+  } finally {
+    other.cleanup();
+  }
 });
