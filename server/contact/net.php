@@ -1,6 +1,6 @@
 <?php
 /**
- * Network helpers for the contact form's rate limit.
+ * Network helpers for the rate limits (contact form, survey, SignerApp backend).
  *
  * Copied from lib/net.php in zertifier/zertifier-web, so both sites resolve
  * the client address the same way. Fix a bug in one, fix it in both: the
@@ -84,4 +84,22 @@ function client_ip(string $trustedList): string {
     }
 
     return $remote;
+}
+
+/**
+ * What a per-visitor limit counts: an IPv4 address as it is (also when written
+ * as IPv4-mapped IPv6, ::ffff:a.b.c.d), an IPv6 address by its /64. One IPv6
+ * subscriber gets a whole /64 and can use any address in it, so counting
+ * single addresses would hand out a fresh budget per address. deploy/nginx.conf
+ * keys its connection limit the same way.
+ */
+function client_key(string $ip): string {
+    $bin = @inet_pton($ip);
+    if ($bin === false || strlen($bin) !== 16) {
+        return $ip;
+    }
+    if (str_starts_with($bin, str_repeat("\0", 10) . "\xff\xff")) {
+        return (string)inet_ntop(substr($bin, 12));
+    }
+    return inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
 }

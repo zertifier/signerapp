@@ -279,9 +279,12 @@ function relay(array $r): never {
 }
 
 /**
- * At most $max requests per $window seconds per client and $bucket. The state
- * is a salted hash per client in a private temp folder (as the contact form
- * does), so no IP address is stored; flock() keeps parallel requests honest.
+ * At most $max requests per $window seconds per visitor and $bucket; a visitor
+ * is an IPv4 address or an IPv6 /64 (client_key()). The state is a salted hash
+ * per visitor in a private temp folder (as the contact form does), so no IP
+ * address is stored; flock() keeps parallel requests honest. About one call in
+ * a hundred deletes the files of visitors not seen for an hour (longer than
+ * any window), so the folder does not grow with every visitor ever seen.
  */
 function rate_limit(string $bucket, int $max, int $window): void {
     $dir = sys_get_temp_dir() . '/empowerx-signerapp';
@@ -296,7 +299,10 @@ function rate_limit(string $bucket, int $max, int $window): void {
         @chmod($saltFile, 0600);
     }
     $trusted = getenv('TRUSTED_PROXIES') ?: '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8';
-    $file = $dir . '/' . $bucket . '-' . hash('sha256', $salt . '|' . client_ip($trusted));
+    $file = $dir . '/' . $bucket . '-' . hash('sha256', $salt . '|' . client_key(client_ip($trusted)));
+    if (random_int(1, 100) === 1) {
+        prune_rate_limit_state($dir, time() - 3600);
+    }
 
     $fh = @fopen($file, 'c+');
     if ($fh === false) {
@@ -319,4 +325,14 @@ function rate_limit(string $bucket, int $max, int $window): void {
     fwrite($fh, implode(',', $hits));
     flock($fh, LOCK_UN);
     fclose($fh);
+}
+
+/** Delete rate-limit files last written before $before (Unix time). */
+function prune_rate_limit_state(string $dir, int $before): void {
+    foreach (glob($dir . '/*-*', GLOB_NOSORT) ?: [] as $f) {
+        $mtime = @filemtime($f);
+        if ($mtime !== false && $mtime < $before) {
+            @unlink($f);
+        }
+    }
 }

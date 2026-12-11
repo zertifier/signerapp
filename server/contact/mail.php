@@ -78,7 +78,7 @@ function rate_limit(string $bucket, int $max, int $window): bool {
     // address, so X-Forwarded-For is believed only from these ranges.
     // Without this the limit would treat the whole internet as one client.
     $trusted = env('TRUSTED_PROXIES', '10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8');
-    $stamp = $stateDir . '/' . hash('sha256', $salt . '|' . client_ip($trusted));
+    $stamp = $stateDir . '/' . hash('sha256', $salt . '|' . client_key(client_ip($trusted)));
     $now   = time();
     $hits  = is_readable($stamp)
         ? array_filter(array_map('intval', explode(',', (string)file_get_contents($stamp))), static fn(int $t): bool => $t > $now - $window)
