@@ -33,7 +33,8 @@ if (!is_https_url($vcId) || !is_https_url($subjectId, true)) {
     json_error(400, 'vcId and subjectId must be https URLs');
 }
 
-rate_limit('notary', 10, 600);
+// 10 per visitor, 200 for everyone together, per 10 minutes.
+rate_limit('notary', 10, 600, 200);
 
 $url = rtrim($notary['endpoint'], '/') . '/registration-numbers/' . $type . '/' . rawurlencode($value)
      . '?' . http_build_query(['vcId' => $vcId, 'subjectId' => $subjectId], '', '&', PHP_QUERY_RFC3986);

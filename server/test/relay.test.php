@@ -1,7 +1,8 @@
 <?php
 /**
  * relay_type(): the Content-Type sent back for a relayed upstream answer;
- * is_same_origin(): which requests the relay serves at all.
+ * is_same_origin(): which requests the relay serves at all; take_slot(): the
+ * counter behind the per-visitor and global rate limits.
  * Run: php website/test/relay.test.php   (exits 1 if any case fails)
  */
 
@@ -72,5 +73,17 @@ foreach ($origin as [$server, $want, $label]) {
     $got = is_same_origin($server + ['HTTP_HOST' => 'empower-x.io']);
     report($got === $want, "origin: $label", 'got ' . var_export($got, true));
 }
+
+$slot = tempnam(sys_get_temp_dir(), 'slot');
+$taken = 0;
+for ($i = 0; $i < 5; $i++) {
+    $taken += take_slot($slot, 3, 600) ? 1 : 0;
+}
+report($taken === 3, 'take_slot: 3 of 5 requests within the window', "took $taken");
+file_put_contents($slot, implode(',', [time() - 700, time() - 650, time() - 601]));
+report(take_slot($slot, 3, 600), 'take_slot: hits older than the window do not count');
+report(count(explode(',', (string)file_get_contents($slot))) === 1, 'take_slot: old hits are dropped from the file');
+unlink($slot);
+report(take_slot(sys_get_temp_dir() . '/no-such-dir-' . getmypid() . '/x', 1, 600), 'take_slot: fails open when the file cannot be written');
 
 exit($failed === 0 ? 0 : 1);

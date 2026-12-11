@@ -23,7 +23,8 @@ if (preg_match('/\.(json|jwt|pem)$/i', $path) !== 1) {
     json_error(400, 'only .json, .jwt and .pem documents can be fetched');
 }
 
-rate_limit('resolve', 120, 600);
+// 120 per visitor, 1500 for everyone together, per 10 minutes.
+rate_limit('resolve', 120, 600, 1500);
 
 try {
     relay(fetch_pinned('GET', $url, 256 * 1024, 10, ['Accept: application/json, application/did+json, application/jwt, */*;q=0.5']));

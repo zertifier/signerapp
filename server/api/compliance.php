@@ -36,7 +36,8 @@ if (preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/', $vp) !== 1)
     json_error(400, 'body must be a compact JWT');
 }
 
-rate_limit('compliance', 10, 600);
+// 10 per visitor, 100 for everyone together, per 10 minutes.
+rate_limit('compliance', 10, 600, 100);
 
 $url = $ch['endpoint'] . '?' . http_build_query(['vcid' => $vcid], '', '&', PHP_QUERY_RFC3986);
 try {

@@ -333,8 +333,15 @@ function relay(array $r): never {
  * address is stored; flock() keeps parallel requests honest. About one call in
  * a hundred deletes the files of visitors not seen for an hour (longer than
  * any window), so the folder does not grow with every visitor ever seen.
+ *
+ * $globalMax, when given, also caps the bucket for all visitors together in
+ * the same window. Someone with many addresses (an IPv6 /48 holds 65536 /64s)
+ * passes every per-visitor limit, but must not make the server's single
+ * address hammer a notary or Clearing House until it throttles or bans us for
+ * everyone. The visitor's own limit is checked first, so a visitor already
+ * over it does not use up the shared budget.
  */
-function rate_limit(string $bucket, int $max, int $window): void {
+function rate_limit(string $bucket, int $max, int $window, ?int $globalMax = null): void {
     $dir = sys_get_temp_dir() . '/empowerx-signerapp';
     if (!is_dir($dir)) {
         @mkdir($dir, 0700, true);
@@ -351,10 +358,25 @@ function rate_limit(string $bucket, int $max, int $window): void {
     if (random_int(1, 100) === 1) {
         prune_rate_limit_state($dir, time() - 3600);
     }
+    if (!take_slot($file, $max, $window)) {
+        json_error(429, 'too many requests, try again in a few minutes', ['Retry-After: ' . $window]);
+    }
+    if ($globalMax !== null && !take_slot($dir . '/' . $bucket . '-all', $globalMax, $window)) {
+        error_log("[signerapp-api] global $bucket limit reached ($globalMax per {$window} s)");
+        json_error(429, 'the service is busy, try again in a few minutes', ['Retry-After: ' . $window]);
+    }
+}
 
+/**
+ * Record one request in the timestamp list $file, unless it already holds
+ * $max within the last $window seconds. True when the request may go ahead;
+ * also true if the file cannot be opened (fail open: a full /tmp must not
+ * take the signer down).
+ */
+function take_slot(string $file, int $max, int $window): bool {
     $fh = @fopen($file, 'c+');
     if ($fh === false) {
-        return; // fail open: a full /tmp must not take the signer down
+        return true;
     }
     flock($fh, LOCK_EX);
     $now = time();
@@ -362,17 +384,16 @@ function rate_limit(string $bucket, int $max, int $window): void {
         array_map('intval', explode(',', (string)stream_get_contents($fh))),
         static fn(int $t): bool => $t > $now - $window
     );
-    if (count($hits) >= $max) {
-        flock($fh, LOCK_UN);
-        fclose($fh);
-        json_error(429, 'too many requests, try again in a few minutes', ['Retry-After: ' . $window]);
+    $ok = count($hits) < $max;
+    if ($ok) {
+        $hits[] = $now;
+        ftruncate($fh, 0);
+        rewind($fh);
+        fwrite($fh, implode(',', $hits));
     }
-    $hits[] = $now;
-    ftruncate($fh, 0);
-    rewind($fh);
-    fwrite($fh, implode(',', $hits));
     flock($fh, LOCK_UN);
     fclose($fh);
+    return $ok;
 }
 
 /** Delete rate-limit files last written before $before (Unix time). */
