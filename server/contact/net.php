@@ -2,8 +2,9 @@
 /**
  * Network helpers for the contact form's rate limit.
  *
- * Copied unchanged from lib/net.php in zertifier/zertifier-web, so both sites
- * resolve the client address the same way. Fix a bug in one, fix it in both.
+ * Copied from lib/net.php in zertifier/zertifier-web, so both sites resolve
+ * the client address the same way. Fix a bug in one, fix it in both: the
+ * X-Forwarded-For walk in client_ip() was fixed here first (11 Dec 2026).
  *
  * Not reachable over HTTP: nginx only ever hands contact-handler.php to PHP.
  */
@@ -67,10 +68,17 @@ function client_ip(string $trustedList): string {
         return $remote;
     }
 
-    $chain = array_filter(array_map('trim', explode(',', $xff)));
+    // Walk from the right: entries appended by our own proxies come last, and
+    // everything left of the first untrusted entry was written by the client.
+    // array_values() matters: array_filter() keeps the keys, so after dropping
+    // empty entries ("a,,, b") the indexes would no longer run 0..count-1.
+    $chain = array_values(array_filter(array_map('trim', explode(',', $xff)), 'strlen'));
     for ($i = count($chain) - 1; $i >= 0; $i--) {
         $candidate = $chain[$i];
-        if (filter_var($candidate, FILTER_VALIDATE_IP) && !$isTrusted($candidate)) {
+        if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+            return $remote; // garbage where an address should be: trust nothing further left
+        }
+        if (!$isTrusted($candidate)) {
             return $candidate;
         }
     }
