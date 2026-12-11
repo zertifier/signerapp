@@ -278,7 +278,10 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
 
 /** Vite plugin: serves /signerapp/api/* in `vite` (dev) and `vite preview`. */
 export function signerappApiPlugin({ endpoints }) {
-  const install = (server) => server.middlewares.use(createSignerappApi({ endpoints }));
+  // Returns nothing: Vite would run a returned function as a post-middleware hook.
+  const install = (server) => {
+    server.middlewares.use(createSignerappApi({ endpoints }));
+  };
   return {
     name: 'signerapp-api',
     configureServer: install,

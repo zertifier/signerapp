@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import { createSignerappApi, isHttpsUrl, isPublicIp, vettedIp } from '../dev/signerapp-api.mjs';
+import { createSignerappApi, isHttpsUrl, isPublicIp, signerappApiPlugin, vettedIp } from '../dev/signerapp-api.mjs';
 
 const endpoints = JSON.parse(fs.readFileSync(new URL('../endpoints.json', import.meta.url), 'utf8'));
 const calls = [];
@@ -117,4 +117,14 @@ test('requests from another origin are refused; other paths are left to Vite', a
   for (const old of ['/api/proxy-did?url=x', '/api/test-ftp']) {
     assert.equal(await (await fetch(`${base}${old}`)).text(), 'next', old);
   }
+});
+
+test('the Vite plugin adds the middleware and returns no post hook', () => {
+  const plugin = signerappApiPlugin({ endpoints: { notaries: [], clearingHouses: [] } });
+  const used = [];
+  const server = { middlewares: { use: (fn) => used.push(fn) } };
+  // Vite runs a function returned by these hooks after its own middlewares, with no arguments.
+  assert.equal(plugin.configureServer(server), undefined);
+  assert.equal(plugin.configurePreviewServer(server), undefined);
+  assert.equal(used.length, 2);
 });
