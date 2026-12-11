@@ -16,30 +16,49 @@ import net from 'node:net';
 
 export const API_PREFIX = '/signerapp/api/';
 
-// Same list as BLOCKED_RANGES in lib.php.
+// Same list as BLOCKED_RANGES in lib.php. ::/96 covers IPv4-compatible addresses in any spelling
+// (::7f00:1 is ::127.0.0.1), ::ffff:0:0/96 IPv4-mapped and ::ffff:0:0:0/96 SIIT-translated ones.
 export const BLOCKED_RANGES = [
   '0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',
   '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24', '192.88.99.0/24', '192.168.0.0/16',
   '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4',
-  '::/127', '::ffff:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2001::/23',
+  '::/96', '::ffff:0:0/96', '::ffff:0:0:0/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2001::/23',
   '2001:db8::/32', '2002::/16', '3fff::/20', '5f00::/16', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8'
 ];
 
-// One list per family: a single BlockList also matches IPv4 addresses against IPv6 rules
-// such as ::ffff:0:0/96, which would block every IPv4 address.
-const blocked = { 4: new net.BlockList(), 6: new net.BlockList() };
-for (const cidr of BLOCKED_RANGES) {
-  const [addr, prefix] = cidr.split('/');
-  const family = net.isIPv6(addr) ? 6 : 4;
-  blocked[family].addSubnet(addr, Number(prefix), family === 6 ? 'ipv6' : 'ipv4');
+/** An IP address as { family, bits, value: BigInt }, or null. Parsed here, not by net.BlockList,
+ *  whose handling of IPv4-mapped and embedded-IPv4 forms differs between Node versions. */
+export function ipToBigInt(ip) {
+  const family = net.isIP(ip);
+  if (family === 4) {
+    return { family, bits: 32, value: ip.split('.').reduce((acc, o) => (acc << 8n) | BigInt(Number(o)), 0n) };
+  }
+  if (family !== 6) return null;
+  let text = ip.toLowerCase();
+  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  if (v4) {
+    const n = ipToBigInt(v4[1]).value;
+    text = `${text.slice(0, -v4[1].length)}${(n >> 16n).toString(16)}:${(n & 0xffffn).toString(16)}`;
+  }
+  const [head, tail] = text.split('::');
+  const h = head ? head.split(':') : [];
+  const t = tail !== undefined && tail !== '' ? tail.split(':') : [];
+  const groups = tail === undefined ? h : [...h, ...Array(8 - h.length - t.length).fill('0'), ...t];
+  if (groups.length !== 8) return null;
+  return { family, bits: 128, value: groups.reduce((acc, g) => (acc << 16n) | BigInt(parseInt(g, 16)), 0n) };
 }
 
+const BLOCKED = BLOCKED_RANGES.map((cidr) => {
+  const [addr, prefix] = cidr.split('/');
+  const { family, bits, value } = ipToBigInt(addr);
+  const shift = BigInt(bits - Number(prefix));
+  return { family, shift, network: value >> shift };
+});
+
 export function isPublicIp(ip) {
-  const family = net.isIP(ip);
-  if (!family) return false;
-  // BlockList does not match an IPv4-mapped IPv6 address against ::ffff:0:0/96 in every Node version.
-  if (family === 6 && /^::ffff:/i.test(ip)) return false;
-  return !blocked[family].check(ip, family === 6 ? 'ipv6' : 'ipv4');
+  const parsed = ipToBigInt(ip);
+  if (!parsed) return false;
+  return !BLOCKED.some(r => r.family === parsed.family && (parsed.value >> r.shift) === r.network);
 }
 
 const HOST_NAME = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/i;
@@ -132,12 +151,40 @@ export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = 
   });
 }
 
-// Content types relayed as they are (PASS_TYPES in lib.php); anything else becomes a download.
-const PASS_TYPES = new Set([
+// Content types passed back as they are (PASS_TYPES in lib.php). Certificate types become
+// text/plain (PEM_TYPES): a CA-certificate type could make a browser offer to install the CA.
+// Anything else, HTML in particular, becomes an opaque download.
+export const PASS_TYPES = [
   'application/json', 'application/ld+json', 'application/did+json', 'application/did+ld+json',
   'application/jwt', 'application/vc+jwt', 'application/vp+jwt', 'application/vc+ld+jwt', 'application/vc+ld+json',
-  'application/x-pem-file', 'application/pem-certificate-chain', 'application/x-x509-ca-cert', 'text/plain'
-]);
+  'text/plain'
+];
+export const PEM_TYPES = [
+  'application/x-pem-file', 'application/pem-certificate-chain', 'application/x-x509-ca-cert',
+  'application/x-x509-user-cert', 'application/pkix-cert', 'application/pkix-cert+pem'
+];
+
+/**
+ * relay_type() of lib.php: the Content-Type sent for an upstream one, rebuilt from the lists above.
+ * The upstream string itself never goes out: browsers split Content-Type on commas and use the
+ * last part, so "application/json;,text/html" would otherwise render as HTML on the app's origin.
+ */
+export function relayType(upstream) {
+  const type = String(upstream ?? '');
+  if (type.includes(',')) return 'application/octet-stream';
+  const mime = type.split(';')[0].trim().toLowerCase();
+  if (PASS_TYPES.includes(mime)) return mime.startsWith('text/') ? `${mime}; charset=utf-8` : mime;
+  if (PEM_TYPES.includes(mime)) return 'text/plain; charset=utf-8';
+  return 'application/octet-stream';
+}
+
+// Headers of every relayed answer (relay() in lib.php): someone else's content served from our
+// origin is a download in a sandbox that no other site may embed.
+export const RELAY_HEADERS = {
+  'Content-Disposition': 'attachment',
+  'Content-Security-Policy': "sandbox; default-src 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin'
+};
 
 function send(res, status, type, body, extraHeaders = {}) {
   res.statusCode = status;
@@ -152,9 +199,19 @@ const jsonError = (res, status, message, headers) =>
   send(res, status, 'application/json; charset=utf-8', JSON.stringify({ error: message }), headers);
 
 function relay(res, upstream) {
-  const mime = upstream.type.split(';')[0].trim().toLowerCase();
-  send(res, upstream.status, PASS_TYPES.has(mime) ? upstream.type : 'application/octet-stream', upstream.body);
+  send(res, upstream.status, relayType(upstream.type), upstream.body, RELAY_HEADERS);
 }
+
+/** What the limits count as one visitor (client_key() in lib.php): an IPv4 address or an IPv6 /64. */
+export function clientKey(ip) {
+  const parsed = ipToBigInt(String(ip || '').replace(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i, '$1'));
+  if (!parsed) return String(ip || 'unknown');
+  return parsed.family === 4 ? String(ip).replace(/^::ffff:/i, '') : `${(parsed.value >> 64n).toString(16)}::/64`;
+}
+
+// nginx's limit_conn: at most this many /signerapp/api/* requests in flight per visitor;
+// another one gets 429 with Retry-After: 1 (website/deploy/nginx.conf).
+export const MAX_IN_FLIGHT = 2;
 
 /** At most `max` requests per `windowMs` per client and bucket (in memory: dev only). */
 function makeRateLimiter() {
@@ -169,9 +226,17 @@ function makeRateLimiter() {
   };
 }
 
-/** A request from a page on another origin (another tab, a malicious site) is refused. */
+/**
+ * Only the app's own fetch() calls are served. Refused: requests from another site or another
+ * origin on this site (another localhost port), and navigations (a link opened from a mail or
+ * chat, a pasted URL), which would show someone else's document on the app's origin.
+ */
 export function isSameOrigin(req) {
-  if (req.headers['sec-fetch-site'] === 'cross-site') return false;
+  const site = req.headers['sec-fetch-site'];
+  if (site === 'cross-site' || site === 'same-site') return false;
+  if (req.headers['sec-fetch-mode'] === 'navigate') return false;
+  const dest = req.headers['sec-fetch-dest'];
+  if (dest && dest !== 'empty') return false;
   const origin = req.headers.origin;
   if (!origin) return true; // same-origin GETs and curl send none
   try {
@@ -205,6 +270,7 @@ function readBody(req, limit) {
  */
 export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
   const allow = makeRateLimiter();
+  const inFlight = new Map();
   const find = (section, id) => (endpoints[section] || []).find(e => e.id === id) || null;
 
   return async function signerappApi(req, res, next) {
@@ -212,10 +278,15 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
     if (!url.pathname.startsWith(API_PREFIX)) return next();
     const route = url.pathname.slice(API_PREFIX.length);
     const q = (name) => url.searchParams.get(name) || '';
-    const client = req.socket?.remoteAddress || 'unknown';
+    const client = clientKey(req.socket?.remoteAddress);
 
     if (!isSameOrigin(req)) return jsonError(res, 403, 'cross-origin requests are not allowed');
+    if (!['notary', 'resolve', 'compliance'].includes(route)) return jsonError(res, 404, 'not found');
 
+    if ((inFlight.get(client) || 0) >= MAX_IN_FLIGHT) {
+      return jsonError(res, 429, 'too many requests at once, try again in a moment', { 'Retry-After': '1' });
+    }
+    inFlight.set(client, (inFlight.get(client) || 0) + 1);
     try {
       if (route === 'notary') {
         if (req.method !== 'GET') return jsonError(res, 405, 'use GET', { Allow: 'GET' });
@@ -272,6 +343,10 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
       if (err instanceof UpstreamError) return jsonError(res, err.status, err.message);
       console.error('[signerapp-api]', err);
       return jsonError(res, 500, 'internal error');
+    } finally {
+      const left = (inFlight.get(client) || 1) - 1;
+      if (left > 0) inFlight.set(client, left);
+      else inFlight.delete(client);
     }
   };
 }
