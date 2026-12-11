@@ -4,11 +4,7 @@ import {
   Shield, AlertTriangle, Copy, Check, Sparkles, Trash2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import {
-  normalizeCertificateToPem,
-  completeCertificateChain,
-  parseCertificateChainToJson
-} from '../services/crypto';
+import { parseCertificateChainToJson } from '../services/crypto';
 import SigningKeyCard from './SigningKeyCard';
 
 export default function CertificateManagementView({ setCurrentView }) {
@@ -33,6 +29,7 @@ export default function CertificateManagementView({ setCurrentView }) {
   const [selectedCertTab, setSelectedCertTab] = useState('all'); // 'all' (Full Chain) | 0 | 1 | ...
   const [copiedPem, setCopiedPem] = useState(false);
   const [statusBanner, setStatusBanner] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   // Parse X.509 certificate chain into structured JSON & individual items
   const parsedChain = React.useMemo(() => {
@@ -62,7 +59,7 @@ export default function CertificateManagementView({ setCurrentView }) {
       return JSON.stringify(parsedChain.items[selectedCertTab].json, null, 2);
     } else {
       if (selectedCertTab === 'all' || typeof selectedCertTab !== 'number' || !parsedChain.items[selectedCertTab]) {
-        return x509Cert.content;
+        return parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n\n');
       }
       return parsedChain.items[selectedCertTab].pem;
     }
@@ -81,32 +78,29 @@ export default function CertificateManagementView({ setCurrentView }) {
     setTimeout(() => setStatusBanner(''), 5000);
   };
 
+  // Only X.509 certificates are accepted here: a private key (PEM or DER), a PKCS#12 file or anything
+  // else is refused with a message, and none of its content is kept.
   const processCertificateFile = (file) => {
     if (!file) return;
-    if (/\.(pfx|p12)$/i.test(file.name || '')) {
-      alert('PFX/P12 files are not allowed. Please upload a public X.509 certificate (.cer, .crt, .pem, .der).');
+    setLoadError('');
+    if (/\.(pfx|p12|key)$/i.test(file.name || '')) {
+      setLoadError(`"${file.name}" is a key file, not a certificate. Load the public certificate (.pem, .crt, .cer, .der) here, and the private key in the "Signing key" card.`);
       return;
     }
 
     const reader = new FileReader();
     reader.onload = (event) => {
       try {
-        const buffer = event.target.result;
-        const pem = completeCertificateChain(buffer) || normalizeCertificateToPem(buffer);
-        if (!pem) {
-          alert('Could not parse the certificate. Please ensure the file is a valid X.509 certificate (.cer, .crt, .pem, .der).');
-          return;
-        }
-        handleCertUpload(file.name, pem);
+        const loaded = handleCertUpload(file.name, event.target.result);
         setIsOrgDataExpanded(true);
-        showTempStatus(`Certificate "${file.name}" loaded and public fullchain.pem generated!`);
+        const count = (loaded.pem.match(/-----BEGIN CERTIFICATE-----/g) || []).length;
+        showTempStatus(`Certificate "${file.name}" loaded: a chain of ${count} public certificate${count === 1 ? '' : 's'} (fullchain.pem).`);
       } catch (err) {
-        console.error('Error processing certificate file:', err);
-        alert(`Error reading certificate: ${err.message}`);
+        setLoadError(`"${file.name}" was not loaded: ${err.message}`);
       }
     };
     reader.onerror = () => {
-      alert('Error reading the selected file.');
+      setLoadError('Error reading the selected file.');
     };
     reader.readAsArrayBuffer(file);
   };
@@ -143,9 +137,12 @@ export default function CertificateManagementView({ setCurrentView }) {
       fileInputRef.current?.click();
       return;
     }
-    const pemContent = (parsedChain.items && parsedChain.items.length > 0)
-      ? parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n\n') + '\n'
-      : (x509Cert.content?.trim() + '\n');
+    // Only the parsed certificates are exported, never the raw input.
+    if (!parsedChain.items?.length) {
+      alert('No certificate to export.');
+      return;
+    }
+    const pemContent = parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n\n') + '\n';
     const blob = new Blob([pemContent], { type: 'application/x-pem-file' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -159,7 +156,7 @@ export default function CertificateManagementView({ setCurrentView }) {
   };
 
   const handleCopyFullchainPem = () => {
-    if (!x509Cert?.content) return;
+    if (!x509Cert?.content || !displayedContent) return;
     navigator.clipboard.writeText(displayedContent);
     setCopiedPem(true);
     setTimeout(() => setCopiedPem(false), 2000);
@@ -176,7 +173,7 @@ export default function CertificateManagementView({ setCurrentView }) {
       <div>
         <h1 style={styles.title}>Certificate Management</h1>
         <p style={styles.subtitle}>
-          Upload your X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>), generate your public <code>fullchain.pem</code> without private keys, and verify your organization data.
+          Upload your X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>), export its public chain as <code>fullchain.pem</code> and check your organization data. Files holding a private key are refused here: the key goes in the Signing key card.
         </p>
       </div>
 
@@ -184,6 +181,12 @@ export default function CertificateManagementView({ setCurrentView }) {
         <div style={styles.successBanner}>
           <CheckCircle2 size={18} style={{ color: '#10b981', flexShrink: 0 }} />
           <span>{statusBanner}</span>
+        </div>
+      )}
+      {loadError && (
+        <div role="alert" style={{ ...styles.successBanner, backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
+          <AlertTriangle size={18} style={{ color: '#dc2626', flexShrink: 0 }} />
+          <span>{loadError}</span>
         </div>
       )}
 
@@ -459,7 +462,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                   <FileText size={16} style={{ color: '#2563eb' }} />
                   <span>Inspect Public Certificate Chain (PEM / JSON)</span>
                   <span style={{ fontSize: '0.7rem', fontWeight: '600', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 7px', borderRadius: '999px' }}>
-                    Public Only · Zero Private Keys
+                    Public certificates only
                   </span>
                 </span>
                 {isChainInspectorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

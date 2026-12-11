@@ -1,9 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import {
-  hashCertificate,
+  loadCertificateChain,
   parseCertificate,
-  normalizeCertificateToPem,
-  completeCertificateChain,
+  didDomainCandidates,
+  defaultDidDomain,
   didWebToDocumentUrl,
   buildDidWeb,
   normalizeCredentialIndex,
@@ -24,9 +24,11 @@ import {
   verifyNotaryCredential,
   signCredentialSet,
   notaryTypeForLrnType,
-  normalizeRegistrationValue
+  normalizeRegistrationValue,
+  isNotaryCredentialReusable,
+  NOTARY_MIN_REMAINING_DAYS
 } from '../services/credentialSet';
-import { requestNotaryCredential, resolveDidDocument, resolvePublic } from '../services/api';
+import { requestNotaryCredential, resolveDidDocument, fetchPublicText } from '../services/api';
 import ENDPOINTS from '../../endpoints.json';
 
 // A signed credential as kept in state: its JWT payload plus the JWT itself (no "proof" blocks).
@@ -106,13 +108,16 @@ export const AppProvider = ({ children }) => {
   const [certIssuer, setCertIssuer] = useState('');
   const [certStreet, setCertStreet] = useState('');
   const [certLocality, setCertLocality] = useState('');
-  const [certDomain, setCertDomain] = useState('');
+  const [certDomain, setCertDomain] = useState(''); // the DID's domain: one of certDomains
+  const [certDomains, setCertDomains] = useState([]); // the certificate's subjectAltName DNS names (no wildcards)
 
-  const [x509Cert, setX509Cert] = useState(null); // { filename, content, hash, isEvSsl, keyType, curve, publicKeyJwk, notAfter }
+  // Public certificate chain only (loadCertificateChain refuses key material):
+  // { filename, content, fingerprint, isEvSsl, keyType, curve, publicKeyJwk, notAfter }
+  const [x509Cert, setX509Cert] = useState(null);
   const [didWeb, setDidWeb] = useState('');
 
   // The certificate's private key: held in React state for this tab only, never stored anywhere,
-  // gone on reload. { privateKeyPem, alg, publicJwk, certHash }
+  // gone on reload. { privateKeyPem, alg, publicJwk, certFingerprint } (SHA-256 of the certificate's DER)
   const [signingKey, setSigningKey] = useState(null);
 
   // The Gaia-X terms and conditions are accepted only by ticking the box, for this session.
@@ -127,6 +132,7 @@ export const AppProvider = ({ children }) => {
   // { did, baseUrl, n, didDocument, certPem, validity: { validFrom, validUntil, limitedBy }, published? }
   const [credentialSetInfo, setCredentialSetInfo] = useState(null);
   const [credentialError, setCredentialError] = useState(null);
+  const [credentialNotice, setCredentialNotice] = useState(null);
 
   // Credentials folder number n: the set lives at https://<domain>/credentials/<n>/
   const [credentialSubpath, setCredentialSubpathState] = useState(
@@ -145,8 +151,14 @@ export const AppProvider = ({ children }) => {
     return val;
   }, []);
 
-  // Domain of the DID: the certificate's own domain only (never a guessed or default one).
+  // Domain of the DID: one of the certificate's own names only (never a guessed or default one).
   const didDomain = normalizeDomain(certDomain) || parseCredentialsDid(didWeb)?.domain || '';
+
+  // Picks which of the certificate's names the DID uses (when it names several).
+  const setDidDomain = useCallback((domain) => {
+    const host = normalizeDomain(domain);
+    if (host && certDomains.includes(host)) setCertDomain(host);
+  }, [certDomains]);
 
   const updateCredentialSubpath = useCallback((subpath, customDomain = null) => {
     const n = normalizeCredentialIndex(subpath);
@@ -180,39 +192,48 @@ export const AppProvider = ({ children }) => {
     if (signedFor && signedFor !== didWeb) dropCredentials();
   }, [didWeb, legalPersonVC, dropCredentials]);
 
-  // A key loaded for another certificate is never used (and is dropped by the next load or clear).
-  const activeSigningKey = signingKey && signingKey.certHash === x509Cert?.hash ? signingKey : null;
+  // A key loaded for another certificate is never used: it is bound to the SHA-256 fingerprint of
+  // the certificate it was checked against, and its public key must still be that certificate's.
+  const activeSigningKey = signingKey && x509Cert?.fingerprint
+    && signingKey.certFingerprint === x509Cert.fingerprint
+    && samePublicKey(signingKey.publicJwk, x509Cert.publicKeyJwk)
+    ? signingKey : null;
 
   const [clearingHouses] = useState(CLEARING_HOUSES);
   const [selectedCH, setSelectedCH] = useState(CLEARING_HOUSES[0]?.id);
   const [notaries] = useState(NOTARIES);
   const [selectedNotary, setSelectedNotary] = useState(NOTARIES[0]?.id);
 
-  // Reads an X.509 certificate (PEM or DER, leaf first) and fills the organisation data from it.
-  // Nothing is sent anywhere.
-  const handleCertUpload = useCallback((filename, fileContent) => {
-    const pem = completeCertificateChain(fileContent) || normalizeCertificateToPem(fileContent) || fileContent;
-    const hash = hashCertificate(pem, filename);
+  // Reads an X.509 certificate chain (PEM, DER or PKCS#7, leaf first) and fills the organisation data
+  // from it. Private keys and anything that is not a certificate are refused (it throws), and an
+  // incomplete chain must be completed by the user. Nothing is sent anywhere.
+  // options.domain picks which of the certificate's names the DID uses.
+  const handleCertUpload = useCallback((filename, fileContent, options = {}) => {
+    const { pem, fingerprint, leaf } = loadCertificateChain(fileContent);
     const details = parseCertificate(pem);
+    const publicKeyJwk = extractJwkFromCertificate(pem);
 
     const certInfoObj = {
       filename,
       content: pem,
-      hash,
+      fingerprint,
       isEV: details ? details.isEV : false,
       isEvSsl: details ? details.isEvSsl : false,
       evSslWarning: details?.evSslWarning || null,
-      keyType: details?.keyType || 'RSA',
-      curve: details?.curve || 'RSA-2048',
-      publicKeyJwk: details?.publicKeyJwk || null,
-      notAfter: details?.validityNotAfter || null
+      keyType: details?.keyType || publicKeyJwk?.kty || '',
+      curve: details?.curve || publicKeyJwk?.crv || '',
+      publicKeyJwk,
+      notAfter: leaf.notAfter
     };
     setX509Cert(certInfoObj);
 
     // The DID's domain must be one the certificate names; without one there is no DID.
-    const certDomainName = normalizeDomain((details?.certDnsNames || [])[0]);
+    const domains = didDomainCandidates(leaf.dnsNames);
+    const wanted = normalizeDomain(options.domain);
+    const certDomainName = wanted && domains.includes(wanted) ? wanted : defaultDidDomain(domains);
     const computedDid = buildDidWeb(certDomainName, credentialSubpath);
     setDidWeb(computedDid);
+    setCertDomains(domains);
     setLrnType(details?.lrnType || 'vatID');
     setOrgName(details?.orgName || '');
     const countryCode = details?.country || '';
@@ -226,7 +247,7 @@ export const AppProvider = ({ children }) => {
     // No placeholder number: a made-up value would be sent to the notary.
     setLrnValue(details?.registrationNumber || '');
 
-    return { filename, pem, hash, details, isEvSsl: certInfoObj.isEvSsl, computedDid, x509Cert: certInfoObj };
+    return { filename, pem, fingerprint, details, domains, isEvSsl: certInfoObj.isEvSsl, computedDid, x509Cert: certInfoObj };
   }, [credentialSubpath]);
 
   // Loads the certificate's private key for this session. Only an unencrypted PEM key
@@ -238,7 +259,7 @@ export const AppProvider = ({ children }) => {
     if (!samePublicKey(publicJwk, extractJwkFromCertificate(x509Cert.content))) {
       throw new Error('This private key does not belong to the loaded certificate.');
     }
-    const key = { privateKeyPem: String(pemText).trim(), alg: parsed.alg, publicJwk, certHash: x509Cert.hash };
+    const key = { privateKeyPem: String(pemText).trim(), alg: parsed.alg, publicJwk, certFingerprint: x509Cert.fingerprint };
     setSigningKey(key);
     return { alg: key.alg, publicJwk };
   }, [x509Cert]);
@@ -280,6 +301,7 @@ export const AppProvider = ({ children }) => {
   // If anything fails, nothing new is signed: credentialError says why and null is returned.
   const generateCredentials = async (options = {}) => {
     setCredentialError(null);
+    setCredentialNotice(null);
     try {
       if (!x509Cert?.content) throw new Error('Load the X.509 certificate first.');
       if (!activeSigningKey) throw new Error("Load the certificate's private key first (Certificate page).");
@@ -309,20 +331,28 @@ export const AppProvider = ({ children }) => {
         if (notaryEntry.types && !notaryEntry.types.includes(type)) {
           throw new Error(`${notaryEntry.name} does not issue ${type} credentials: choose another notary.`);
         }
+        // The notary credential already shown (signed earlier or loaded from the published set) is
+        // reused only if it is for this set and this number and has at least NOTARY_MIN_REMAINING_DAYS
+        // left; otherwise the notary is asked again, so the new set is not cut short by it.
         const previous = notaryVC?._jwt?.jwt;
-        const reusable = previous
+        const sameSet = previous
           && notaryVC._jwt.header?.iss === notaryEntry.did
           && notaryVC.credentialSubject?.id === location.notarySubjectId;
+        let notice = null;
+        if (sameSet && !isNotaryCredentialReusable(notaryVC, new Date())) {
+          notice = `The notary credential in use ends on ${notaryVC.validUntil} (less than ${NOTARY_MIN_REMAINING_DAYS} days left), so a new one was requested from ${notaryEntry.name}.`;
+        }
         try {
-          notary = reusable
+          notary = sameSet && !notice
             ? await verifyNotaryCredential(previous, {
                 notaryDid: notaryEntry.did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type, value
               }, { resolveDidDocument })
             : null;
         } catch {
-          notary = null; // expired or for another number: ask the notary again
+          notary = null; // for another number, or no longer verifies: ask the notary again
         }
         if (!notary) notary = await fetchVerifiedNotaryCredential(notaryEntry, location, type, value);
+        if (notice) setCredentialNotice(notice);
       }
 
       const set = await signCredentialSet({
@@ -378,17 +408,14 @@ export const AppProvider = ({ children }) => {
     if (!m) throw new Error(`Not a credentials folder URL: ${baseUrl}`);
     const location = credentialSetLocation(m[1], m[2]);
     const published = await fetchPublishedCredentialSet(location, {
-      fetchText: async (url) => {
-        const res = await resolvePublic(url);
-        if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-        return res.text;
-      },
+      fetchText: fetchPublicText,
       resolveDidDocument,
       notaries,
       clearingHouses
     });
-    const certInfo = handleCertUpload('cert.pem', published.certPem);
-    if (parseCredentialsDid(certInfo?.computedDid)?.domain !== location.domain) {
+    // The set's domain must be one of the published certificate's names (any of them, not only the first).
+    const certInfo = handleCertUpload('cert.pem', published.certPem, { domain: location.domain });
+    if (!certInfo.domains.includes(location.domain)) {
       throw new Error(`The published certificate does not name ${location.domain}.`);
     }
     updateCredentialSubpath(location.n, location.domain);
@@ -414,6 +441,8 @@ export const AppProvider = ({ children }) => {
   const clearCredentials = () => {
     dropCredentials();
     setCredentialError(null);
+    setCredentialNotice(null);
+    setCertDomains([]);
     setSigningKey(null);
     setTermsAccepted(false);
     setX509Cert(null);
@@ -440,6 +469,7 @@ export const AppProvider = ({ children }) => {
     hqCountry, setHqCountry,
     legalCountry, setLegalCountry,
     certNotBefore, certIssuer, certStreet, certLocality, certDomain,
+    certDomains, setDidDomain,
 
     x509Cert,
     didWeb,
@@ -457,6 +487,7 @@ export const AppProvider = ({ children }) => {
     isCredentialsSigned,
     credentialSetInfo,
     credentialError,
+    credentialNotice,
 
     clearingHouses, selectedCH, setSelectedCH,
     notaries, selectedNotary, setSelectedNotary,

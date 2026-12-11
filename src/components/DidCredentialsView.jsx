@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   FileText, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, Globe, Award, CheckCheck,
   Landmark, RefreshCw, Shield, AlertTriangle, Trash2, XCircle, ExternalLink, Clock, KeyRound, Building
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { useApp } from '../context/AppContext';
 import { didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
 import {
@@ -19,7 +18,13 @@ import {
   verifyNotaryCredential,
   REGISTRATION_NUMBER_FIELDS
 } from '../services/credentialSet';
-import { resolvePublic, resolveDidDocument, submitToClearingHouse } from '../services/api';
+import { fetchPublicText as fetchText, resolvePublic, resolveDidDocument, submitToClearingHouse } from '../services/api';
+import { hostedFileStatus, mapWithConcurrency, MAX_CONCURRENT_REQUESTS } from '../services/rateLimit';
+import { celebrate } from '../services/confetti';
+
+// How long the folder number must stay unchanged before its files are checked (each check is a
+// backend request, and the backend limits them per visitor).
+const HOSTING_CHECK_DEBOUNCE_MS = 500;
 
 const TERMS_URL = 'https://gaia-x.gitlab.io/technical-committee/service-characteristics-working-group/service-characteristics/enums/GaiaXTermsAndConditions/';
 
@@ -39,12 +44,6 @@ const CREDENTIAL_INFO = {
   compliance: { title: 'Gaia-X Compliance Verifiable Credential (GXDCH)', signer: 'ch' }
 };
 
-const fetchText = async (url) => {
-  const res = await resolvePublic(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return res.text;
-};
-
 const downloadBlob = (blob, filename) => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -62,6 +61,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     lrnValue, setLrnValue,
     hqCountry, setHqCountry,
     setLegalCountry,
+    certDomain, certDomains, setDidDomain,
     x509Cert,
     didWeb,
     signingKey,
@@ -75,6 +75,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     isCredentialsSigned,
     credentialSetInfo,
     credentialError,
+    credentialNotice,
     clearingHouses, selectedCH, setSelectedCH,
     notaries, selectedNotary, setSelectedNotary,
     credentialSubpath, setCredentialSubpath,
@@ -100,27 +101,40 @@ export default function DidCredentialsView({ setCurrentView }) {
   };
 
   // ---------------------------------------------------------------- hosting status (read-only GETs)
-  const [hosting, setHosting] = useState({}); // { [filename]: { status: 'checking'|'found'|'missing'|'error', httpStatus } }
+  // { [filename]: { status: 'checking'|'found'|'missing'|'rate-limited'|'error', httpStatus } }
+  // At most MAX_CONCURRENT_REQUESTS checks run at once (nginx allows two per visitor); a newer check
+  // (another folder number) stops an older one from starting further requests.
+  const [hosting, setHosting] = useState({});
   const [isCheckingHosting, setIsCheckingHosting] = useState(false);
+  const hostingRun = useRef(0);
   const checkHosting = useCallback(async (baseUrl) => {
     if (!baseUrl) return;
+    const run = ++hostingRun.current;
+    const current = () => hostingRun.current === run;
     setIsCheckingHosting(true);
     setHosting(Object.fromEntries(CREDENTIAL_FILES.map(f => [f, { status: 'checking' }])));
-    await Promise.all(CREDENTIAL_FILES.map(async (name) => {
+    await mapWithConcurrency(CREDENTIAL_FILES, MAX_CONCURRENT_REQUESTS, async (name) => {
       let entry;
       try {
         const res = await resolvePublic(`${baseUrl}${name}`);
-        entry = { status: res.status === 200 ? 'found' : 'missing', httpStatus: res.status };
+        entry = { status: hostedFileStatus(res), httpStatus: res.status };
       } catch {
         entry = { status: 'error', httpStatus: 0 };
       }
-      setHosting(prev => ({ ...prev, [name]: entry }));
-    }));
-    setIsCheckingHosting(false);
+      if (current()) setHosting(prev => ({ ...prev, [name]: entry }));
+    }, () => !current());
+    if (current()) setIsCheckingHosting(false);
   }, []);
   const baseUrl = location?.baseUrl;
   useEffect(() => {
-    if (baseUrl) checkHosting(baseUrl);
+    if (!baseUrl) return undefined;
+    // Typing a folder number changes baseUrl on every keystroke: check only once it settles.
+    const timer = setTimeout(() => checkHosting(baseUrl), HOSTING_CHECK_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      hostingRun.current++; // stop the check of the previous folder
+      setIsCheckingHosting(false);
+    };
   }, [baseUrl, checkHosting]);
 
   const [isLoadingPublished, setIsLoadingPublished] = useState(false);
@@ -271,17 +285,13 @@ export default function DidCredentialsView({ setCurrentView }) {
         return;
       }
       addLog(`[HTTP ${res.status}] ${currentCH.name} answered (${res.contentType || 'no content type'}).`, 'success');
-      const issued = await checkComplianceCredential(body, { location, clearingHouses, resolveDidDocument });
+      const issued = await checkComplianceCredential(body, { location, clearingHouses, resolveDidDocument, credentials: published.jwts });
       if (issued.header.iss !== currentCH.did) throw new Error(`The answer is signed by ${issued.header.iss}, not by ${currentCH.did}.`);
       const types = [].concat(issued.payload.type).join(', ');
       addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering this set's three credentials. Valid until ${issued.payload.validUntil}.`, 'success');
       addLog(`Download the ZIP again (it now includes compliance.jwt) and upload compliance.jwt to ${location.baseUrl}`, 'info');
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
-      try {
-        confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 }, zIndex: 100000 });
-      } catch {
-        // decoration only
-      }
+      celebrate({ particleCount: 120 });
     } catch (err) {
       addLog(`[ERROR] ${err.message}`, 'error');
       setComplianceError({ chName: currentCH.name, status: 0, message: err.message });
@@ -333,8 +343,16 @@ export default function DidCredentialsView({ setCurrentView }) {
         });
       } else {
         await check('Compliance credential', async () => {
-          const ok = await checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument });
-          return `Signed by ${ok.clearingHouse.name} (verified with its live did.json), for ${location.complianceVcId}`;
+          const ok = await checkComplianceCredential(jwt, {
+            location, clearingHouses, resolveDidDocument,
+            credentials: {
+              legalPerson: legalPersonVC?._jwt?.jwt,
+              termsAndConditions: issuerTermsVC?._jwt?.jwt,
+              legalRegistrationNumber: notaryVC?._jwt?.jwt,
+              verifiablePresentation: presentationVP?._jwt?.jwt
+            }
+          });
+          return `Signed by ${ok.clearingHouse.name} (verified with its live did.json), for ${location.complianceVcId}; issued after this presentation, and its digests match the credentials shown here`;
         });
       }
       await check('Validity period', () => {
@@ -361,6 +379,7 @@ export default function DidCredentialsView({ setCurrentView }) {
   const currentNotary = notaries.find(n => n.id === selectedNotary) || notaries[0];
   const currentCH = clearingHouses.find(ch => ch.id === selectedCH) || clearingHouses[0];
   const foundCount = CREDENTIAL_FILES.filter(f => hosting[f]?.status === 'found').length;
+  const rateLimitedCount = CREDENTIAL_FILES.filter(f => hosting[f]?.status === 'rate-limited').length;
   const didJsonUrl = didWebToDocumentUrl(didWeb);
 
   return (
@@ -392,6 +411,20 @@ export default function DidCredentialsView({ setCurrentView }) {
               {location ? location.baseUrl : 'no domain in the certificate'}
             </code>
           </label>
+          {certDomains?.length > 1 && (
+            <label style={styles.inlineLabel}>
+              <span style={{ whiteSpace: 'nowrap' }}>Domain</span>
+              <select
+                className="form-input"
+                value={certDomain}
+                onChange={(e) => setDidDomain(e.target.value)}
+                title="The certificate names several domains: the DID and the files use the one chosen here"
+                style={{ height: '40px', fontSize: '0.84rem', fontFamily: 'var(--font-mono)' }}
+              >
+                {certDomains.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
 
           <div style={styles.expiryBox}>
             <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}>
@@ -451,6 +484,12 @@ export default function DidCredentialsView({ setCurrentView }) {
             {signedMonthsDiffer && (
               <div style={{ fontSize: '0.78rem', color: '#b45309' }}>The expiry setting changed: sign again to apply it.</div>
             )}
+            {credentialNotice && (
+              <div style={{ fontSize: '0.78rem', color: '#b45309', display: 'flex', gap: '0.4rem' }}>
+                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>{credentialNotice}</span>
+              </div>
+            )}
             {credentialError && (
               <div style={styles.errorLine}>
                 <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
@@ -495,23 +534,35 @@ export default function DidCredentialsView({ setCurrentView }) {
                 const st = hosting[name];
                 const isFound = st?.status === 'found';
                 const isMissing = st?.status === 'missing' || st?.status === 'error';
+                const isRateLimited = st?.status === 'rate-limited';
                 return (
                   <a
                     key={name}
                     href={`${location.baseUrl}${name}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    style={{ ...styles.pill, ...(isFound ? styles.pillFound : isMissing ? styles.pillMissing : {}) }}
+                    title={isRateLimited ? 'Not checked: the SignerApp backend limited the requests (HTTP 429). Try "Check hosting" again in a moment.'
+                      : st?.status === 'error' ? 'Could not be checked (network or server error)' : undefined}
+                    style={{ ...styles.pill, ...(isFound ? styles.pillFound : isMissing ? styles.pillMissing : isRateLimited ? styles.pillRateLimited : {}) }}
                   >
                     {isFound && <CheckCircle2 size={11} style={{ color: '#10b981' }} />}
                     {isMissing && <XCircle size={11} style={{ color: '#ef4444' }} />}
+                    {isRateLimited && <Clock size={11} style={{ color: '#d97706' }} />}
                     {st?.status === 'checking' && <RefreshCw size={10} style={{ color: '#0284c7', animation: 'spin 1s linear infinite' }} />}
                     <span style={{ fontSize: '0.66rem', fontFamily: 'var(--font-mono)', fontWeight: '600' }}>{name}</span>
-                    {st?.httpStatus ? <span style={{ fontSize: '0.59rem', fontFamily: 'var(--font-mono)', fontWeight: '700' }}>{st.httpStatus}</span> : null}
+                    {isRateLimited
+                      ? <span style={{ fontSize: '0.59rem', fontWeight: '700' }}>rate limited</span>
+                      : st?.httpStatus ? <span style={{ fontSize: '0.59rem', fontFamily: 'var(--font-mono)', fontWeight: '700' }}>{st.httpStatus}</span> : null}
                   </a>
                 );
               })}
             </div>
+            {rateLimitedCount > 0 && !isCheckingHosting && (
+              <div style={{ fontSize: '0.74rem', color: '#b45309', marginTop: '0.4rem' }}>
+                {rateLimitedCount} file{rateLimitedCount === 1 ? ' was' : 's were'} not checked: the SignerApp backend is limiting requests from you (HTTP 429).
+                This says nothing about whether {rateLimitedCount === 1 ? 'it is' : 'they are'} published. Try &quot;Check hosting&quot; again in a moment.
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1271,6 +1322,11 @@ const styles = {
     background: 'rgba(239, 68, 68, 0.06)',
     border: '1px solid rgba(239, 68, 68, 0.3)',
     color: '#b91c1c'
+  },
+  pillRateLimited: {
+    background: 'rgba(245, 158, 11, 0.08)',
+    border: '1px solid rgba(245, 158, 11, 0.4)',
+    color: '#b45309'
   },
   checkboxRow: {
     display: 'flex',

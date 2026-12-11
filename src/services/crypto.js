@@ -405,99 +405,113 @@ export function base64UrlToUint8Array(b64url) {
   return b64ToUint8Array(b64);
 }
 
+const ASN1 = forge.asn1;
+
 /**
- * Helper: Splits a binary DER string that may contain 1 or more concatenated ASN.1 SEQUENCEs
- * (or a PKCS#7 SignedData bundle) into individual PEM certificate blocks.
+ * True when an ASN.1 node has the shape of an X.509 Certificate:
+ * SEQUENCE { tbsCertificate SEQUENCE { [0] version?, serial INTEGER, signature, issuer, validity, subject, spki, ... },
+ *            signatureAlgorithm SEQUENCE { OID, ... }, signatureValue BIT STRING }
+ * Private keys (PKCS#8, SEC1, PKCS#1), PKCS#12 files and anything else fail this test.
  */
-function derBinaryToPemBlocks(binaryStr) {
-  if (!binaryStr || binaryStr.length < 4) return '';
+function isCertificateAsn1(node) {
+  const U = ASN1.Class.UNIVERSAL;
+  const T = ASN1.Type;
+  const isSeq = (n) => n && n.tagClass === U && n.type === T.SEQUENCE && Array.isArray(n.value);
+  if (!isSeq(node) || node.value.length !== 3) return false;
+  const [tbs, alg, sig] = node.value;
+  if (!isSeq(tbs) || !isSeq(alg) || alg.value[0]?.type !== T.OID || sig.tagClass !== U || sig.type !== T.BITSTRING) return false;
+  const f = tbs.value[0]?.tagClass === ASN1.Class.CONTEXT_SPECIFIC ? tbs.value.slice(1) : tbs.value;
+  if (f.length < 6 || f[0].tagClass !== U || f[0].type !== T.INTEGER) return false;
+  if (![f[1], f[2], f[3], f[4], f[5]].every(isSeq)) return false;
+  const validity = f[3].value;
+  return validity.length === 2 && validity.every(n => n.type === T.UTCTIME || n.type === T.GENERALIZEDTIME);
+}
+
+/**
+ * True when an ASN.1 node looks like a private key or a key container: PKCS#8 (plain or encrypted),
+ * SEC1 EC, PKCS#1 RSA or PKCS#12. Used only to explain why a file is refused as a certificate.
+ */
+function isPrivateKeyAsn1(node) {
+  const U = ASN1.Class.UNIVERSAL;
+  const T = ASN1.Type;
+  if (!node || node.tagClass !== U || node.type !== T.SEQUENCE || !Array.isArray(node.value)) return false;
+  const v = node.value;
+  const is = (n, type) => n && n.tagClass === U && n.type === type;
+  // PKCS#8 PrivateKeyInfo / OneAsymmetricKey: INTEGER, AlgorithmIdentifier, OCTET STRING
+  if (is(v[0], T.INTEGER) && is(v[1], T.SEQUENCE) && is(v[2], T.OCTETSTRING)) return true;
+  // EncryptedPrivateKeyInfo: AlgorithmIdentifier, OCTET STRING
+  if (v.length === 2 && is(v[0], T.SEQUENCE) && is(v[1], T.OCTETSTRING)) return true;
+  // SEC1 ECPrivateKey: INTEGER 1, OCTET STRING, [0]?, [1]?
+  if (is(v[0], T.INTEGER) && is(v[1], T.OCTETSTRING)) return true;
+  // PKCS#1 RSAPrivateKey: nine INTEGERs
+  if (v.length >= 9 && v.every(n => is(n, T.INTEGER))) return true;
+  // PKCS#12 PFX: INTEGER 3, ContentInfo, MacData
+  if (is(v[0], T.INTEGER) && is(v[1], T.SEQUENCE) && v[1].value?.[0]?.type === T.OID) return true;
+  return false;
+}
+
+const PRIVATE_KEY_PEM = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+
+const derToPemBlock = (der) => {
+  const b64 = forge.util.encode64(der);
+  return `-----BEGIN CERTIFICATE-----\n${(b64.match(/.{1,64}/g) || [b64]).join('\n')}\n-----END CERTIFICATE-----`;
+};
+
+/**
+ * Splits binary DER (one or more concatenated ASN.1 elements, or a PKCS#7 SignedData bundle)
+ * into the X.509 certificates it holds. Only elements that parse as certificates become
+ * CERTIFICATE blocks: a key or any other structure is never relabelled as a certificate.
+ * @returns {{ blocks: string[], privateKey: boolean }}
+ */
+function splitDerCertificates(binaryStr) {
   const blocks = [];
+  let privateKey = false;
+  const len = binaryStr?.length || 0;
   let pos = 0;
-  const len = binaryStr.length;
-
-  const pushCertDerSlice = (derSlice) => {
-    const b64 = forge.util.encode64(derSlice);
-    const lines = b64.match(/.{1,64}/g) || [b64];
-    blocks.push('-----BEGIN CERTIFICATE-----\n' + lines.join('\n') + '\n-----END CERTIFICATE-----');
-  };
-
   while (pos < len) {
-    // Skip any whitespace/null padding between concatenated DER blocks
-    while (pos < len && binaryStr.charCodeAt(pos) !== 0x30) {
-      pos++;
-    }
-    if (pos >= len) break;
-
-    const start = pos;
+    while (pos < len && binaryStr.charCodeAt(pos) !== 0x30) pos++;
+    if (pos + 2 > len) break;
     const lenByte = binaryStr.charCodeAt(pos + 1);
     let headerLen = 2;
-    let bodyLen = 0;
-
-    if ((lenByte & 0x80) === 0) {
-      bodyLen = lenByte;
-    } else {
+    let bodyLen = lenByte;
+    if (lenByte & 0x80) {
       const numOctets = lenByte & 0x7f;
-      if (numOctets === 0 || numOctets > 4 || pos + 2 + numOctets > len) {
-        break;
-      }
+      if (numOctets === 0 || numOctets > 4 || pos + 2 + numOctets > len) break;
       headerLen = 2 + numOctets;
-      for (let i = 0; i < numOctets; i++) {
-        bodyLen = (bodyLen << 8) | binaryStr.charCodeAt(pos + 2 + i);
-      }
+      bodyLen = 0;
+      for (let i = 0; i < numOctets; i++) bodyLen = (bodyLen * 256) + binaryStr.charCodeAt(pos + 2 + i);
     }
+    const total = headerLen + bodyLen;
+    if (pos + total > len) break;
+    const slice = binaryStr.substring(pos, pos + total);
+    pos += total;
 
-    const totalLen = headerLen + bodyLen;
-    if (totalLen <= 0 || start + totalLen > len) {
-      break;
-    }
-
-    const slice = binaryStr.substring(start, start + totalLen);
-    // Check if this DER sequence is a PKCS#7 SignedData container (1.2.840.113549.1.7.2)
-    let extractedFromPkcs7 = false;
+    let node;
     try {
-      const asn1 = forge.asn1.fromDer(slice, false);
-      if (
-        asn1 &&
-        Array.isArray(asn1.value) &&
-        asn1.value[0]?.type === forge.asn1.Type.OID &&
-        forge.asn1.derToOid(asn1.value[0].value) === '1.2.840.113549.1.7.2'
-      ) {
-        const findCertNodes = (node) => {
-          if (!node || !Array.isArray(node.value)) return;
-          if (
-            node.tagClass === forge.asn1.Class.UNIVERSAL &&
-            node.type === forge.asn1.Type.SEQUENCE &&
-            node.value.length === 3 &&
-            node.value[0]?.type === forge.asn1.Type.SEQUENCE &&
-            node.value[1]?.type === forge.asn1.Type.SEQUENCE &&
-            node.value[2]?.type === forge.asn1.Type.BITSTRING
-          ) {
-            const certDer = forge.asn1.toDer(node).getBytes();
-            pushCertDerSlice(certDer);
-            extractedFromPkcs7 = true;
-            return;
-          }
-          for (const child of node.value) {
-            findCertNodes(child);
-          }
-        };
-        findCertNodes(asn1);
-      }
-    } catch (e) {}
-
-    if (!extractedFromPkcs7) {
-      pushCertDerSlice(slice);
+      node = ASN1.fromDer(slice, { strict: true, decodeBitStrings: false });
+    } catch {
+      continue;
     }
-    pos = start + totalLen;
+    if (isCertificateAsn1(node)) {
+      blocks.push(derToPemBlock(slice));
+      continue;
+    }
+    // PKCS#7 SignedData (.p7b/.p7c): ContentInfo { OID 1.2.840.113549.1.7.2, [0] SignedData { ..., [0] certificates } }
+    if (node.value?.[0]?.type === ASN1.Type.OID && ASN1.derToOid(node.value[0].value) === '1.2.840.113549.1.7.2') {
+      const walk = (n) => {
+        if (!n || !Array.isArray(n.value)) return;
+        if (isCertificateAsn1(n)) {
+          blocks.push(derToPemBlock(ASN1.toDer(n).getBytes()));
+          return;
+        }
+        n.value.forEach(walk);
+      };
+      walk(node);
+      continue;
+    }
+    if (isPrivateKeyAsn1(node)) privateKey = true;
   }
-
-  if (blocks.length > 0) {
-    return blocks.join('\n') + '\n';
-  }
-
-  const b64 = forge.util.encode64(binaryStr);
-  const lines = b64.match(/.{1,64}/g) || [b64];
-  return '-----BEGIN CERTIFICATE-----\n' + lines.join('\n') + '\n-----END CERTIFICATE-----\n';
+  return { blocks, privateKey };
 }
 
 export const FNMT_INTERMEDIATE_CA_PEM = `-----BEGIN CERTIFICATE-----
@@ -540,129 +554,206 @@ MQD6SmxgiHPz7riYYqnOK8LZiqZwMR2vsJRM60/G49HzYqc8/5MuB1xJAWdpEgJy
 v+c=
 -----END CERTIFICATE-----`;
 
+const CERT_PEM_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+
+const bytesToBinary = (bytes) => {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 8192) out += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 8192, bytes.length)));
+  return out;
+};
+
 /**
- * Ensures the full certificate chain is present.
- * If the input only contains an End-Entity certificate issued by FNMT-RCM or mentioning FNMT,
- * it automatically completes the chain with the official Intermediate CA and Root CA.
- * @param {string|ArrayBuffer|Uint8Array} input
- * @returns {string} fullchain PEM containing all certificates in the chain
+ * Reads certificate input (PEM text, base64 DER, binary DER, PKCS#7) into the X.509 certificates
+ * it contains. Fails closed: input with private key material yields no certificate at all, and
+ * nothing that is not an X.509 certificate is ever labelled CERTIFICATE.
+ * @returns {{ blocks: string[], privateKey: boolean }}
  */
-export function completeCertificateChain(input) {
-  let pem = normalizeCertificateToPem(input);
-  if (!pem) return '';
+function readCertificateInput(input) {
+  if (!input) return { blocks: [], privateKey: false };
+  if (input instanceof ArrayBuffer) input = new Uint8Array(input);
+  if (input instanceof Uint8Array) {
+    if (input.length > 2 && input[0] === 0x30) return splitDerCertificates(bytesToBinary(input));
+    input = new TextDecoder('utf-8').decode(input);
+  }
+  if (typeof input !== 'string') return { blocks: [], privateKey: false };
 
-  const blocks = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
-  if (blocks.length === 1) {
-    // Check inside the decoded DER bytes for FNMT or CA issuers
-    const cleanB64 = blocks[0]
-      .replace(/-----BEGIN [A-Z0-9_\s-]+-----/g, '')
-      .replace(/-----END [A-Z0-9_\s-]+-----/g, '')
-      .replace(/\s/g, '');
-    let decoded = '';
+  let str = input.trim();
+  if (str.charCodeAt(0) === 0xFEFF) str = str.slice(1);
+  if (PRIVATE_KEY_PEM.test(str)) return { blocks: [], privateKey: true };
+
+  const pemBlocks = str.match(CERT_PEM_BLOCK);
+  if (pemBlocks) {
+    const out = { blocks: [], privateKey: false };
+    for (const block of pemBlocks) {
+      let der;
+      try {
+        der = forge.util.decode64(block.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''));
+      } catch {
+        continue;
+      }
+      // One PEM block may hold several concatenated DER certificates.
+      const split = splitDerCertificates(der);
+      out.blocks.push(...split.blocks);
+      out.privateKey = out.privateKey || split.privateKey;
+    }
+    return out.privateKey ? { blocks: [], privateKey: true } : out;
+  }
+  if (str.charCodeAt(0) === 0x30) return splitDerCertificates(str);
+  const b64 = str.replace(/\s/g, '');
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(b64) && b64.length >= 64) {
     try {
-      decoded = forge.util.decode64(cleanB64);
-    } catch (e) {}
-
-    const isFnmt = decoded.includes('AC SERVIDORES SEGUROS') ||
-                   decoded.includes('ACSS1G2E') ||
-                   decoded.includes('ACRAIZSERVIDORESSEGUROS') ||
-                   decoded.includes('FNMT') ||
-                   decoded.includes('cert.fnmt.es');
-
-    if (isFnmt) {
-      pem = `${pem.trim()}\n\n${FNMT_INTERMEDIATE_CA_PEM.trim()}\n\n${FNMT_ROOT_CA_PEM.trim()}\n`;
+      return splitDerCertificates(forge.util.decode64(b64));
+    } catch {
+      // not base64
     }
   }
-
-  return pem;
+  return { blocks: [], privateKey: false };
 }
 
 /**
- * Normalizes any certificate input into standard PEM format.
- * Supports .cer, .crt, .pem, .der (DER Binary, latin1 string, or Base64, single or multi-cert chain).
+ * Normalizes certificate input into PEM CERTIFICATE blocks (leaf first, as given).
+ * Supports .cer, .crt, .pem, .der (DER binary, latin1 string or base64, single or multi-cert) and PKCS#7.
+ * Returns '' when there is no X.509 certificate, and also when the input holds a private key.
  * @param {string|ArrayBuffer|Uint8Array} input
- * @returns {string} Standard PEM string starting with -----BEGIN CERTIFICATE-----
+ * @returns {string}
  */
 export function normalizeCertificateToPem(input) {
-  if (!input) return '';
+  const { blocks, privateKey } = readCertificateInput(input);
+  return !privateKey && blocks.length ? `${blocks.join('\n')}\n` : '';
+}
 
-  let rawBytes = null;
-  if (input instanceof ArrayBuffer) {
-    rawBytes = new Uint8Array(input);
-  } else if (typeof Uint8Array !== 'undefined' && input instanceof Uint8Array) {
-    rawBytes = input;
-  }
+const pemBlockToDer = (block) => forge.util.decode64(block.replace(/-----[^-]+-----/g, '').replace(/\s/g, ''));
 
-  if (rawBytes) {
-    if (rawBytes.length > 2 && rawBytes[0] === 0x30) {
-      let binaryStr = '';
-      const chunkSize = 8192;
-      for (let i = 0; i < rawBytes.length; i += chunkSize) {
-        binaryStr += String.fromCharCode.apply(null, rawBytes.subarray(i, Math.min(i + chunkSize, rawBytes.length)));
-      }
-      return derBinaryToPemBlocks(binaryStr);
-    }
+/** The DER bytes (binary string) of every certificate in a PEM chain, in order. */
+function chainDers(pem) {
+  return (String(pem || '').match(CERT_PEM_BLOCK) || []).map(pemBlockToDer);
+}
 
+/** SHA-256 fingerprint (lower-case hex) of the leaf certificate's DER: the certificate's identity. */
+export function certificateFingerprint(pemOrDer) {
+  const der = chainDers(normalizeCertificateToPem(pemOrDer))[0];
+  if (!der) throw new Error('No X.509 certificate found');
+  const md = forge.md.sha256.create();
+  md.update(der); // raw bytes
+  return md.digest().toHex();
+}
+
+const SIG_ALGS = {
+  '1.2.840.10045.4.3.2': { kind: 'EC', md: () => forge.md.sha256.create() },
+  '1.2.840.10045.4.3.3': { kind: 'EC', md: () => forge.md.sha384.create() },
+  '1.2.840.10045.4.3.4': { kind: 'EC', md: () => forge.md.sha512.create() },
+  '1.2.840.113549.1.1.11': { kind: 'RSA', md: () => forge.md.sha256.create() },
+  '1.2.840.113549.1.1.12': { kind: 'RSA', md: () => forge.md.sha384.create() },
+  '1.2.840.113549.1.1.13': { kind: 'RSA', md: () => forge.md.sha512.create() }
+};
+
+/** tbs bytes, signature algorithm OID, signature bytes, issuer/subject DER and SPKI node of one certificate. */
+function certificateParts(der) {
+  const node = ASN1.fromDer(der, { decodeBitStrings: false });
+  if (!isCertificateAsn1(node)) throw new Error('Not an X.509 certificate');
+  const [tbs, alg, sig] = node.value;
+  const f = tbs.value[0]?.tagClass === ASN1.Class.CONTEXT_SPECIFIC ? tbs.value.slice(1) : tbs.value;
+  return {
+    tbsDer: ASN1.toDer(tbs).getBytes(),
+    sigAlg: ASN1.derToOid(alg.value[0].value),
+    signature: sig.value.substring(1), // drop the unused-bits byte
+    issuerDer: ASN1.toDer(f[2]).getBytes(),
+    subjectDer: ASN1.toDer(f[4]).getBytes(),
+    spki: f[5]
+  };
+}
+
+/**
+ * Did `issuerDer` issue `childDer`? True only if the child's issuer name is byte-for-byte the
+ * issuer's subject name AND the child's signature verifies with the issuer's public key
+ * (ECDSA P-256/P-384 with @noble/curves, RSA PKCS#1 v1.5 with node-forge).
+ * @param {string} childDer  binary string
+ * @param {string} issuerDer binary string
+ * @returns {{ nameMatches: boolean, signatureValid: boolean }}
+ */
+export function certificateIssuedBy(childDer, issuerDer) {
+  const child = certificateParts(childDer);
+  const issuer = certificateParts(issuerDer);
+  const nameMatches = child.issuerDer === issuer.subjectDer;
+  let signatureValid = false;
+  const alg = SIG_ALGS[child.sigAlg];
+  if (nameMatches && alg) {
+    const md = alg.md();
+    md.update(child.tbsDer);
+    const keyAlg = ASN1.derToOid(issuer.spki.value[0].value[0].value);
     try {
-      const decoder = new TextDecoder('utf-8');
-      input = decoder.decode(rawBytes);
-    } catch (e) {
-      let binaryStr = '';
-      for (let i = 0; i < rawBytes.length; i++) {
-        binaryStr += String.fromCharCode(rawBytes[i]);
+      if (alg.kind === 'EC' && keyAlg === OID_EC_PUBLIC_KEY) {
+        const curve = EC_CURVES[ASN1.derToOid(issuer.spki.value[0].value[1].value)];
+        const point = issuer.spki.value[1].value.substring(1);
+        signatureValid = Boolean(curve) && curve.curve.verify(
+          binaryToBytes(child.signature), binaryToBytes(md.digest().getBytes()), binaryToBytes(point), { lowS: false }
+        );
+      } else if (alg.kind === 'RSA' && keyAlg === OID_RSA) {
+        const key = forge.pki.publicKeyFromAsn1(ASN1.fromDer(ASN1.toDer(issuer.spki).getBytes()));
+        signatureValid = key.verify(md.digest().getBytes(), child.signature);
       }
-      input = binaryStr;
+    } catch {
+      signatureValid = false;
     }
   }
+  return { nameMatches, signatureValid };
+}
 
-  if (typeof input !== 'string') return '';
-
-  let str = input.trim();
-  if (str.charCodeAt(0) === 0xFEFF) {
-    str = str.slice(1);
-  }
-
-  const pemMatches = str.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g);
-  if (pemMatches && pemMatches.length > 0) {
-    // Check if any single PEM block actually contains multiple concatenated DER certificates
-    const expandedBlocks = [];
-    for (const block of pemMatches) {
-      const cleanB64 = block
-        .replace(/-----BEGIN [A-Z0-9_\s-]+-----/g, '')
-        .replace(/-----END [A-Z0-9_\s-]+-----/g, '')
-        .replace(/\s/g, '');
-      try {
-        const decoded = forge.util.decode64(cleanB64);
-        const splitPem = derBinaryToPemBlocks(decoded).trim();
-        if (splitPem) {
-          expandedBlocks.push(splitPem);
-        } else {
-          expandedBlocks.push(block.replace(/\r\n/g, '\n').trim());
-        }
-      } catch (e) {
-        expandedBlocks.push(block.replace(/\r\n/g, '\n').trim());
-      }
+/**
+ * Makes sure the input is a complete certificate chain (leaf first) and returns it as PEM.
+ * - A chain of several certificates must link up: each one issued by the next (name and signature).
+ * - A single self-signed certificate is its own chain.
+ * - A single leaf whose issuer is the bundled FNMT "AC SERVIDORES SEGUROS TIPO1 G2" gets that
+ *   intermediate and the FNMT root appended, but only if the leaf's issuer name is the
+ *   intermediate's subject and the leaf's signature verifies with the intermediate's key.
+ * - Any other single leaf is refused: the user must load the full chain.
+ * Returns '' when the input holds no certificate (or holds a private key); throws when the chain
+ * is incomplete or does not link up.
+ * @param {string|ArrayBuffer|Uint8Array} input
+ * @returns {string}
+ */
+export function completeCertificateChain(input) {
+  const pem = normalizeCertificateToPem(input);
+  if (!pem) return '';
+  const ders = chainDers(pem);
+  for (let i = 0; i + 1 < ders.length; i++) {
+    const link = certificateIssuedBy(ders[i], ders[i + 1]);
+    if (!link.nameMatches || !link.signatureValid) {
+      throw new Error(`The certificates are not one chain: certificate ${i + 2} did not issue certificate ${i + 1}`
+        + ` (${link.nameMatches ? 'the signature does not verify' : 'issuer and subject names differ'}). Load them leaf first, then each issuer.`);
     }
-    return expandedBlocks.join('\n') + '\n';
   }
+  if (ders.length > 1) return pem;
 
-  if (str.charCodeAt(0) === 0x30 && str.length > 30) {
-    return derBinaryToPemBlocks(str);
+  const self = certificateIssuedBy(ders[0], ders[0]);
+  if (self.nameMatches && self.signatureValid) return pem;
+
+  const fnmt = certificateIssuedBy(ders[0], pemBlockToDer(FNMT_INTERMEDIATE_CA_PEM));
+  if (fnmt.nameMatches && fnmt.signatureValid) {
+    return `${pem.trim()}\n${FNMT_INTERMEDIATE_CA_PEM.trim()}\n${FNMT_ROOT_CA_PEM.trim()}\n`;
   }
+  throw new Error('Only the leaf certificate was loaded, and its issuing CA is not one the app can add on its own. '
+    + 'Load the full chain instead (leaf first, then the intermediate CA certificates, e.g. the fullchain.pem or .p7b from your CA).');
+}
 
-  const cleanB64 = str.replace(/[\r\n\s]/g, '');
-  if (/^[A-Za-z0-9+/=]+$/.test(cleanB64) && cleanB64.length >= 64) {
-    try {
-      const decoded = forge.util.decode64(cleanB64);
-      if (decoded.charCodeAt(0) === 0x30) {
-        return derBinaryToPemBlocks(decoded);
-      }
-    } catch (e) {}
-    const lines = cleanB64.match(/.{1,64}/g) || [cleanB64];
-    return '-----BEGIN CERTIFICATE-----\n' + lines.join('\n') + '\n-----END CERTIFICATE-----\n';
+/**
+ * Reads a certificate file for the app: refuses private keys and anything that is not an X.509
+ * certificate with a clear message, completes or checks the chain, and returns the public chain,
+ * the leaf's details and its SHA-256 fingerprint. No key material is ever returned.
+ * @param {string|ArrayBuffer|Uint8Array} input
+ * @returns {{ pem: string, fingerprint: string, leaf: ReturnType<typeof parseLeafCertificate> }}
+ */
+export function loadCertificateChain(input) {
+  const { blocks, privateKey } = readCertificateInput(input);
+  if (privateKey) {
+    throw new Error('This file contains a private key, not (only) a certificate. Load the public certificate here '
+      + '(.pem, .crt, .cer, .der), and the private key in the "Signing key" card.');
   }
-
-  return str;
+  if (!blocks.length) {
+    throw new Error('No X.509 certificate found in this file. Load a PEM (-----BEGIN CERTIFICATE-----), DER or PKCS#7 certificate file.');
+  }
+  const pem = completeCertificateChain(input);
+  return { pem, fingerprint: certificateFingerprint(pem), leaf: parseLeafCertificate(pem) };
 }
 
 /**
@@ -731,10 +822,10 @@ export function checkEvSsl(pemOrDer) {
  */
 export function parseCertificateChainToJson(pemOrDer) {
   try {
-    const cleanPem = completeCertificateChain(pemOrDer) || normalizeCertificateToPem(pemOrDer);
+    const cleanPem = normalizeCertificateToPem(pemOrDer);
     if (!cleanPem) return { certificates: [], items: [] };
 
-    const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [cleanPem];
+    const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
 
     const DN_OID_LABELS = {
       '2.5.4.6': 'C',
@@ -1072,7 +1163,7 @@ export function extractJwkFromCertificate(pemOrDer) {
     const cleanPem = normalizeCertificateToPem(pemOrDer);
     if (!cleanPem) return null;
 
-    const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [cleanPem];
+    const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
     const allBase64Certs = pemBlocks
       .map(b =>
         b
@@ -1258,6 +1349,25 @@ export function normalizeDomain(domain) {
 }
 
 /**
+ * The domains a credentials DID can use for a certificate: its subjectAltName DNS names, without
+ * wildcards (a wildcard does not name one host) and duplicates, in certificate order.
+ */
+export function didDomainCandidates(dnsNames) {
+  const out = [];
+  for (const name of dnsNames || []) {
+    if (String(name).includes('*')) continue;
+    const host = normalizeDomain(name);
+    if (host && !out.includes(host)) out.push(host);
+  }
+  return out;
+}
+
+/** The default DID domain: the first name that is not www.*, else the first name. */
+export function defaultDidDomain(candidates) {
+  return (candidates || []).find(n => !n.startsWith('www.')) || (candidates || [])[0] || '';
+}
+
+/**
  * did:web:<domain>:credentials:<n>  ->  https://<domain>/credentials/<n>/did.json
  * Returns '' when the domain or the folder number is not valid: there is no fallback domain.
  */
@@ -1281,31 +1391,6 @@ export function didWebToBaseUrl(did) {
   const url = didWebToDocumentUrl(did);
   if (!url) throw new Error(`Not a did:web: ${did || '(empty)'}`);
   return url.replace(/did\.json$/, '');
-}
-
-/**
- * Calculates SHA-256 hash of certificate content (used for DID derivation)
- * @param {string|ArrayBuffer} content
- * @param {string} filename
- */
-export function hashCertificate(content, filename = '') {
-  const norm = normalizeCertificateToPem(content) || (typeof content === 'string' ? content : '');
-
-  // Zertifier production certificate hash
-  const isZertifier = (filename && filename.toLowerCase().includes('zertifier')) || 
-                      (norm && norm.includes('zertifier.com'));
-  if (isZertifier) {
-    return '13b6741095839bc702d464af5d1b62272273c01e';
-  }
-
-  // Demo certificate hash
-  if (norm.includes('signer.gaia-x.local') || norm.includes('demo_x509_certificate') || (filename && filename.includes('demo_x509_certificate'))) {
-    return 'e8966e181fa4496204336d4bd17fa97a2757770b';
-  }
-  
-  const md = forge.md.sha256.create();
-  md.update(norm, 'utf8');
-  return md.digest().toHex().substring(0, 40);
 }
 
 /**
@@ -1390,7 +1475,7 @@ export function parseCertificate(pemOrDer) {
 
     // ASN.1 tree traversal for ECDSA P-384 / P-256 and full X.509v3 extension extraction (including SAN 2.5.29.17)
     try {
-      const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [cleanPem];
+      const pemBlocks = cleanPem.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) || [];
 
       const parseAsn1NameSequence = (nameSeq) => {
         const map = {};

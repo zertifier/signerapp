@@ -5,7 +5,10 @@ import crypto from 'node:crypto';
 import { stringToBase64Url } from '../src/services/crypto.js';
 import {
   HOSTED_FILE_NAMES,
+  canonicalJson,
   checkComplianceCredential,
+  credentialDigestSRI,
+  decodeJwt,
   credentialSetFiles,
   credentialSetLocation,
   fetchPublishedCredentialSet,
@@ -34,18 +37,37 @@ const location = credentialSetLocation('zertifier.com', 1);
 const own = makeThrowawayCert({ curve: 'P-384' });
 after(() => own.cleanup());
 
-function signCompliance(overrides = {}) {
+const notaryFor = (now) => verifyNotaryCredential(fixture('notary-vatid-set1.jwt').trim(), {
+  notaryDid: NOTARY_DID, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type: 'vat-id', value: 'ESB05303755'
+}, { resolveDidDocument, now });
+const signSet = async (now, orgName = 'ZERTIFIER SL') => signCredentialSet({
+  location, privateKeyPem: own.keyPem, certPem: own.certPem, orgName, countryCode: 'ES', notary: await notaryFor(now), months: 3, now
+});
+const jwtsOf = (set) => ({
+  legalPerson: set.legalPerson.jwt,
+  termsAndConditions: set.termsAndConditions.jwt,
+  legalRegistrationNumber: set.legalRegistrationNumber.jwt,
+  verifiablePresentation: set.verifiablePresentation.jwt
+});
+
+// The set the Clearing House "checked": signed at NOW, answered an hour later.
+const set = await signSet(NOW);
+const jwts = jwtsOf(set);
+
+/** A compliance credential like GXDCH's, for `forJwts` (digestSRI = sha256 of each payload's JCS form). */
+function signCompliance(overrides = {}, forJwts = jwts) {
   const header = { alg: 'ES256', typ: 'vc+jwt', cty: 'vc', iss: CH_DID, kid: `${CH_DID}#key` };
+  const files = { legalPerson: 'legalPerson.jwt', termsAndConditions: 'termsAndConditions.jwt', legalRegistrationNumber: 'legalRegistrationNumber.jwt' };
   const payload = {
     '@context': ['https://www.w3.org/ns/credentials/v2'],
     type: ['VerifiableCredential', 'gx:LabelCredential'],
     id: location.complianceVcId,
     issuer: CH_DID,
-    validFrom: '2026-12-11T12:00:00Z',
+    validFrom: '2026-12-11T13:00:00Z',
     validUntil: '2027-03-11T12:00:00Z',
     credentialSubject: {
-      'gx:compliantCredentials': ['legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt']
-        .map(f => ({ id: `${location.baseUrl}${f}`, 'gx:digestSRI': 'sha256-00' }))
+      'gx:compliantCredentials': Object.entries(files)
+        .map(([name, f]) => ({ id: `${location.baseUrl}${f}`, digestSRI: credentialDigestSRI(forJwts[name]) }))
     },
     ...overrides
   };
@@ -54,7 +76,7 @@ function signCompliance(overrides = {}) {
   return `${input}.${sig}`;
 }
 
-const opts = { location, clearingHouses, resolveDidDocument, now: NOW };
+const opts = { location, clearingHouses, resolveDidDocument, credentials: jwts, now: new Date('2026-12-11T14:00:00Z') };
 
 test('the hosted file names are the ones the credential ids point at', () => {
   assert.deepEqual(HOSTED_FILE_NAMES, {
@@ -64,6 +86,22 @@ test('the hosted file names are the ones the credential ids point at', () => {
     vp: 'verifiablePresentation.jwt',
     compliance: 'compliance.jwt'
   });
+});
+
+test('digestSRI is reproduced on a genuine GXDCH compliance credential (sha256 of the JCS payload)', () => {
+  const compliance = decodeJwt(fixture('gxdch-compliance.jwt')).payload;
+  const vp = decodeJwt(fixture('gxdch-vp.jwt')).payload;
+  const enveloped = vp.verifiableCredential.map(v => v.id.replace(/^data:application\/vc\+jwt,/, ''));
+  const covered = compliance.credentialSubject['gx:compliantCredentials'];
+  assert.equal(covered.length, 3);
+  for (const entry of covered) {
+    const jwt = enveloped.find(j => decodeJwt(j).payload.id === entry.id);
+    assert.ok(jwt, entry.id);
+    assert.equal(credentialDigestSRI(jwt), entry.digestSRI, entry.id);
+  }
+  // Not the hash of the compact JWT, so a byte change in the signature alone does not matter, but any payload change does.
+  assert.notEqual(credentialDigestSRI(enveloped[0]), `sha256-${crypto.createHash('sha256').update(enveloped[0]).digest('hex')}`);
+  assert.equal(canonicalJson({ b: [1, 'x', { d: null, c: true }], a: 0.5 }), '{"a":0.5,"b":[1,"x",{"c":true,"d":null}]}');
 });
 
 test('a compliance credential is accepted only from a listed CH, for this set, with a valid signature', async () => {
@@ -80,26 +118,52 @@ test('a compliance credential is accepted only from a listed CH, for this set, w
     /not this set's credentials/
   );
   await assert.rejects(checkComplianceCredential(good, { ...opts, now: new Date('2027-04-01T00:00:00Z') }), /expired/);
+  await assert.rejects(checkComplianceCredential(good, { ...opts, credentials: undefined }), /needed to check it/);
   const [h, p] = good.split('.');
   const forged = `${h}.${p}.${crypto.sign('sha256', Buffer.from(`${h}.${p}`), { key: own.keyPem, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
   await assert.rejects(checkComplianceCredential(forged, opts), /signature does not verify/);
 });
 
-test('the ZIP carries compliance.jwt for this set and the README uploads it', async () => {
-  const notary = await verifyNotaryCredential(fixture('notary-vatid-set1.jwt').trim(), {
-    notaryDid: NOTARY_DID, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type: 'vat-id', value: 'ESB05303755'
-  }, { resolveDidDocument, now: NOW });
-  const set = await signCredentialSet({
-    location, privateKeyPem: own.keyPem, certPem: own.certPem,
-    orgName: 'ZERTIFIER SL', countryCode: 'ES', notary, months: 3, now: NOW
+test('a compliance credential issued before the presentation, or for other credentials, is rejected', async () => {
+  // Issued before this presentation was signed: it belongs to an earlier signing.
+  await assert.rejects(checkComplianceCredential(signCompliance({ validFrom: '2026-12-11T11:00:00Z' }), opts), /before this set's presentation/);
+  // Same ids, but digests of other credentials (e.g. a legal person with another name).
+  const other = jwtsOf(await signSet(NOW, 'ANOTHER NAME SL'));
+  await assert.rejects(checkComplianceCredential(signCompliance({}, other), opts), /digestSRI for legalPerson\.jwt/);
+  // No digest at all: nothing ties it to these credentials.
+  const noDigest = signCompliance({ credentialSubject: { 'gx:compliantCredentials': ['legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt'].map(f => ({ id: `${location.baseUrl}${f}` })) } });
+  await assert.rejects(checkComplianceCredential(noDigest, opts), /no usable digestSRI/);
+});
+
+test('an old compliance.jwt left on the server is not accepted for a re-signed set', async () => {
+  // Reviewer's scenario: set A gets a compliance credential, the folder is re-signed (set B) and
+  // uploaded, and A's compliance.jwt is still on the server.
+  const oldCompliance = signCompliance();
+  const later = new Date('2026-12-20T12:00:00Z');
+  const setB = await signSet(later, 'ZERTIFIER, S.L.');
+  const filesB = credentialSetFiles({ did: location.did, didDocument: setB.didDocument, certPem: setB.certPem, jwts: jwtsOf(setB), clearingHouses, now: later });
+  const hosted = Object.fromEntries([...filesB, { name: 'compliance.jwt', content: oldCompliance }].map(f => [`${location.baseUrl}${f.name}`, f.content]));
+  const published = await fetchPublishedCredentialSet(location, {
+    fetchText: async (url) => {
+      if (!(url in hosted)) throw new Error(`${url}: HTTP 404`);
+      return hosted[url];
+    },
+    resolveDidDocument,
+    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    clearingHouses,
+    now: later
   });
-  const jwts = {
-    legalPerson: set.legalPerson.jwt,
-    termsAndConditions: set.termsAndConditions.jwt,
-    legalRegistrationNumber: set.legalRegistrationNumber.jwt,
-    verifiablePresentation: set.verifiablePresentation.jwt
-  };
-  const base = { did: location.did, didDocument: set.didDocument, certPem: set.certPem, clearingHouses };
+  assert.equal(published.compliance, null);
+  assert.match(published.complianceError, /before this set's presentation/);
+  // and it is not exported with set B either
+  assert.throws(
+    () => credentialSetFiles({ did: location.did, didDocument: setB.didDocument, certPem: setB.certPem, jwts: { ...jwtsOf(setB), compliance: oldCompliance }, clearingHouses, now: later }),
+    /compliance\.jwt is not a Clearing House credential for this set/
+  );
+});
+
+test('the ZIP carries compliance.jwt for this set and the README uploads it', async () => {
+  const base = { did: location.did, didDocument: set.didDocument, certPem: set.certPem, clearingHouses, now: opts.now };
 
   const without = credentialSetFiles({ ...base, jwts });
   assert.equal(without.some(f => f.name === 'compliance.jwt'), false);
@@ -124,8 +188,9 @@ test('the ZIP carries compliance.jwt for this set and the README uploads it', as
     resolveDidDocument,
     notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
     clearingHouses,
-    now: NOW
+    now: opts.now
   });
   assert.equal(published.jwts.verifiablePresentation, set.verifiablePresentation.jwt);
   assert.equal(published.compliance, compliance);
+  assert.equal(published.complianceInfo.clearingHouse.id, 'ch-test');
 });

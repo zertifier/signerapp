@@ -3,6 +3,7 @@
 //   did.json, cert.pem, legalPerson.jwt, termsAndConditions.jwt,
 //   legalRegistrationNumber.jwt (the notary's JWT, byte for byte), verifiablePresentation.jwt
 // Only credentials issued by our own DID are ever signed here.
+import forge from 'node-forge';
 import {
   buildDidWeb,
   parseCredentialsDid,
@@ -192,10 +193,31 @@ export async function verifyNotaryCredential(jwt, expected, { resolveDidDocument
 }
 
 const isoSeconds = (ms) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace('.000Z', 'Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// A notary credential with less than this left is not reused: a fresh one is requested, so a new
+// set is not cut short by it (the notary's credentials last about three months).
+export const NOTARY_MIN_REMAINING_DAYS = 30;
+// A set that would be valid for less than this is not signed: it could expire between upload and submission.
+export const MIN_SET_VALIDITY_DAYS = 7;
+
+/** Days (fractional) left before `validUntil` at `now`; -Infinity when the date is missing or invalid. */
+export function daysRemaining(validUntil, now = new Date()) {
+  const end = Date.parse(validUntil);
+  return Number.isFinite(end) ? (end - now.getTime()) / DAY_MS : -Infinity;
+}
+
+/** True when a notary credential (its payload) still has at least NOTARY_MIN_REMAINING_DAYS left. */
+export function isNotaryCredentialReusable(payload, now = new Date()) {
+  return daysRemaining(payload?.validUntil, now) >= NOTARY_MIN_REMAINING_DAYS;
+}
+
+const LIMIT_NAMES = { months: 'chosen validity', certificate: "certificate's expiry (notAfter)", notary: "notary credential's validUntil" };
 
 /**
  * validFrom = now - 2 min (a browser clock running ahead must not make the set "not yet valid");
  * validUntil = the earliest of now + months, the certificate's notAfter and the notary credential's validUntil.
+ * Refuses a set that would be valid for less than MIN_SET_VALIDITY_DAYS.
  */
 export function computeValidity({ now = new Date(), months = 6, certNotAfter, notaryValidUntil }) {
   const nowMs = now.getTime();
@@ -215,7 +237,11 @@ export function computeValidity({ now = new Date(), months = 6, certNotAfter, no
     limits.push({ by: 'notary', ms: notaryEnd });
   }
   const earliest = limits.reduce((a, b) => (b.ms < a.ms ? b : a));
-  if (earliest.ms <= nowMs) throw new Error(`Nothing to sign: the ${earliest.by} validity has already ended`);
+  if (earliest.ms <= nowMs) throw new Error(`Nothing to sign: the ${LIMIT_NAMES[earliest.by]} has already ended`);
+  if (earliest.ms - nowMs < MIN_SET_VALIDITY_DAYS * DAY_MS) {
+    throw new Error(`The set would be valid for less than ${MIN_SET_VALIDITY_DAYS} days: the ${LIMIT_NAMES[earliest.by]} ends on ${isoSeconds(earliest.ms)}`
+      + (earliest.by === 'notary' ? '. Request a new notary credential.' : earliest.by === 'certificate' ? '. Renew the certificate first.' : '.'));
+  }
   return {
     validFrom: isoSeconds(nowMs - 2 * 60 * 1000),
     validUntil: isoSeconds(earliest.ms),
@@ -294,11 +320,28 @@ export async function signCredentialSet({
   };
 }
 
+// The credentials of a set, by the file name a Clearing House's compliance credential covers.
+const COVERED_FILES = { legalPerson: 'legalPerson.jwt', termsAndConditions: 'termsAndConditions.jwt', legalRegistrationNumber: 'legalRegistrationNumber.jwt' };
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+/** Throws unless validFrom <= now (+ clock skew) < validUntil. */
+function requireValidNow(name, payload, now) {
+  const from = Date.parse(payload?.validFrom);
+  const until = Date.parse(payload?.validUntil);
+  if (!Number.isFinite(from) || !Number.isFinite(until)) throw new Error(`${name} has no validFrom/validUntil`);
+  if (until <= now.getTime()) throw new Error(`${name} expired on ${payload.validUntil}: sign and upload a new set`);
+  if (from > now.getTime() + CLOCK_SKEW_MS) throw new Error(`${name} is not valid before ${payload.validFrom}`);
+}
+
 /**
- * Reads a published set and checks it: did.json names the DID, our three JWTs are issued by it and
- * verify with its key, the notary JWT comes from an allowlisted notary and is the one this set links to.
+ * Reads a published set and checks it: did.json names the DID, cert.pem holds its key and has not
+ * expired, our three JWTs are issued by it, verify with its key and are valid now, legalPerson links
+ * to the notary credential, the notary JWT comes from an allowlisted notary and is the one this set
+ * links to, and the presentation envelopes exactly the three published JWTs, byte for byte.
+ * compliance.jwt is optional: it is returned only if checkComplianceCredential accepts it for this set.
  * @param {ReturnType<typeof credentialSetLocation>} location
- * @param {{ fetchText: (url: string) => Promise<string>, resolveDidDocument, notaries: Array<{did: string}>, now?: Date }} deps
+ * @param {{ fetchText: (url: string) => Promise<string>, resolveDidDocument, notaries: Array<{did: string}>, clearingHouses?, now?: Date }} deps
+ * @returns {Promise<{ didDocument, certPem, jwts, compliance: string|null, complianceInfo: object|null, complianceError: string|null }>}
  */
 export async function fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses = [], now = new Date() }) {
   const get = (name) => fetchText(`${location.baseUrl}${name}`).then(t => t.trim());
@@ -310,6 +353,8 @@ export async function fetchPublishedCredentialSet(location, { fetchText, resolve
   if (!samePublicKey(extractJwkFromCertificate(certPem), vm.publicKeyJwk)) {
     throw new Error('cert.pem does not hold the key of did.json');
   }
+  const leaf = parseLeafCertificate(certPem);
+  if (Date.parse(leaf.notAfter) <= now.getTime()) throw new Error(`The published certificate expired on ${leaf.notAfter}`);
 
   const jwts = {};
   for (const name of ['legalPerson', 'termsAndConditions', 'verifiablePresentation']) {
@@ -319,6 +364,10 @@ export async function fetchPublishedCredentialSet(location, { fetchText, resolve
       throw new Error(`${name}.jwt is not issued by ${location.did}`);
     }
     if (!(await verifyJwsWithJwk(jwts[name], vm.publicKeyJwk))) throw new Error(`${name}.jwt does not verify with did.json`);
+    requireValidNow(`${name}.jwt`, payload, now);
+  }
+  if (decodeJwt(jwts.legalPerson).payload.credentialSubject?.['gx:registrationNumber']?.id !== location.notarySubjectId) {
+    throw new Error(`legalPerson.jwt does not link to ${location.notarySubjectId}`);
   }
 
   jwts.legalRegistrationNumber = await get('legalRegistrationNumber.jwt');
@@ -332,45 +381,120 @@ export async function fetchPublishedCredentialSet(location, { fetchText, resolve
     notaryDid: notaryEntry.did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type, value
   }, { resolveDidDocument, now });
 
-  const envelopes = decodeJwt(jwts.verifiablePresentation).payload.verifiableCredential?.map(v => v.id) || [];
-  for (const name of ['legalPerson', 'termsAndConditions', 'legalRegistrationNumber']) {
-    if (!envelopes.includes(`data:application/vc+jwt,${jwts[name]}`)) {
-      throw new Error(`verifiablePresentation.jwt does not contain the published ${name}.jwt`);
+  // The presentation must envelope exactly the three published files, byte for byte, and nothing else.
+  const envelopes = decodeJwt(jwts.verifiablePresentation).payload.verifiableCredential;
+  if (!Array.isArray(envelopes) || envelopes.length !== 3) {
+    throw new Error(`verifiablePresentation.jwt envelopes ${Array.isArray(envelopes) ? envelopes.length : 'no'} credentials, expected 3`);
+  }
+  const enveloped = envelopes.map(v => (v?.type === 'EnvelopedVerifiableCredential' && typeof v.id === 'string' && v.id.startsWith('data:application/vc+jwt,'))
+    ? v.id.slice('data:application/vc+jwt,'.length) : null);
+  for (const name of Object.keys(COVERED_FILES)) {
+    if (enveloped.filter(j => j === jwts[name]).length !== 1) {
+      throw new Error(`verifiablePresentation.jwt does not contain the published ${name}.jwt byte for byte`);
     }
   }
 
-  // compliance.jwt is optional; it is only kept if it passes checkComplianceCredential.
-  const compliance = await get('compliance.jwt')
-    .then(jwt => checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, now }))
-    .then(checked => checked.jwt, () => null); // not published yet, or not for this set
-  return { didDocument, certPem, jwts, compliance };
+  // compliance.jwt is optional; it is only kept if it passes checkComplianceCredential for this very set.
+  let compliance = null;
+  let complianceInfo = null;
+  let complianceError = null;
+  let complianceJwt = null;
+  try {
+    complianceJwt = await get('compliance.jwt');
+  } catch {
+    complianceError = 'compliance.jwt is not published';
+  }
+  if (complianceJwt) {
+    try {
+      complianceInfo = await checkComplianceCredential(complianceJwt, { location, clearingHouses, resolveDidDocument, now, credentials: jwts });
+      compliance = complianceInfo.jwt;
+    } catch (err) {
+      complianceError = err.message;
+    }
+  }
+  return { didDocument, certPem, jwts, compliance, complianceInfo, complianceError };
+}
+
+/** RFC 8785 (JCS) canonical JSON: keys sorted by UTF-16 code units, no whitespace, ECMAScript number and string forms. */
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
+  }
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('JSON has no NaN or Infinity');
+  return JSON.stringify(value);
+}
+
+const SRI_HASHES = { sha256: () => forge.md.sha256.create(), sha384: () => forge.md.sha384.create(), sha512: () => forge.md.sha512.create() };
+
+/**
+ * The digestSRI a Gaia-X Clearing House puts in gx:compliantCredentials for a VC-JWT: the hex
+ * digest of the JCS-canonical JSON of the JWT's payload, prefixed with the algorithm
+ * (e.g. "sha256-bb54..."). Reproduced on genuine GXDCH output (test/fixtures/gxdch-compliance.jwt).
+ */
+export function credentialDigestSRI(jwt, alg = 'sha256') {
+  const md = SRI_HASHES[alg]?.();
+  if (!md) throw new Error(`Unsupported digestSRI algorithm ${alg}`);
+  md.update(canonicalJson(decodeJwt(jwt).payload), 'utf8');
+  return `${alg}-${md.digest().toHex()}`;
 }
 
 /**
- * Accepts a compliance credential only if a listed Clearing House signed it for this set:
- * issuer and kid resolve to a key that verifies the signature, its id is the set's compliance.jwt
- * and it covers exactly the set's legal person, terms and registration number credentials.
- * (Its digestSRI values are not recomputed here: they are not the SHA-256 of the JWT files.)
- * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
+ * The checks that tie a compliance credential to one signed set, without network access.
+ * `credentials` are the set's JWTs (legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation).
+ * Throws with the first problem.
  */
-export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, now = new Date() }) {
+export function checkComplianceBinding({ header, payload }, { location, clearingHouses, credentials, now = new Date() }) {
   const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
-  const decoded = decodeJwt(jwt);
-  const { header, payload } = decoded;
   const ch = clearingHouses.find(c => c.did === header.iss);
   if (!ch) fail(`issued by ${header.iss}, which is not a listed Clearing House`);
   const issuer = typeof payload.issuer === 'object' ? payload.issuer?.id : payload.issuer;
   if (issuer !== header.iss) fail(`issuer ${issuer} differs from the header's ${header.iss}`);
   if (payload.id !== location.complianceVcId) fail(`id is ${payload.id}, expected ${location.complianceVcId}`);
-  const covered = (payload.credentialSubject?.['gx:compliantCredentials'] || []).map(c => c.id).sort();
-  const expected = ['legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt'].map(f => `${location.baseUrl}${f}`).sort();
+  const entries = payload.credentialSubject?.['gx:compliantCredentials'] || [];
+  const covered = entries.map(c => c.id).sort();
+  const expected = Object.values(COVERED_FILES).map(f => `${location.baseUrl}${f}`).sort();
   if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
   if (!(Date.parse(payload.validUntil) > now.getTime())) fail(`expired on ${payload.validUntil}`);
+
+  for (const name of [...Object.keys(COVERED_FILES), 'verifiablePresentation']) {
+    if (!credentials?.[name]) fail(`the set's ${name}.jwt is needed to check it`);
+  }
+  // A Clearing House answers only after the presentation was signed and published: an older
+  // compliance credential belongs to an earlier signing of this folder.
+  const vpFrom = Date.parse(decodeJwt(credentials.verifiablePresentation).payload.validFrom);
+  const issued = Date.parse(payload.validFrom);
+  if (!Number.isFinite(issued)) fail('it has no validFrom');
+  if (!(issued >= vpFrom)) fail(`it was issued on ${payload.validFrom}, before this set's presentation (${new Date(vpFrom).toISOString()}): it belongs to an earlier signing`);
+  // And it must cover these exact credentials: digestSRI is the hash of each one's canonical payload.
+  for (const [name, file] of Object.entries(COVERED_FILES)) {
+    const entry = entries.find(c => c.id === `${location.baseUrl}${file}`);
+    const sri = String(entry?.digestSRI ?? entry?.['gx:digestSRI'] ?? '');
+    const alg = sri.split('-')[0];
+    if (!SRI_HASHES[alg]) fail(`it has no usable digestSRI for ${file}`);
+    if (credentialDigestSRI(credentials[name], alg) !== sri.toLowerCase()) fail(`its digestSRI for ${file} is not the digest of the published ${file}`);
+  }
+  return ch;
+}
+
+/**
+ * Accepts a compliance credential only if a listed Clearing House signed it for this very set:
+ * issuer and kid resolve to a key that verifies the signature, its id is the set's compliance.jwt,
+ * it covers exactly the set's legal person, terms and registration number credentials with matching
+ * digestSRI values, it was issued no earlier than the set's presentation and it has not expired.
+ * @param {{ location, clearingHouses, resolveDidDocument, credentials: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation }, now? }} opts
+ * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
+ */
+export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, credentials, now = new Date() }) {
+  const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
+  const decoded = decodeJwt(jwt);
+  const { header } = decoded;
+  const clearingHouse = checkComplianceBinding(decoded, { location, clearingHouses, credentials, now });
   const chDoc = await resolveDidDocument(header.iss);
   const vm = (chDoc?.verificationMethod || []).find(v => v.id === header.kid);
   if (!vm?.publicKeyJwk) fail(`${header.kid} is not in ${header.iss}'s did.json`);
   if (!(await verifyJwsWithJwk(decoded.jwt, vm.publicKeyJwk))) fail(`the signature does not verify with ${header.kid}`);
-  return { jwt: decoded.jwt, header, payload, clearingHouse: ch };
+  return { jwt: decoded.jwt, header, payload: decoded.payload, clearingHouse };
 }
 
 /** README.txt for the ZIP: where the files go and how to upload them. The API key stays a placeholder. */
@@ -401,11 +525,12 @@ The .json files are copies of the JWT payloads, for reading only: the .jwt files
 
 /**
  * The files of the set, ready for a ZIP: exactly CREDENTIAL_FILES, the .json payload copies and README.txt,
- * plus compliance.jwt when a Clearing House issued one for this set (checked with checkComplianceCredential
- * when it was received; here only its issuer and id are re-checked).
- * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses? }} set
+ * plus compliance.jwt when a Clearing House issued one for this set (its signature was checked with
+ * checkComplianceCredential when it was received; here its issuer, id, dates and digests are re-checked
+ * against these very JWTs, so a compliance credential of an earlier signing is never exported).
+ * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses?, now? }} set
  */
-export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [] }) {
+export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [], now = new Date() }) {
   const location = locationFromDid(did);
   if (didDocument?.id !== did) throw new Error('did.json does not belong to this DID');
   if (!certPem) throw new Error('cert.pem is missing');
@@ -423,11 +548,13 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
     ...names.map(name => ({ name: `${name}.json`, content: `${JSON.stringify(decoded[name].payload, null, 2)}\n` }))
   ];
   if (jwts.compliance) {
-    const { header, payload, jwt } = decodeJwt(jwts.compliance);
-    if (!clearingHouses.some(ch => ch.did === header.iss) || payload.id !== location.complianceVcId) {
-      throw new Error(`compliance.jwt is not a Clearing House credential for ${location.complianceVcId}`);
+    const decodedCompliance = decodeJwt(jwts.compliance);
+    try {
+      checkComplianceBinding(decodedCompliance, { location, clearingHouses, credentials: jwts, now });
+    } catch (err) {
+      throw new Error(`compliance.jwt is not a Clearing House credential for this set (${err.message})`, { cause: err });
     }
-    files.push({ name: 'compliance.jwt', content: jwt });
+    files.push({ name: 'compliance.jwt', content: decodedCompliance.jwt });
   }
   files.push({
     name: 'README.txt',

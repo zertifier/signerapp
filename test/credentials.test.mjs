@@ -23,8 +23,11 @@ import {
   signCredentialSet,
   verifyJwsWithJwk,
   verifyNotaryCredential,
+  isNotaryCredentialReusable,
+  NOTARY_MIN_REMAINING_DAYS,
   CREDENTIAL_FILES
 } from '../src/services/credentialSet.js';
+import fs from 'node:fs';
 import { NOW, fixture, makeThrowawayCert, findProofKeys } from './helpers.mjs';
 
 const NOTARY_DID = 'did:web:www.delta-dao.com:notary:v2';
@@ -305,4 +308,74 @@ test('a signing key is accepted only for its own certificate', () => {
   } finally {
     other.cleanup();
   }
+});
+
+test('a notary credential is reused only with at least 30 days left; a set shorter than 7 days is not signed', () => {
+  const notary = decodeJwt(notaryJwt).payload; // validUntil 2027-03-11T09:43:34.330Z
+  assert.equal(NOTARY_MIN_REMAINING_DAYS, 30);
+  assert.equal(isNotaryCredentialReusable(notary, NOW), true);
+  assert.equal(isNotaryCredentialReusable(notary, new Date('2027-02-09T09:43:34Z')), true); // 30 days left
+  assert.equal(isNotaryCredentialReusable(notary, new Date('2027-02-09T09:43:35Z')), false);
+  assert.equal(isNotaryCredentialReusable(notary, new Date('2027-03-11T09:40:00Z')), false); // minutes left
+  assert.equal(isNotaryCredentialReusable({}, NOW), false);
+  // The reviewer's case: minutes left would have produced a set valid for minutes.
+  assert.throws(
+    () => computeValidity({ now: new Date('2027-03-11T09:40:00Z'), months: 6, certNotAfter: '2027-05-14T06:28:10Z', notaryValidUntil: notary.validUntil }),
+    /less than 7 days: the notary credential's validUntil ends on 2027-03-11T09:43:34Z\. Request a new notary credential/
+  );
+  // generateCredentials asks the notary again (and says so) instead of reusing a short one.
+  const ctx = fs.readFileSync(new URL('../src/context/AppContext.jsx', import.meta.url), 'utf8');
+  assert.match(ctx, /sameSet && !isNotaryCredentialReusable\(notaryVC, new Date\(\)\)/);
+  assert.match(ctx, /notary = sameSet && !notice/);
+  assert.match(ctx, /if \(notice\) setCredentialNotice\(notice\)/);
+});
+
+test('a published set is refused once expired, or when the presentation does not envelope exactly the published files', async () => {
+  const notary = await verifyNotaryCredential(notaryJwt, expected, { resolveDidDocument, now: NOW });
+  const set = await signCredentialSet({
+    location, privateKeyPem: p384.keyPem, certPem: p384.certPem,
+    orgName: 'ZERTIFIER SL', countryCode: 'ES', notary, months: 3, now: NOW
+  });
+  const jwts = {
+    legalPerson: set.legalPerson.jwt,
+    termsAndConditions: set.termsAndConditions.jwt,
+    legalRegistrationNumber: set.legalRegistrationNumber.jwt,
+    verifiablePresentation: set.verifiablePresentation.jwt
+  };
+  const files = Object.fromEntries(credentialSetFiles({ did: location.did, didDocument: set.didDocument, certPem: set.certPem, jwts, now: NOW })
+    .map(f => [`${location.baseUrl}${f.name}`, f.content]));
+  const load = (hosted, now = NOW) => fetchPublishedCredentialSet(location, {
+    fetchText: async (url) => {
+      if (!(url in hosted)) throw new Error(`${url}: HTTP 404`);
+      return hosted[url];
+    },
+    resolveDidDocument,
+    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    now
+  });
+  await load(files);
+  // Our own credentials have ended (validUntil = the notary's, 2027-03-11T09:43:34Z).
+  await assert.rejects(load(files, new Date('2027-03-11T10:00:00Z')), /legalPerson\.jwt expired on 2027-03-11T09:43:34Z: sign and upload a new set/);
+  // Not yet valid (clock far behind the signing).
+  await assert.rejects(load(files, new Date('2026-12-10T00:00:00Z')), /not valid before/);
+
+  const resignVp = (mutate) => {
+    const payload = JSON.parse(JSON.stringify(set.verifiablePresentation.payload));
+    mutate(payload);
+    return createVcJwt({ credential: payload, issuerDid: location.did, privateKeyPem: p384.keyPem, certificatePem: p384.certPem, isPresentation: true }).jwt;
+  };
+  const vpUrl = `${location.baseUrl}verifiablePresentation.jwt`;
+  // A fourth, extra credential in the presentation.
+  const extra = resignVp(p => p.verifiableCredential.push({ ...p.verifiableCredential[0] }));
+  await assert.rejects(load({ ...files, [vpUrl]: extra }), /envelopes 4 credentials, expected 3/);
+  // Three envelopes, but one is not the published legalPerson.jwt byte for byte (an older signing).
+  const older = await signCredentialSet({
+    location, privateKeyPem: p384.keyPem, certPem: p384.certPem,
+    orgName: 'ZERTIFIER SL', countryCode: 'ES', notary, months: 3, now: new Date(NOW.getTime() - 60_000)
+  });
+  const swapped = resignVp(p => { p.verifiableCredential[0].id = `data:application/vc+jwt,${older.legalPerson.jwt}`; });
+  await assert.rejects(load({ ...files, [vpUrl]: swapped }), /does not contain the published legalPerson\.jwt byte for byte/);
+  // The same file twice instead of the terms.
+  const doubled = resignVp(p => { p.verifiableCredential[1] = { ...p.verifiableCredential[0] }; });
+  await assert.rejects(load({ ...files, [vpUrl]: doubled }), /byte for byte/);
 });

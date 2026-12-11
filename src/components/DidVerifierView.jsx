@@ -1,18 +1,12 @@
 import React, { useState } from 'react';
-import confetti from 'canvas-confetti';
 import {
   ShieldCheck, Search, CheckCircle2, XCircle, RefreshCw, ExternalLink, AlertTriangle, ShieldAlert
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ZERTIFIER_DANUBE_CREDENTIALS } from '../services/crypto';
-import { checkComplianceCredential, decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
-import { resolvePublic, resolveDidDocument } from '../services/api';
-
-const fetchText = async (url) => {
-  const res = await resolvePublic(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  return res.text;
-};
+import { decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
+import { fetchPublicText as fetchText, resolveDidDocument } from '../services/api';
+import { celebrate } from '../services/confetti';
 
 /**
  * Checks the set published for a credentials DID, in the browser: did.json, cert.pem, every
@@ -22,28 +16,27 @@ const fetchText = async (url) => {
 async function verifyPublishedDid(did, { notaries, clearingHouses }) {
   const location = locationFromDid(did);
   const checks = [];
-  try {
-    const set = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses });
-    checks.push({ name: 'did.json and cert.pem', ok: true, detail: `${location.didJsonUrl} names ${did}; cert.pem holds its key ${location.kid}` });
-    checks.push({ name: 'legalPerson.jwt, termsAndConditions.jwt, verifiablePresentation.jwt', ok: true, detail: `Issued by ${did}; signatures verify with did.json` });
-    const notary = decodeJwt(set.jwts.legalRegistrationNumber).header.iss;
-    checks.push({ name: 'legalRegistrationNumber.jwt', ok: true, detail: `Issued by ${notaries.find(n => n.did === notary)?.name || notary}; verified with its live did.json, for this set` });
-  } catch (err) {
-    checks.push({ name: 'Published credential set', ok: false, detail: err.message });
-  }
-
   let compliance = null;
   try {
-    const jwt = await fetchText(`${location.baseUrl}compliance.jwt`);
-    compliance = await checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument });
-    const cs = compliance.payload.credentialSubject || {};
-    checks.push({
-      name: 'compliance.jwt',
-      ok: true,
-      detail: `Signed by ${compliance.clearingHouse.name}; label ${cs['gx:labelLevel'] || 'n/a'}, rules ${cs['gx:rulesVersion'] || 'n/a'}; valid until ${compliance.payload.validUntil}`
-    });
+    const set = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses });
+    checks.push({ name: 'did.json and cert.pem', ok: true, detail: `${location.didJsonUrl} names ${did}; cert.pem holds its key ${location.kid} and has not expired` });
+    checks.push({ name: 'legalPerson.jwt, termsAndConditions.jwt, verifiablePresentation.jwt', ok: true, detail: `Issued by ${did}; signatures verify with did.json; valid now; the presentation holds exactly the published files` });
+    const notary = decodeJwt(set.jwts.legalRegistrationNumber).header.iss;
+    checks.push({ name: 'legalRegistrationNumber.jwt', ok: true, detail: `Issued by ${notaries.find(n => n.did === notary)?.name || notary}; verified with its live did.json, for this set` });
+    // compliance.jwt is checked against this very set (issuer, signature, ids, digests, issued after the presentation).
+    compliance = set.complianceInfo;
+    if (compliance) {
+      const cs = compliance.payload.credentialSubject || {};
+      checks.push({
+        name: 'compliance.jwt',
+        ok: true,
+        detail: `Signed by ${compliance.clearingHouse.name} for exactly these credentials (digests match); label ${cs['gx:labelLevel'] || 'n/a'}, rules ${cs['gx:rulesVersion'] || 'n/a'}; valid until ${compliance.payload.validUntil}`
+      });
+    } else {
+      checks.push({ name: 'compliance.jwt', ok: false, detail: set.complianceError || 'not published' });
+    }
   } catch (err) {
-    checks.push({ name: 'compliance.jwt', ok: false, detail: err.message });
+    checks.push({ name: 'Published credential set', ok: false, detail: err.message });
   }
 
   return {
@@ -79,13 +72,7 @@ export default function DidVerifierView() {
       setIsChecking(false);
     }
     setReport(result);
-    if (result.certified) {
-      try {
-        confetti({ particleCount: 110, spread: 80, origin: { y: 0.6 }, zIndex: 100000 });
-      } catch {
-        // decoration only
-      }
-    }
+    if (result.certified) celebrate();
   };
 
   return (
