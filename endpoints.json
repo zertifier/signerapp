@@ -1,0 +1,45 @@
+{
+  "notaries": [
+    {
+      "id": "notary-deltadao-v2",
+      "name": "deltaDAO Registration Notary",
+      "endpoint": "https://www.delta-dao.com/notary/v2",
+      "did": "did:web:www.delta-dao.com:notary:v2",
+      "types": ["vat-id", "lei-code", "eori"]
+    },
+    {
+      "id": "notary-tsystems-v2",
+      "name": "T-Systems Registration Notary",
+      "endpoint": "https://gx-notary.gxdch.dih.telekom.com/v2",
+      "did": "did:web:gx-notary.gxdch.dih.telekom.com:v2",
+      "types": ["vat-id", "lei-code", "eori", "tax-id", "country-company-number"]
+    },
+    {
+      "id": "notary-cispe-v2",
+      "name": "CISPE Registration Notary",
+      "endpoint": "https://notary.cispe.gxdch.clouddataengine.io/v2",
+      "did": "did:web:notary.cispe.gxdch.clouddataengine.io:v2",
+      "types": ["vat-id", "lei-code", "eori", "country-company-number"]
+    }
+  ],
+  "clearingHouses": [
+    {
+      "id": "ch-deltadao-v2",
+      "name": "deltaDAO Clearing House",
+      "endpoint": "https://www.delta-dao.com/compliance/v2/api/credential-offers/standard-compliance",
+      "did": "did:web:www.delta-dao.com:compliance:v2"
+    },
+    {
+      "id": "ch-tsystems-v2",
+      "name": "T-Systems Clearing House",
+      "endpoint": "https://gx-compliance.gxdch.dih.telekom.com/v2/api/credential-offers/standard-compliance",
+      "did": "did:web:gx-compliance.gxdch.dih.telekom.com:v2"
+    },
+    {
+      "id": "ch-cispe-v2",
+      "name": "CISPE Clearing House",
+      "endpoint": "https://compliance.cispe.gxdch.clouddataengine.io/v2/api/credential-offers/standard-compliance",
+      "did": "did:web:compliance.cispe.gxdch.clouddataengine.io:v2"
+    }
+  ]
+}
