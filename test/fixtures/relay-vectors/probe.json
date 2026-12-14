@@ -1,0 +1,242 @@
+{
+  "_comment": "Owner: F3b. probe.php and dev/api/probe.mjs answer each case the same way (docs/RESTORE-SPEC.md §4.7). No case reaches an upstream: every one stops at input validation, the feature switch or the origin check.",
+  "cases": [
+    {
+      "name": "probe: unknown op is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "fetch",
+        "url": "https://evil.example/"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown op"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint with a node URL is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "https://node.empower-x.io",
+        "path": "/"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown node"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint path outside the node's patterns is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "empower-x",
+        "path": "/admin"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "path not allowed on this node"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint path traversal is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "empower-x",
+        "path": "/api/services/download/../../x"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "path not allowed on this node"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint protocol-relative path is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "empower-x",
+        "path": "//evil.example/"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "path not allowed on this node"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint POST is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "empower-x",
+        "path": "/",
+        "method": "POST"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "method must be GET or HEAD"
+        }
+      }
+    },
+    {
+      "name": "probe: endpoint bearer with a header injection is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "endpoint",
+        "node": "empower-x",
+        "path": "/",
+        "bearer": "a.b.c\r\nX-Evil: 1"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "bearer must be a compact JWT"
+        }
+      }
+    },
+    {
+      "name": "probe: ddo with uppercase hex is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "ddo",
+        "did": "did:op:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "did must be did:op:<64 hex digits>"
+        }
+      }
+    },
+    {
+      "name": "probe: ddo with a did:web is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "ddo",
+        "did": "did:web:node.empower-x.io"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "did must be did:op:<64 hex digits>"
+        }
+      }
+    },
+    {
+      "name": "probe: ddo with an unknown node is 400",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "ddo",
+        "did": "did:op:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "node": "other"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown node"
+        }
+      }
+    },
+    {
+      "name": "probe: text/plain is 415",
+      "method": "POST",
+      "path": "/signerapp/api/probe",
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body": "{\"op\":\"ddo\"}",
+      "expect": {
+        "status": 415,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "send the request as application/json"
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,14 @@
 <?php
 /**
- * GET /signerapp/api/config (docs/RESTORE-SPEC.md §4.2). Owner: F3a.
+ * GET /signerapp/api/config (docs/RESTORE-SPEC.md §4.1, §4.2). Owner: F3a.
  *
- * INT-A stub (wave 0): the route, nginx block, Dockerfile line and harness are
- * final; this script only checks the method and the origin and answers 501
- * until F3a replaces it.
+ * The public part of the server configuration (server-config.json, then
+ * config.d/*.json, then the optional Portainer override; lib-config.php
+ * server_config()): chains with their EIP-3085 parameters and contract
+ * addresses, features, the gas-request mailto, the dedicated origin, data
+ * spaces, publish options, the Ocean portal URL. The private part (rpcUpstreams
+ * and every other upstream) never leaves PHP. A configuration that does not
+ * load (a refused override key, a malformed file) is a 500.
  *
  * Caching (§4.2): the 200 answer sends `Cache-Control: max-age=60` itself; nginx
  * then adds none for this route (map $empx_cache in website/deploy/nginx.conf).
@@ -14,8 +18,52 @@
 declare(strict_types=1);
 
 require __DIR__ . '/lib.php';
+require __DIR__ . '/lib-config.php';
 
 require_method('GET');
 require_same_origin();
+rate_limit('config', 60, 60, 600);
 
-json_error(501, 'not implemented');
+$public = config_public_view(server_config()['public']);
+
+http_response_code(200);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: max-age=60');
+echo json_encode($public, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+exit;
+
+/**
+ * The public configuration as the app reads it (ServerConfigPublic, §3.6): the
+ * five feature flags always present as booleans, gasRequest.mailto a string or
+ * null, and every object-valued field an object in JSON even when empty
+ * (json_decode(..., true) turns {} into [], which would go out as []).
+ * signerapp/dev/api/config.mjs does the same.
+ */
+function config_public_view(array $public): array {
+    $flags = is_array($public['features'] ?? null) ? $public['features'] : [];
+    $features = $flags;
+    foreach (['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens'] as $name) {
+        $features[$name] = ($flags[$name] ?? false) === true;
+    }
+    $public['features'] = (object)$features;
+    $mailto = $public['gasRequest']['mailto'] ?? null;
+    $public['gasRequest'] = (object)array_merge(
+        is_array($public['gasRequest'] ?? null) ? $public['gasRequest'] : [],
+        ['mailto' => is_string($mailto) && $mailto !== '' ? $mailto : null]
+    );
+    $chains = [];
+    foreach (is_array($public['chains'] ?? null) ? $public['chains'] : [] as $id => $chain) {
+        if (!is_array($chain)) {
+            continue;
+        }
+        foreach (['contracts', 'chainParams'] as $k) {
+            $chain[$k] = (object)(is_array($chain[$k] ?? null) ? $chain[$k] : []);
+        }
+        $chains[(string)$id] = $chain;
+    }
+    $public['chains'] = (object)$chains;
+    foreach (['spaces', 'publish'] as $k) {
+        $public[$k] = (object)(is_array($public[$k] ?? null) ? $public[$k] : []);
+    }
+    return $public;
+}

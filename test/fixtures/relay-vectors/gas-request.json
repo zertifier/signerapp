@@ -1,0 +1,10 @@
+{
+  "_comment": "F3c: POST /signerapp/api/gas-request answers the same from the dev mirror (never configured: no SMTP in dev) and PHP with the default configuration (features.gasRequest off, GAS_REQUEST_TO unset). No case reaches an upstream or a mail server.",
+  "cases": [
+    { "name": "gas-request: not configured is 503 with the mailto fallback", "method": "POST", "path": "/signerapp/api/gas-request",
+      "body": { "name": "Anna", "email": "anna@example.org", "address": "0x0000000000000000000000000000000000000001", "reason": "test", "consent": true },
+      "expect": { "status": 503, "jsonKeys": ["error", "mailto"], "json": { "error": "gas requests are not configured on this server", "mailto": null } } },
+    { "name": "gas-request: cross-site POST is 403", "method": "POST", "path": "/signerapp/api/gas-request", "headers": { "Sec-Fetch-Site": "cross-site" }, "body": {}, "expect": { "status": 403, "json": { "error": "cross-origin requests are not allowed" } } },
+    { "name": "gas-request: foreign Origin is 403", "method": "POST", "path": "/signerapp/api/gas-request", "headers": { "Origin": "https://evil.example" }, "body": {}, "expect": { "status": 403, "jsonKeys": ["error"] } }
+  ]
+}

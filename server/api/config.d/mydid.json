@@ -1,5 +1,9 @@
 {
-  "_comment": "Owner: F3b. Placeholder created by INT-A (wave 0); F3b fills the mydid section (docs/RESTORE-SPEC.md §4.2).",
+  "_comment": "Owner: F3b. Upstream of POST /signerapp/api/mydid (docs/RESTORE-SPEC.md §4.2, D23): mydid.info's DID generator, which receives the public certificate chain as a multipart 'file'. Only reached when features.mydid is true (off by default) and the request carries X-Consent: mydid-upload.",
   "public": {},
-  "private": {}
+  "private": {
+    "mydid": {
+      "endpoint": "https://mydid.info/generate_did"
+    }
+  }
 }

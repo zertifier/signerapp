@@ -1,0 +1,61 @@
+{
+  "_comment": "Owner: F3b. mydid.php and dev/api/mydid.mjs answer each case the same way (docs/RESTORE-SPEC.md §4.7). No case reaches an upstream: every one stops at input validation, the feature switch or the origin check.",
+  "cases": [
+    {
+      "name": "mydid: off by default (501), before any other check",
+      "method": "POST",
+      "path": "/signerapp/api/mydid",
+      "headers": {
+        "Content-Type": "application/x-pem-file"
+      },
+      "body": "hello",
+      "expect": {
+        "status": 501,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "DID creation on mydid.info is not enabled on this server"
+        }
+      }
+    },
+    {
+      "name": "mydid: off by default (501) with consent",
+      "method": "POST",
+      "path": "/signerapp/api/mydid",
+      "headers": {
+        "Content-Type": "application/x-pem-file",
+        "X-Consent": "mydid-upload"
+      },
+      "body": "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n",
+      "expect": {
+        "status": 501,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "DID creation on mydid.info is not enabled on this server"
+        }
+      }
+    },
+    {
+      "name": "mydid: cross-site is 403",
+      "method": "POST",
+      "path": "/signerapp/api/mydid",
+      "headers": {
+        "Content-Type": "application/x-pem-file",
+        "Sec-Fetch-Site": "cross-site"
+      },
+      "body": "x",
+      "expect": {
+        "status": 403,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "cross-origin requests are not allowed"
+        }
+      }
+    }
+  ]
+}

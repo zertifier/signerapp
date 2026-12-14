@@ -1,5 +1,13 @@
 {
-  "_comment": "Owner: F3b. Placeholder created by INT-A (wave 0); F3b fills the ocean section (docs/RESTORE-SPEC.md §4.2).",
-  "public": {},
-  "private": {}
+  "_comment": "Owner: F3b. Ocean Enterprise (docs/RESTORE-SPEC.md D19): the portal the page opens in a new tab (public, read at run time from /signerapp/api/config), and the Ocean nodes POST /signerapp/api/probe op=ddo reads a DDO from (GET <base>/api/aquarius/assets/ddo/<did>). The first node is the default.",
+  "public": {
+    "oceanPortalUrl": "https://portal.empower-x.io"
+  },
+  "private": {
+    "ocean": {
+      "oceanNodes": [
+        { "id": "empower-x", "name": "EMPOWER-X Ocean node", "base": "https://node.empower-x.io" }
+      ]
+    }
+  }
 }

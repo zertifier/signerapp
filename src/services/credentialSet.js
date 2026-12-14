@@ -11,6 +11,7 @@ import {
   parseCredentialsDid,
   parseLegacyCredentialsDid,
   createVcJwt,
+  createVcJwtWith,
   renderLegalPersonCredential,
   renderTermsAndConditionsCredential,
   renderVerifiablePresentation,
@@ -295,9 +296,13 @@ export async function signCredentialSet({
   countryCode,
   notary,
   months = 6,
-  now = new Date()
+  now = new Date(),
+  signer
 }) {
   refuseLegacy(location, 'signed');
+  // signer (F1): a Signer from src/services/signer.js (vault or tab key). Without it the PEM path
+  // of HEAD is used unchanged. Both at once would be ambiguous: refused.
+  if (signer && privateKeyPem) throw new Error('Give either a signer or a private key PEM, not both');
   if (!orgName) throw new Error('The organisation name is missing');
   if (notary?.payload?.credentialSubject?.id !== location.notarySubjectId) {
     throw new Error('The notary credential was issued for another credential set');
@@ -305,15 +310,25 @@ export async function signCredentialSet({
   const leaf = parseLeafCertificate(certPem);
   const validity = computeValidity({ now, months, certNotAfter: leaf.notAfter, notaryValidUntil: notary.payload.validUntil });
   const dates = { creation_datetime: validity.validFrom, expedition_datetime: validity.validUntil };
-  const sign = (credential, isPresentation = false) => createVcJwt({
-    credential,
-    issuerDid: location.did,
-    privateKeyPem,
-    certificatePem: certPem,
-    isPresentation
-  });
+  const signWithSigner = async (credential, isPresentation) => {
+    if (credential.issuer !== location.did) {
+      throw new Error(`Refusing to sign a credential issued by ${credential.issuer || '(none)'} as ${location.did}`);
+    }
+    const jwt = await createVcJwtWith({ signer, certPem, payload: credential, typ: isPresentation ? 'vp+jwt' : 'vc+jwt' });
+    const { header, payload, signature, parts } = decodeJwt(jwt);
+    return { jwt, header, payload, signature, parts: { headerB64: parts[0], payloadB64: parts[1], signatureB64: parts[2] } };
+  };
+  const sign = (credential, isPresentation = false) => (signer
+    ? signWithSigner(credential, isPresentation)
+    : createVcJwt({
+      credential,
+      issuerDid: location.did,
+      privateKeyPem,
+      certificatePem: certPem,
+      isPresentation
+    }));
 
-  const legalPerson = sign(renderLegalPersonCredential({
+  const legalPerson = await sign(renderLegalPersonCredential({
     did: location.did,
     base_url: location.baseUrl,
     company_name: orgName,
@@ -323,8 +338,8 @@ export async function signCredentialSet({
   if (legalPerson.payload.credentialSubject['gx:registrationNumber'].id !== notary.payload.credentialSubject.id) {
     throw new Error('legalPerson does not link to the notary credential');
   }
-  const termsAndConditions = sign(renderTermsAndConditionsCredential({ did: location.did, base_url: location.baseUrl, ...dates }));
-  const verifiablePresentation = sign(renderVerifiablePresentation({
+  const termsAndConditions = await sign(renderTermsAndConditionsCredential({ did: location.did, base_url: location.baseUrl, ...dates }));
+  const verifiablePresentation = await sign(renderVerifiablePresentation({
     did: location.did,
     legalPersonCredential: legalPerson.jwt,
     termsAndConditionsCredential: termsAndConditions.jwt,
@@ -332,7 +347,7 @@ export async function signCredentialSet({
     ...dates
   }), true);
 
-  const didDocument = generateDidDocument(location.did, publicJwkFromPrivateKey(privateKeyPem), certPem);
+  const didDocument = generateDidDocument(location.did, signer ? signer.publicJwk : publicJwkFromPrivateKey(privateKeyPem), certPem);
   const vm = didDocument.verificationMethod[0];
   for (const signed of [legalPerson, termsAndConditions, verifiablePresentation]) {
     const { header, payload } = decodeJwt(signed.jwt);
@@ -477,14 +492,25 @@ export function credentialDigestSRI(jwt, alg = 'sha256') {
  * The checks that tie a compliance credential to one signed set, without network access.
  * `credentials` are the set's JWTs (legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation).
  * Throws with the first problem.
+ *
+ * F1 additions (all optional; without them the behaviour is HEAD's):
+ * - expectedVcIds: ids of further credentials the compliance credential must cover besides the
+ *   set's three, e.g. a service offering VC (serviceOffering-<slug>.jwt). Their JWTs must be among
+ *   the values of `credentials` (any key, e.g. credentials.serviceOffering) so their digestSRI is
+ *   checked too; `verifiablePresentation` is then the presentation that was submitted (the SO VP).
+ * - complianceVcId: the id the compliance credential must have (default location.complianceVcId;
+ *   a service offering's is <base>serviceOffering-<slug>.compliance.jwt).
+ * - allowMissing: report expected ids that are not covered in `missing` instead of throwing.
+ * Returns the Clearing House entry plus { covered: string[], missing: string[] }.
  */
-export function checkComplianceBinding({ header, payload }, { location, clearingHouses, credentials, now = new Date() }) {
+export function checkComplianceBinding({ header, payload }, { location, clearingHouses, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing = false }) {
   const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
   const ch = clearingHouses.find(c => c.did === header.iss);
   if (!ch) fail(`issued by ${header.iss}, which is not a listed Clearing House`);
   const issuer = typeof payload.issuer === 'object' ? payload.issuer?.id : payload.issuer;
   if (issuer !== header.iss) fail(`issuer ${issuer} differs from the header's ${header.iss}`);
-  if (payload.id !== location.complianceVcId) fail(`id is ${payload.id}, expected ${location.complianceVcId}`);
+  const wantedId = complianceVcId ?? location.complianceVcId;
+  if (payload.id !== wantedId) fail(`id is ${payload.id}, expected ${wantedId}`);
   if (!(Date.parse(payload.validUntil) > now.getTime())) fail(`expired on ${payload.validUntil}`);
 
   for (const name of [...Object.keys(COVERED_FILES), 'verifiablePresentation']) {
@@ -496,7 +522,20 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
   const entries = payload.credentialSubject?.['gx:compliantCredentials'] || [];
   const covered = entries.map(c => c.id).sort();
   const expected = Object.keys(COVERED_FILES).map(ownId).sort();
-  if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
+  const extraIds = expectedVcIds === undefined ? [] : [...new Set(expectedVcIds)];
+  if (!extraIds.every(id => typeof id === 'string' && id)) fail('expectedVcIds must be credential ids');
+  let missing = [];
+  if (extraIds.length === 0) {
+    if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
+  } else {
+    const known = new Set([...expected, ...extraIds]);
+    if (!expected.every(id => covered.includes(id))) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
+    const foreign = covered.filter(id => !known.has(id));
+    if (foreign.length) fail(`it also covers ${foreign.join(', ')}, which are not credentials of this submission`);
+    if (new Set(covered).size !== covered.length) fail('it lists a credential twice');
+    missing = extraIds.filter(id => !covered.includes(id));
+    if (missing.length && !allowMissing) fail(`it does not cover ${missing.join(', ')}`);
+  }
   // A Clearing House answers only after the presentation was signed and published: an older
   // compliance credential belongs to an earlier signing of this set.
   const vpFrom = Date.parse(decodeJwt(credentials.verifiablePresentation).payload.validFrom);
@@ -511,7 +550,26 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
     if (!SRI_HASHES[alg]) fail(`it has no usable digestSRI for ${file}`);
     if (credentialDigestSRI(credentials[name], alg) !== sri.toLowerCase()) fail(`its digestSRI for ${file} is not the digest of the published ${file}`);
   }
-  return ch;
+  // The further credentials it covers: each one's JWT must be given, and its digest must match.
+  const extraJwts = Object.entries(credentials)
+    .filter(([name, jwt]) => !(name in COVERED_FILES) && name !== 'verifiablePresentation' && typeof jwt === 'string')
+    .map(([, jwt]) => jwt);
+  for (const id of extraIds.filter(i => covered.includes(i))) {
+    const jwt = extraJwts.find(j => {
+      try {
+        return decodeJwt(j).payload.id === id;
+      } catch {
+        return false;
+      }
+    });
+    if (!jwt) fail(`the credential ${id} is needed to check it`);
+    const entry = entries.find(c => c.id === id);
+    const sri = String(entry?.digestSRI ?? entry?.['gx:digestSRI'] ?? '');
+    const alg = sri.split('-')[0];
+    if (!SRI_HASHES[alg]) fail(`it has no usable digestSRI for ${id}`);
+    if (credentialDigestSRI(jwt, alg) !== sri.toLowerCase()) fail(`its digestSRI for ${id} is not the digest of that credential`);
+  }
+  return { ...ch, covered, missing };
 }
 
 /**
@@ -522,11 +580,11 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
  * @param {{ location, clearingHouses, resolveDidDocument, credentials: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation }, now? }} opts
  * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
  */
-export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, credentials, now = new Date() }) {
+export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing }) {
   const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
   const decoded = decodeJwt(jwt);
   const { header } = decoded;
-  const clearingHouse = checkComplianceBinding(decoded, { location, clearingHouses, credentials, now });
+  const clearingHouse = checkComplianceBinding(decoded, { location, clearingHouses, credentials, now, expectedVcIds, complianceVcId, allowMissing });
   const chDoc = await resolveDidDocument(header.iss);
   const vm = (chDoc?.verificationMethod || []).find(v => v.id === header.kid);
   if (!vm?.publicKeyJwk) fail(`${header.kid} is not in ${header.iss}'s did.json`);
@@ -535,8 +593,8 @@ export async function checkComplianceCredential(jwt, { location, clearingHouses,
 }
 
 /** README.txt for the ZIP: where the files go and how they must be served. */
-export function publishInstructions({ did, baseUrl, validFrom, validUntil, limitedBy, files }) {
-  const hosted = files.filter(f => CREDENTIAL_FILES.includes(f) || f === 'compliance.jwt');
+export function publishInstructions({ did, baseUrl, validFrom, validUntil, limitedBy, files, extraNames = [] }) {
+  const hosted = files.filter(f => CREDENTIAL_FILES.includes(f) || f === 'compliance.jwt' || extraNames.includes(f));
   return `Gaia-X credential set for ${did}
 
 Publish these files at ${baseUrl}
@@ -570,9 +628,12 @@ the .jwt files are the credentials. They need not be published.
  * plus compliance.jwt when a Clearing House issued one for this set (its signature was checked with
  * checkComplianceCredential when it was received; here its issuer, id, dates and digests are re-checked
  * against these very JWTs, so a compliance credential of an earlier signing is never exported).
- * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses?, now? }} set
+ * extraFiles (F1): further files published in the same /.well-known/ folder (service offerings,
+ * adhesion credentials), as { name, text }; names must match EXTRA_FILE_NAME and must not replace a
+ * file of the set; see checkExtraFiles.
+ * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses?, now?, extraFiles?: Array<{name: string, text: string}> }} set
  */
-export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [], now = new Date() }) {
+export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [], now = new Date(), extraFiles = [] }) {
   const location = locationFromDid(did);
   refuseLegacy(location, 'exported');
   if (didDocument?.id !== did) throw new Error('did.json does not belong to this DID');
@@ -599,6 +660,8 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
     }
     files.push({ name: 'compliance.jwt', content: decodedCompliance.jwt });
   }
+  const extras = checkExtraFiles(extraFiles, { location, taken: files.map(f => f.name) });
+  files.push(...extras);
   files.push({
     name: 'README.txt',
     content: publishInstructions({
@@ -606,48 +669,442 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
       baseUrl: location.baseUrl,
       validFrom: vp.validFrom,
       validUntil: vp.validUntil,
-      files: files.map(f => f.name)
+      files: files.map(f => f.name),
+      extraNames: extras.map(f => f.name)
     })
   });
   return files;
 }
 
 // ---------------------------------------------------------------------------------------------
-// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md). INT-A stubs with the final signatures; F1
-// replaces them. The functions above keep their behaviour (signCredentialSet gains an optional
-// signer, credentialSetFiles optional extraFiles, checkComplianceBinding optional expectedVcIds).
+// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md), F1: files published next to the set, the
+// Danube gx:ServiceOffering (D18) and Josep's data-space adhesion and approval credentials (D16).
+// Builders return unsigned payloads; they are signed with createVcJwtWith (certificate key only).
 
-const notImplementedYet = (name, ...args) => {
-  void args;
-  return new Error(`${name}: not implemented`);
+/**
+ * Names allowed for extra files in /.well-known/: the service offering files of D18
+ * (serviceOffering-<slug>.jwt|.vp.jwt|.compliance.jwt, the only capital letter allowed), or the
+ * lowercase rule of §3.4 for the rest (adhesion-<space>.jwt, approval-<space>-<id>.jwt, ...).
+ */
+export const EXTRA_FILE_NAME = /^(?:serviceOffering-[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.vp|\.compliance)?\.jwt|[a-z0-9][a-z0-9.-]{0,80}\.(?:jwt|json))$/;
+const EXTRA_FILE_MAX_BYTES = 256 * 1024;
+const EXTRA_FILES_MAX = 64;
+// Files of the set itself, whether present or not: an extra file never stands in for one of them
+// (a self-made compliance.jwt would be a forgery, F3). Compared lowercased: on a case-insensitive
+// host (IIS, Windows FTP) legalperson.jwt replaces legalPerson.jwt.
+const RESERVED_FILE_NAMES = new Set([
+  ...CREDENTIAL_FILES,
+  'compliance.jwt', 'compliance.json', 'README.txt',
+  ...CREDENTIAL_FILES.filter(f => f.endsWith('.jwt')).map(f => f.replace(/\.jwt$/, '.json'))
+].map(f => f.toLowerCase()));
+// Credential types only a notary or a Clearing House issues: never published as our own.
+const THIRD_PARTY_TYPES = /compliance|label|registrationnumber|vatid|leicode|eori|taxid|euid/i;
+const PRIVATE_KEY_TEXT = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+// Signature length in bytes per JWS alg (RSA: at least a 2048-bit modulus).
+const SIGNATURE_BYTES = { ES256: [64, 64], ES384: [96, 96], PS256: [256, 1024] };
+// The ids of the set's own credentials: an extra file never carries one of them.
+const setCredentialIds = (location) => new Set([
+  ...CREDENTIAL_FILES.filter(f => f.endsWith('.jwt')), HOSTED_FILE_NAMES.compliance
+].map(f => `${location.baseUrl}${f}`));
+
+const issuerOf = (payload) => (typeof payload?.issuer === 'object' ? payload.issuer?.id : payload?.issuer);
+const typesOf = (payload) => [].concat(payload?.type ?? []).map(String);
+
+/**
+ * Checks the extra files of a set and returns them as ZIP entries ({ name, content }). Refused:
+ * a bad or reserved name, a duplicate, more than 256 KiB, private key text, a .json that does not
+ * parse, a .jwt that is not compact, a did:pkh (web3) credential (D26), and, for a JWT issued by
+ * the set's own DID, a kid of another DID, an id other than the file's URL, a notary/compliance
+ * credential type, or a name ending in .compliance.jwt.
+ */
+export function checkExtraFiles(extraFiles, { location, taken = [] }) {
+  if (!Array.isArray(extraFiles)) throw new Error('extraFiles must be a list of { name, text }');
+  if (extraFiles.length > EXTRA_FILES_MAX) throw new Error(`At most ${EXTRA_FILES_MAX} extra files`);
+  const seen = new Set(taken.map(n => String(n).toLowerCase()));
+  const ownIds = setCredentialIds(location);
+  const refuseOwnId = (name, id) => {
+    if (typeof id === 'string' && ownIds.has(id.split('#')[0])) throw new Error(`Extra file ${name}: its id ${id} is a credential of the set itself`);
+  };
+  return extraFiles.map((file) => {
+    const name = file?.name;
+    const text = file?.text;
+    if (typeof name !== 'string' || !EXTRA_FILE_NAME.test(name) || name.includes('..')) {
+      throw new Error(`Extra file name refused: ${JSON.stringify(name)} (serviceOffering-<slug>.jwt|.vp.jwt|.compliance.jwt, or lowercase letters, digits, '.', '-'; .jwt or .json)`);
+    }
+    const key = name.toLowerCase();
+    if (RESERVED_FILE_NAMES.has(key) || seen.has(key)) throw new Error(`Extra file ${name} would replace a file of the set`);
+    seen.add(key);
+    if (typeof text !== 'string' || !text.trim()) throw new Error(`Extra file ${name} is empty`);
+    if (new TextEncoder().encode(text).length > EXTRA_FILE_MAX_BYTES) throw new Error(`Extra file ${name} is larger than 256 KiB`);
+    if (PRIVATE_KEY_TEXT.test(text)) throw new Error(`Extra file ${name} contains a private key`);
+    if (key.endsWith('.json')) {
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error(`Extra file ${name} is not JSON`);
+      }
+      if (parsed && typeof parsed === 'object') refuseOwnId(name, parsed.id);
+      return { name, content: text };
+    }
+    let decoded;
+    try {
+      decoded = decodeJwt(text);
+    } catch (err) {
+      throw new Error(`Extra file ${name} is not a compact JWT (${err.message})`, { cause: err });
+    }
+    const { header, payload, parts } = decoded;
+    const issuer = issuerOf(payload);
+    if (String(header.iss || '').startsWith('did:pkh:') || String(issuer || '').startsWith('did:pkh:')) {
+      throw new Error(`Extra file ${name} is a did:pkh (web3) credential: those are not published in /.well-known/`);
+    }
+    // Synchronous (credentialSetFiles is): the signature is not verified here, but an unsigned or
+    // truncated one is refused. Own JWTs come from createVcJwtWith (verified after signing);
+    // third-party ones are verified by their consumer (checkComplianceCredential, P8, P9).
+    const sizes = SIGNATURE_BYTES[header.alg];
+    if (!sizes) throw new Error(`Extra file ${name}: JWS alg ${header.alg} is not ES256, ES384 or PS256`);
+    let sigBytes;
+    try {
+      sigBytes = base64UrlToUint8Array(parts[2]).length;
+    } catch {
+      sigBytes = 0;
+    }
+    if (sigBytes < sizes[0] || sigBytes > sizes[1]) throw new Error(`Extra file ${name}: its ${header.alg} signature is missing or malformed`);
+    refuseOwnId(name, payload.id);
+    if (issuer === location.did || header.iss === location.did) {
+      if (header.iss !== location.did || issuer !== location.did) throw new Error(`Extra file ${name}: header iss and issuer differ`);
+      if (!String(header.kid || '').startsWith(`${location.did}#`)) throw new Error(`Extra file ${name}: kid ${header.kid} is not a key of ${location.did}`);
+      if (payload.id !== undefined && payload.id !== `${location.baseUrl}${name}`) {
+        throw new Error(`Extra file ${name}: its id is ${payload.id}, expected ${location.baseUrl}${name}`);
+      }
+      if (key.endsWith('.compliance.jwt') || typesOf(payload).some(t => THIRD_PARTY_TYPES.test(t))) {
+        throw new Error(`Extra file ${name}: a notary or Clearing House credential issued by ${location.did} itself is refused`);
+      }
+    }
+    return { name, content: decoded.jwt };
+  });
+}
+
+const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+const SPACE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+
+const requireSlug = (slug) => {
+  if (typeof slug !== 'string' || !SLUG.test(slug)) throw new Error(`Service offering slug refused: ${JSON.stringify(slug)} (lowercase letters, digits and '-', up to 64)`);
+  return slug;
 };
+const requireSpace = (space) => {
+  if (typeof space !== 'string' || !SPACE.test(space)) throw new Error(`Data space id refused: ${JSON.stringify(space)}`);
+  return space;
+};
+const requireDate = (name, value) => {
+  if (typeof value !== 'string' || !ISO_DATE.test(value) || !Number.isFinite(Date.parse(value))) throw new Error(`${name} must be an ISO date (UTC)`);
+  return value;
+};
+const requireHttpsUrl = (name, value) => {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} must be an https URL`);
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error(`${name} must be an https URL`);
+  return url.href;
+};
+const str = (value) => (typeof value === 'string' ? value.trim() : '');
+
+/** A slug for a service offering name: lowercase ASCII letters, digits and '-'. */
+export function serviceOfferingSlug(name) {
+  const slug = String(name || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64).replace(/-+$/g, '');
+  if (!SLUG.test(slug)) throw new Error('The name gives no usable file name: use letters or digits');
+  return slug;
+}
 
 /** File names of a service offering in /.well-known/. */
 export function serviceOfferingFiles(slug) {
-  throw notImplementedYet('serviceOfferingFiles', slug);
+  requireSlug(slug);
+  return {
+    vc: `serviceOffering-${slug}.jwt`,
+    vp: `serviceOffering-${slug}.vp.jwt`,
+    compliance: `serviceOffering-${slug}.compliance.jwt`
+  };
 }
 
-/** Danube 2.5.0 gx:ServiceOffering VC payload (D18). */
+/** gx:servicePolicy entries: ODRL policies (objects are serialised, gx:policyDocument is a string). */
+function servicePolicies(policies) {
+  const list = [].concat(policies ?? []);
+  if (list.length === 0) throw new Error('A service offering needs at least one usage policy (ODRL)');
+  return list.map((policy, i) => {
+    const doc = typeof policy === 'string' ? policy.trim() : JSON.stringify(policy);
+    if (!doc || doc === 'null' || doc === '{}') throw new Error(`Policy ${i + 1} is empty`);
+    return { type: 'gx:AccessUsagePolicy', 'gx:policyLanguage': 'ODRL', 'gx:policyDocument': doc };
+  });
+}
+
+// sh:in lists of gx:DataAccountExportShape (2.5.0). gx:formatType is one of ~1900 IANA media
+// types there; here it must look like one (type/subtype).
+const DATA_ACCOUNT_REQUEST_TYPES = ['API', 'email', 'webform', 'unregisteredLetter', 'registeredLetter', 'supportCenter'];
+const DATA_ACCOUNT_ACCESS_TYPES = ['digital', 'physical'];
+const MEDIA_TYPE = /^[a-z0-9][a-z0-9.+-]*\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$/;
+
+function dataAccountExport(e) {
+  const entry = { type: 'gx:DataAccountExport', 'gx:requestType': str(e?.requestType), 'gx:accessType': str(e?.accessType), 'gx:formatType': str(e?.formatType) };
+  if (!entry['gx:requestType'] || !entry['gx:accessType'] || !entry['gx:formatType']) {
+    throw new Error('gx:dataAccountExport needs requestType, accessType and formatType');
+  }
+  if (!DATA_ACCOUNT_REQUEST_TYPES.includes(entry['gx:requestType'])) throw new Error(`gx:requestType must be one of ${DATA_ACCOUNT_REQUEST_TYPES.join(', ')}`);
+  if (!DATA_ACCOUNT_ACCESS_TYPES.includes(entry['gx:accessType'])) throw new Error(`gx:accessType must be one of ${DATA_ACCOUNT_ACCESS_TYPES.join(', ')}`);
+  if (!MEDIA_TYPE.test(entry['gx:formatType'])) throw new Error('gx:formatType must be a media type (e.g. application/json)');
+  return entry;
+}
+
+// gx:Endpoint needs at least one gx:StandardConformity { dcterms:title, gx:standardReference (IRI), gx:publisher? }.
+function standardConformities(given) {
+  const list = [].concat(given ?? []).filter(Boolean);
+  if (list.length === 0) throw new Error('The endpoint needs a standard conformity (the standard\'s title and a link to it)');
+  return list.map((c) => {
+    if (typeof c !== 'object') throw new Error('A standard conformity is { title, reference, publisher? }');
+    const title = str(c.title);
+    if (!title) throw new Error('The standard conformity needs the standard\'s title');
+    const entry = { type: 'gx:StandardConformity', 'dcterms:title': title, 'gx:standardReference': { id: requireHttpsUrl('The standard reference', str(c.reference)) } };
+    if (str(c.publisher)) entry['gx:publisher'] = str(c.publisher);
+    return entry;
+  });
+}
+
+/**
+ * Danube 2.5.0 gx:ServiceOffering VC payload (D18), issued by did:web:<domain>, id
+ * https://<domain>/.well-known/serviceOffering-<slug>.jwt.
+ * form: { name, description, keywords?: string[], location?: country code, dataSpace?: name,
+ *   endpointURL?, standardConformity?: { title, reference: https URL, publisher? } (required with
+ *   endpointURL), dataAccountExport?: { requestType, accessType, formatType } | Array<...> }
+ * His location and data space become gx:keyword entries (and DCAT in the view).
+ * Checked against the 2.5.0 SHACL (https://w3id.org/gaia-x/2.5.0#, Accept: text/turtle, read
+ * 2026-12-14): gx:providedBy 1..1, gx:serviceOfferingTermsAndConditions 1..n, gx:dataAccountExport
+ * 0..n (optional), gx:endpoint 0..1 whose gx:standardConformity is 1..n gx:StandardConformity
+ * (dcterms:title, gx:standardReference IRI); gx:url, gx:endpointURL and gx:standardReference are
+ * IRIs (sh:nodeKind sh:IRI), so they are written as { id } (as HEAD's gx:registrationNumber).
+ */
 export function buildServiceOfferingVc({ domain, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil }) {
-  throw notImplementedYet('buildServiceOfferingVc', domain, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil);
+  const location = credentialSetLocation(domain);
+  const files = serviceOfferingFiles(slug);
+  const id = `${location.baseUrl}${files.vc}`;
+  const name = str(form?.name);
+  const description = str(form?.description);
+  if (!name) throw new Error('The service offering needs a name');
+  if (!description) throw new Error('The service offering needs a description');
+  const providedBy = providedById ?? `${location.baseUrl}legalPerson.jwt#cs`;
+  if (typeof providedBy !== 'string' || !(providedBy.startsWith(location.baseUrl) || providedBy === location.did || providedBy.startsWith(`${location.did}#`))) {
+    throw new Error(`gx:providedBy must be this participant's legal person (${location.baseUrl}legalPerson.jwt#cs), not ${providedBy}`);
+  }
+  const termsUrl = requireHttpsUrl('The terms and conditions URL', tcUrl);
+  const termsHash = String(tcHash || '').toLowerCase();
+  if (!SHA256_HEX.test(termsHash)) throw new Error('The terms and conditions hash must be the SHA-256 (hex) of the file');
+  requireDate('validFrom', validFrom);
+  requireDate('validUntil', validUntil);
+  if (!(Date.parse(validUntil) > Date.parse(validFrom))) throw new Error('validUntil must be after validFrom');
+
+  const keywords = [...new Set([...[].concat(form?.keywords ?? []), form?.location, form?.dataSpace].map(str).filter(Boolean))];
+  const subject = {
+    id: `${id}#cs`,
+    type: 'gx:ServiceOffering',
+    'schema:name': name,
+    'schema:description': description,
+    'gx:providedBy': { id: providedBy },
+    'gx:serviceOfferingTermsAndConditions': [{ type: 'gx:TermsAndConditions', 'gx:url': { id: termsUrl }, 'gx:hash': termsHash }],
+    'gx:servicePolicy': servicePolicies(policies)
+  };
+  if (keywords.length) subject['gx:keyword'] = keywords;
+  if (str(form?.endpointURL)) {
+    subject['gx:endpoint'] = {
+      type: 'gx:Endpoint',
+      'gx:endpointURL': { id: requireHttpsUrl('The endpoint URL', str(form.endpointURL)) },
+      'gx:standardConformity': standardConformities(form?.standardConformity)
+    };
+  } else if (form?.standardConformity) {
+    throw new Error('A standard conformity belongs to an endpoint: give the endpoint URL too');
+  }
+  const exportsList = [].concat(form?.dataAccountExport ?? []).filter(Boolean);
+  if (exportsList.length) subject['gx:dataAccountExport'] = exportsList.map(dataAccountExport);
+  return {
+    '@context': ['https://www.w3.org/ns/credentials/v2', 'https://w3id.org/gaia-x/2.5.0#', { schema: 'https://schema.org/', dcterms: 'http://purl.org/dc/terms/' }],
+    type: ['VerifiableCredential', 'gx:ServiceOffering'],
+    id,
+    issuer: location.did,
+    validFrom,
+    validUntil,
+    credentialSubject: subject
+  };
 }
 
-/** VP enveloping the published LP/T&C/LRN JWTs byte for byte and the service offering JWT. */
+const envelope = (jwt) => ({ '@context': 'https://www.w3.org/ns/credentials/v2', id: `data:application/vc+jwt,${jwt}`, type: 'EnvelopedVerifiableCredential' });
+
+/**
+ * VP enveloping the published LP/T&C/LRN JWTs byte for byte and the service offering JWT (D18).
+ * publishedJwts: { legalPerson, termsAndConditions, legalRegistrationNumber } as published in
+ * /.well-known/. validFrom is the offering's; validUntil the earliest end of the four credentials.
+ */
 export function buildServiceOfferingVp({ domain, slug, publishedJwts, soJwt }) {
-  throw notImplementedYet('buildServiceOfferingVp', domain, slug, publishedJwts, soJwt);
+  const location = credentialSetLocation(domain);
+  const files = serviceOfferingFiles(slug);
+  const own = {};
+  for (const name of ['legalPerson', 'termsAndConditions']) {
+    const jwt = String(publishedJwts?.[name] || '').trim();
+    if (!jwt) throw new Error(`The published ${name}.jwt is needed`);
+    const { header, payload } = decodeJwt(jwt);
+    if (header.iss !== location.did || payload.issuer !== location.did) throw new Error(`${name}.jwt is not issued by ${location.did}`);
+    if (payload.id !== `${location.baseUrl}${name}.jwt`) throw new Error(`${name}.jwt has id ${payload.id}, expected ${location.baseUrl}${name}.jwt`);
+    own[name] = { jwt, payload };
+  }
+  const lrn = String(publishedJwts?.legalRegistrationNumber || '').trim();
+  if (!lrn) throw new Error('The published legalRegistrationNumber.jwt is needed');
+  const lrnPayload = decodeJwt(lrn).payload;
+  if (lrnPayload.id !== location.notaryVcId) throw new Error(`legalRegistrationNumber.jwt has id ${lrnPayload.id}, expected ${location.notaryVcId}`);
+  if (issuerOf(lrnPayload) === location.did) throw new Error('legalRegistrationNumber.jwt must be the notary\'s credential, not one issued by this DID');
+
+  const so = decodeJwt(String(soJwt || '').trim());
+  if (so.header.iss !== location.did || so.payload.issuer !== location.did) throw new Error(`The service offering is not issued by ${location.did}`);
+  if (so.payload.id !== `${location.baseUrl}${files.vc}`) throw new Error(`The service offering has id ${so.payload.id}, expected ${location.baseUrl}${files.vc}`);
+  if (!typesOf(so.payload).includes('gx:ServiceOffering')) throw new Error('Not a gx:ServiceOffering credential');
+  const providedBy = so.payload.credentialSubject?.['gx:providedBy']?.id;
+  if (providedBy !== own.legalPerson.payload.credentialSubject?.id) {
+    throw new Error(`The service offering is provided by ${providedBy}, not by the published legal person ${own.legalPerson.payload.credentialSubject?.id}`);
+  }
+  const ends = [so.payload, own.legalPerson.payload, own.termsAndConditions.payload, lrnPayload].map(p => Date.parse(p.validUntil));
+  if (!ends.every(Number.isFinite)) throw new Error('Every enveloped credential needs a validUntil');
+  return {
+    '@context': ['https://www.w3.org/ns/credentials/v2', 'https://www.w3.org/ns/credentials/examples/v2'],
+    type: 'VerifiablePresentation',
+    id: `${location.baseUrl}${files.vp}`,
+    holder: location.did,
+    issuer: location.did,
+    validFrom: so.payload.validFrom,
+    validUntil: isoSeconds(Math.min(...ends)),
+    verifiableCredential: [own.legalPerson.jwt, own.termsAndConditions.jwt, lrn, so.jwt].map(envelope)
+  };
 }
 
 /** 'adhesion-<space>.jwt' */
 export function adhesionFile(space) {
-  throw notImplementedYet('adhesionFile', space);
+  return `adhesion-${requireSpace(space)}.jwt`;
 }
 
-/** His gx:DataSpaceAdhesionContract subject (D16). */
-export function buildAdhesionVc({ domain, space, agreement, form, did }) {
-  throw notImplementedYet('buildAdhesionVc', domain, space, agreement, form, did);
+/** 'approval-<space>-<requestId>.jwt' (the Authority's approval or rejection of one request). */
+export function approvalFile(space, requestId) {
+  return `approval-${requireSpace(space)}-${requireRequestId(requestId)}.jwt`;
 }
 
-/** His gx:DataSpaceGovernanceApproval subject (D14, D16). */
-export function buildApprovalVc({ authorityDid, space, requestId, applicantDid, adhesionSha256, decision }) {
-  throw notImplementedYet('buildApprovalVc', authorityDid, space, requestId, applicantDid, adhesionSha256, decision);
+function requireRequestId(requestId) {
+  const id = typeof requestId === 'bigint' ? requestId.toString() : String(requestId ?? '');
+  if (!/^(0|[1-9][0-9]{0,77})$/.test(id)) throw new Error(`Request id refused: ${JSON.stringify(String(requestId))}`);
+  return id;
+}
+
+const DEVELOPMENT_CONTEXT = ['https://www.w3.org/ns/credentials/v2', 'https://w3id.org/gaia-x/development#'];
+
+// The agreement's URL as signed: https as given, or a same-origin path made absolute on an https origin.
+function absoluteAgreementUrl(url, origin) {
+  const refuse = () => new Error('The agreement URL must be https or a same-origin path');
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    let base;
+    try {
+      base = new URL(String(origin || ''));
+    } catch {
+      throw new Error('The agreement URL is a path: the https origin it is served from is needed to sign it');
+    }
+    if (base.protocol !== 'https:' || base.origin !== String(origin).replace(/\/$/, '')) {
+      throw new Error(`The agreement URL is a path: ${origin} is not an https origin`);
+    }
+    const abs = new URL(url, base);
+    if (abs.origin !== base.origin) throw refuse();
+    return abs.href;
+  }
+  if (!/^https:\/\//.test(url)) throw refuse();
+  try {
+    new URL(url);
+  } catch {
+    throw refuse();
+  }
+  return url;
+}
+const spaceName = (space, given) => str(given) || space.toUpperCase();
+
+/**
+ * His gx:DataSpaceAdhesionContract (D16): issued by did:web:<domain>, id
+ * https://<domain>/.well-known/adhesion-<space>.jwt. "proposed type — not in the Gaia-X ontology".
+ * agreement: { url, sha256, title } from src/generated/agreements.json (F7); a same-origin path
+ * ('/agreements/...') is made absolute against `origin` (default: this page's https origin), since
+ * the signed VC is read where a relative IRI resolves to nothing (Gnosis event logs, D14).
+ * form: { spaceName?, walletAddress? (the applicant's 0x address), orgName? }; now: signing time.
+ */
+export function buildAdhesionVc({ domain, space, agreement, form, did, now = new Date(), origin = globalThis.location?.origin }) {
+  const location = credentialSetLocation(domain);
+  if (did !== undefined && did !== location.did) throw new Error(`The adhesion is signed as ${location.did}, not ${did}`);
+  const file = adhesionFile(space);
+  const sha = String(agreement?.sha256 || '').toLowerCase();
+  if (!SHA256_HEX.test(sha)) throw new Error('The agreement hash must be a SHA-256 (hex)');
+  const url = absoluteAgreementUrl(str(agreement?.url), origin);
+  const id = `${location.baseUrl}${file}`;
+  const subject = {
+    id: `${id}#cs`,
+    'gx:participantDid': location.did,
+    'gx:dataSpaceName': spaceName(space, form?.spaceName),
+    'gx:dataSpaceId': space,
+    'gx:adhesionTermsHash': sha,
+    'gx:agreementUrl': url,
+    'gx:signedByParticipant': true
+  };
+  if (str(agreement?.title)) subject['gx:agreementTitle'] = str(agreement.title);
+  if (str(form?.orgName)) subject['schema:name'] = str(form.orgName);
+  if (form?.walletAddress !== undefined && form?.walletAddress !== null && form?.walletAddress !== '') {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(String(form.walletAddress))) throw new Error('The wallet address must be a 0x address');
+    subject['gx:participantAddress'] = String(form.walletAddress);
+  }
+  return {
+    '@context': [...DEVELOPMENT_CONTEXT, { schema: 'https://schema.org/' }],
+    type: ['VerifiableCredential', 'gx:DataSpaceAdhesionContract'],
+    id,
+    issuer: location.did,
+    validFrom: isoSeconds(now.getTime()),
+    credentialSubject: subject
+  };
+}
+
+const DECISIONS = ['Approved', 'Rejected', 'Removed'];
+
+/**
+ * His gx:DataSpaceGovernanceApproval (D14, D16), issued by the Authority's did:web and signed with
+ * the Authority's own certificate key. adhesionSha256 = SHA-256 (hex) of the applicant's adhesion
+ * JWT bytes as emitted on-chain. decision: 'Approved' | 'Rejected' | 'Removed'.
+ */
+export function buildApprovalVc({ authorityDid, space, requestId, applicantDid, adhesionSha256, decision, spaceDisplayName, now = new Date() }) {
+  const authority = parseCredentialsDid(authorityDid);
+  if (!authority) throw new Error(`The Authority must sign as did:web:<domain>, not ${authorityDid || '(none)'}`);
+  const location = credentialSetLocation(authority.domain);
+  const applicant = parseCredentialsDid(applicantDid);
+  if (!applicant) throw new Error(`The applicant must be a did:web:<domain>, not ${applicantDid || '(none)'}`);
+  if (!DECISIONS.includes(decision)) throw new Error(`Decision must be one of ${DECISIONS.join(', ')}`);
+  const sha = String(adhesionSha256 || '').toLowerCase();
+  if (!SHA256_HEX.test(sha)) throw new Error('The adhesion hash must be a SHA-256 (hex)');
+  const file = approvalFile(space, requestId);
+  const id = `${location.baseUrl}${file}`;
+  return {
+    '@context': DEVELOPMENT_CONTEXT,
+    type: ['VerifiableCredential', 'gx:DataSpaceGovernanceApproval'],
+    id,
+    issuer: location.did,
+    validFrom: isoSeconds(now.getTime()),
+    credentialSubject: {
+      id: `${id}#cs`,
+      'gx:participantDid': buildDidWeb(applicant.domain),
+      'gx:adheresTo': spaceName(space, spaceDisplayName),
+      'gx:dataSpaceId': space,
+      'gx:associatedAdhesionContractVcId': `${credentialSetLocation(applicant.domain).baseUrl}${adhesionFile(space)}`,
+      'gx:adhesionContractHash': sha,
+      'gx:requestId': requireRequestId(requestId),
+      'gx:approvalStatus': decision
+    }
+  };
 }

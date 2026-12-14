@@ -1,0 +1,95 @@
+{
+  "$comment": "Shape of the Danube (Gaia-X 2.5.0) gx:ServiceOffering VC payload the app signs (RESTORE-SPEC D18). Checked by so-shape.mjs; P9 tests reuse it. Not a SHACL shape, but its cardinalities and value kinds were checked by hand on 2026-12-14 against the 2.5.0 SHACL (https://w3id.org/gaia-x/2.5.0# with Accept: text/turtle): gx:ServiceOfferingShape has gx:providedBy 1..1, gx:serviceOfferingTermsAndConditions 1..n, schema:name/description 0..1, gx:servicePolicy 0..n (the app requires 1..n), gx:keyword 0..n, gx:endpoint 0..1 and gx:dataAccountExport 0..n (optional, unlike Trust Framework 22.10); gx:EndpointShape needs gx:standardConformity 1..n (gx:StandardConformityShape: dcterms:title 1..1, gx:standardReference IRI 1..1, gx:publisher 0..1); gx:url, gx:endpointURL and gx:standardReference are sh:nodeKind sh:IRI, hence { id }; gx:DataAccountExportShape takes requestType/accessType from fixed lists and formatType from the IANA media types. A Clearing House answer (H10, gate G-SO) is the authority.",
+  "context": [
+    "https://www.w3.org/ns/credentials/v2",
+    "https://w3id.org/gaia-x/2.5.0#"
+  ],
+  "type": [
+    "VerifiableCredential",
+    "gx:ServiceOffering"
+  ],
+  "id": "^https://(?<domain>[a-z0-9.-]+)/\\.well-known/serviceOffering-(?<slug>[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\\.jwt$",
+  "issuer": "did:web:{domain}",
+  "dates": [
+    "validFrom",
+    "validUntil"
+  ],
+  "forbidden": [
+    "proof"
+  ],
+  "credentialSubject": {
+    "id": "{id}#cs",
+    "type": "gx:ServiceOffering",
+    "required": {
+      "schema:name": "string",
+      "schema:description": "string",
+      "gx:providedBy": {
+        "id": "^https://{domain}/\\.well-known/legalPerson\\.jwt#cs$"
+      },
+      "gx:serviceOfferingTermsAndConditions": {
+        "array": true,
+        "minItems": 1,
+        "item": {
+          "type": "gx:TermsAndConditions",
+          "gx:url": {
+            "id": "^https://"
+          },
+          "gx:hash": "^[0-9a-f]{64}$"
+        }
+      },
+      "gx:servicePolicy": {
+        "array": true,
+        "minItems": 1,
+        "item": {
+          "type": "gx:AccessUsagePolicy",
+          "gx:policyLanguage": "ODRL",
+          "gx:policyDocument": "string"
+        }
+      }
+    },
+    "optional": {
+      "gx:keyword": {
+        "array": true,
+        "item": "string"
+      },
+      "gx:endpoint": {
+        "type": "gx:Endpoint",
+        "gx:endpointURL": {
+          "id": "^https://"
+        },
+        "gx:standardConformity": {
+          "array": true,
+          "minItems": 1,
+          "item": {
+            "type": "gx:StandardConformity",
+            "dcterms:title": "string",
+            "gx:standardReference": {
+              "id": "^https://"
+            }
+          }
+        }
+      },
+      "gx:dataAccountExport": {
+        "array": true,
+        "item": {
+          "type": "gx:DataAccountExport",
+          "gx:requestType": "^(API|email|webform|unregisteredLetter|registeredLetter|supportCenter)$",
+          "gx:accessType": "^(digital|physical)$",
+          "gx:formatType": "^[a-z0-9][a-z0-9.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$"
+        }
+      }
+    },
+    "allowedKeys": [
+      "id",
+      "type",
+      "schema:name",
+      "schema:description",
+      "gx:providedBy",
+      "gx:serviceOfferingTermsAndConditions",
+      "gx:servicePolicy",
+      "gx:keyword",
+      "gx:endpoint",
+      "gx:dataAccountExport"
+    ]
+  }
+}

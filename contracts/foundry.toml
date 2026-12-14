@@ -1,0 +1,40 @@
+# Foundry project for SignerApp's contracts (§5 of ../docs/RESTORE-SPEC.md). Owner: F6.
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.24"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+auto_detect_remappings = false
+# Coverage gate (G-CONTRACTS) is on src/: the deploy scripts and the local mock are exercised by
+# ../test/f6-anvil.test.mjs, not by forge tests.
+no_match_coverage = "(script|test)/"
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+fs_permissions = [
+  { access = "read-write", path = "./deployments" },
+  { access = "read-write", path = "../test/harness/run" },
+  { access = "read", path = "../src/generated/agreements.json" },
+]
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+
+[rpc_endpoints]
+gnosis = "${GNOSIS_RPC_URL}"
+chiado = "${CHIADO_RPC_URL}"
+local = "http://127.0.0.1:8545"
+
+[etherscan]
+gnosis = { key = "${GNOSISSCAN_API_KEY}", chain = 100 }

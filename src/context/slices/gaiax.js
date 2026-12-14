@@ -3,7 +3,13 @@
 // storage. Moved verbatim from AppContext.jsx (HEAD 40aa4dc) by INT-A; owned by F1 in wave 1 and
 // P3b in wave 2. AppContext.jsx spreads the returned object into the context value, so every name
 // here is what the components read through useApp().
-import { useState, useEffect, useCallback } from 'react';
+//
+// F1: the certificate's key never leaves this slice (I8). The SigningKeyCard key is held as a
+// Signer (src/services/signer.js, key material in a module-private WeakMap); the vault's key comes
+// from vault.getSigner(). The returned `signingKey` (the SigningKeyCard key, source 'tab') and
+// `activeSigningKey` (the key signing uses: the vault's first) hold public fields only; signing goes
+// through createVcJwtWith (certificate match, own did:web issuer, post-sign verification).
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   loadCertificateChain,
   parseCertificate,
@@ -17,8 +23,10 @@ import {
   extractJwkFromCertificate,
   publicJwkFromPrivateKey,
   samePublicKey,
-  OFFICIAL_DANUBE_TERMS_HASH
+  OFFICIAL_DANUBE_TERMS_HASH,
+  createVcJwtWith
 } from '../../services/crypto';
+import { signerFromPemSync, clearSigner } from '../../services/signer';
 import {
   credentialSetLocation,
   locationFromBaseUrl,
@@ -83,10 +91,14 @@ const withDetails = (entry) => ({
 const NOTARIES = ENDPOINTS.notaries.map(withDetails);
 const CLEARING_HOUSES = ENDPOINTS.clearingHouses.map(withDetails);
 
-// session and vault are the slices this one may use (§3.2); the HEAD logic does not use them yet.
+// The signer's public key is the certificate's, with the alg that key signs with.
+const ALG_FOR_JWK = (jwk) => (jwk?.kty === 'EC' ? { 'P-256': 'ES256', 'P-384': 'ES384' }[jwk.crv] : jwk?.kty === 'RSA' ? 'PS256' : undefined);
+const signerFitsCertificate = (signer, cert) => Boolean(signer && cert?.publicKeyJwk
+  && samePublicKey(signer.publicJwk, cert.publicKeyJwk) && signer.alg === ALG_FOR_JWK(cert.publicKeyJwk));
+
+// session and vault are the slices this one may use (§3.2); vault.getSigner() is the vault's key.
 export function useGaiaxSlice({ session, vault } = {}) {
   void session;
-  void vault;
   useEffect(removeLegacyStorage, []);
 
   // Organisation data, filled from the certificate and editable.
@@ -109,8 +121,9 @@ export function useGaiaxSlice({ session, vault } = {}) {
   // but never signed; null otherwise.
   const [legacySetDid, setLegacySetDid] = useState(null);
 
-  // The certificate's private key: held in React state for this tab only, never stored anywhere,
-  // gone on reload. { privateKeyPem, alg, publicJwk, certFingerprint } (SHA-256 of the certificate's DER)
+  // The certificate's private key from the SigningKeyCard: held for this tab only as a Signer (no
+  // key bytes in React state or in the context value), never stored anywhere, gone on reload.
+  // { signer, alg, publicJwk, certFingerprint } (SHA-256 of the certificate's DER)
   const [signingKey, setSigningKey] = useState(null);
 
   // The Gaia-X terms and conditions are accepted only by ticking the box, for this session.
@@ -172,10 +185,43 @@ export function useGaiaxSlice({ session, vault } = {}) {
 
   // A key loaded for another certificate is never used: it is bound to the SHA-256 fingerprint of
   // the certificate it was checked against, and its public key must still be that certificate's.
-  const activeSigningKey = signingKey && x509Cert?.fingerprint
+  const tabKey = signingKey && x509Cert?.fingerprint
     && signingKey.certFingerprint === x509Cert.fingerprint
     && samePublicKey(signingKey.publicJwk, x509Cert.publicKeyJwk)
     ? signingKey : null;
+
+  // The vault's key (F4) is used when it is present and is this certificate's key; otherwise the
+  // SigningKeyCard key. A vault key for another certificate is never used.
+  const vaultSigner = vault?.getSigner?.() ?? null;
+  const vaultSignerFits = signerFitsCertificate(vaultSigner, x509Cert);
+  const signerInUse = vaultSignerFits ? vaultSigner : (tabKey?.signer ?? null);
+  const signingKeySource = vaultSignerFits ? 'vault' : (tabKey ? 'tab' : null);
+  // What the components see: public fields only (I8).
+  // `signingKey` is the SigningKeyCard key only (HEAD's meaning: held in this tab, forgotten by
+  // clearSigningKey). `activeSigningKey` is the key signing actually uses: the vault's when it fits
+  // the certificate (source 'vault'), else the SigningKeyCard key (source 'tab').
+  const publicSigningKey = useMemo(() => (tabKey ? {
+    alg: tabKey.signer.alg,
+    publicJwk: tabKey.signer.publicJwk,
+    certFingerprint: tabKey.certFingerprint,
+    source: 'tab',
+    extractable: Boolean(tabKey.signer.extractable)
+  } : null), [tabKey]);
+  const publicActiveSigningKey = useMemo(() => (signerInUse ? {
+    alg: signerInUse.alg,
+    publicJwk: signerInUse.publicJwk,
+    certFingerprint: x509Cert?.fingerprint ?? null,
+    source: signingKeySource,
+    extractable: Boolean(signerInUse.extractable)
+  } : null), [signerInUse, signingKeySource, x509Cert]);
+
+  // Wipes the SigningKeyCard Signer, unless the vault holds that same Signer (vault.loadSigner of
+  // getCertificateSigner()): then only this slice's reference goes; the vault's clearKey() wipes it.
+  const dropTabKey = useCallback(() => {
+    const own = signingKey?.signer;
+    if (own && own !== vault?.getSigner?.()) clearSigner(own);
+    setSigningKey(null);
+  }, [signingKey, vault]);
 
   const [clearingHouses] = useState(CLEARING_HOUSES);
   const [selectedCH, setSelectedCH] = useState(CLEARING_HOUSES[0]?.id);
@@ -237,12 +283,26 @@ export function useGaiaxSlice({ session, vault } = {}) {
     if (!samePublicKey(publicJwk, extractJwkFromCertificate(x509Cert.content))) {
       throw new Error('This private key does not belong to the loaded certificate.');
     }
-    const key = { privateKeyPem: String(pemText).trim(), alg: parsed.alg, publicJwk, certFingerprint: x509Cert.fingerprint };
+    const signer = signerFromPemSync(String(pemText));
+    const key = { signer, alg: signer.alg, publicJwk: signer.publicJwk, certFingerprint: x509Cert.fingerprint };
     setSigningKey(key);
     return { alg: key.alg, publicJwk };
   }, [x509Cert]);
 
-  const clearSigningKey = useCallback(() => setSigningKey(null), []);
+  // Forgets the SigningKeyCard key (not the vault's: that is vault.clearKey()).
+  const clearSigningKey = useCallback(() => dropTabKey(), [dropTabKey]);
+
+  // The Signer of the certificate's key in use (vault or tab), or null. Returns no key material;
+  // callers sign through createVcJwtWith / createJws, which re-check it against the certificate.
+  const getCertificateSigner = useCallback(() => signerInUse, [signerInUse]);
+
+  // Signs one credential payload (issuer = this certificate's did:web) with the certificate's key.
+  // Only on a button press: callers name the action on the control (I3).
+  const signCredential = useCallback(async (payload, { typ = 'vc+jwt' } = {}) => {
+    if (!x509Cert?.content) throw new Error('Load the X.509 certificate first.');
+    if (!signerInUse) throw new Error("Load the certificate's private key first (Certificate page).");
+    return createVcJwtWith({ signer: signerInUse, certPem: x509Cert.content, payload, typ });
+  }, [signerInUse, x509Cert]);
 
   // Asks an allowlisted notary for the registration number credential and accepts it only if it checks out.
   // The expected issuer is always the DID of the notary that answered.
@@ -283,7 +343,11 @@ export function useGaiaxSlice({ session, vault } = {}) {
     setCredentialNotice(null);
     try {
       if (!x509Cert?.content) throw new Error('Load the X.509 certificate first.');
-      if (!activeSigningKey) throw new Error("Load the certificate's private key first (Certificate page).");
+      if (!signerInUse) {
+        throw new Error(vaultSigner && !vaultSignerFits
+          ? 'The key in the vault is not the key of this certificate: unlock the right key or load it on the Certificate page.'
+          : "Load the certificate's private key first (Certificate page).");
+      }
       if (!termsAccepted) throw new Error('Accept the Gaia-X Terms and Conditions first: the set includes your signed acceptance.');
       if (!ownDid) {
         throw new Error('No DID: the certificate names no domain (subjectAltName), so there is nowhere to publish the credentials.');
@@ -336,7 +400,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
 
       const set = await signCredentialSet({
         location,
-        privateKeyPem: activeSigningKey.privateKeyPem,
+        signer: signerInUse,
         certPem: x509Cert.content,
         orgName,
         countryCode: country,
@@ -422,7 +486,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
     setCredentialError(null);
     setCredentialNotice(null);
     setCertDomains([]);
-    setSigningKey(null);
+    dropTabKey();
     setTermsAccepted(false);
     setX509Cert(null);
     setLegacySetDid(null);
@@ -450,7 +514,9 @@ export function useGaiaxSlice({ session, vault } = {}) {
     x509Cert,
     didWeb,
     handleCertUpload,
-    signingKey: activeSigningKey, loadSigningKey, clearSigningKey,
+    signingKey: publicSigningKey, loadSigningKey, clearSigningKey,
+    activeSigningKey: publicActiveSigningKey,
+    getCertificateSigner, signCredential,
 
     termsAccepted, setTermsAccepted,
     termsHash: OFFICIAL_DANUBE_TERMS_HASH,

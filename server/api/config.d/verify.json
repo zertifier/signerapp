@@ -1,5 +1,21 @@
 {
-  "_comment": "Owner: F3b. Placeholder created by INT-A (wave 0); F3b fills the verify section (docs/RESTORE-SPEC.md §4.2).",
+  "_comment": "Owner: F3b. Upstreams of POST /signerapp/api/verify (docs/RESTORE-SPEC.md §4.2, D22): Gaia-X Basic Functions v3 nodes (bf-did, bf-vc, bf-vp), Trust Anchor registries v2 (resolve-trust-anchor) and the trusted-issuers list, taken from b4:vite.config.js. 'health' also HEADs every notary and Clearing House of endpoints.json. Ids are what the page sends as 'node'; URLs never leave the server (check-dist bans them from the bundle).",
   "public": {},
-  "private": {}
+  "private": {
+    "verify": {
+      "basicFunctions": [
+        { "id": "bf-lab-v3", "name": "Gaia-X Lab", "endpoint": "https://basic-functions.lab.gaia-x.eu/v3" },
+        { "id": "bf-pfalzkom-v3", "name": "Pfalzkom", "endpoint": "https://basic-functions.pfalzkom-gxdch.de/v3" },
+        { "id": "bf-circular-v3", "name": "Circular Solution Services", "endpoint": "https://circularsolution.services/gxdch/basic-functions/v3" }
+      ],
+      "trustAnchorRegistries": [
+        { "id": "reg-lab-v2", "name": "Gaia-X Lab Registry v2", "endpoint": "https://registry.lab.gaia-x.eu/v2" },
+        { "id": "reg-pfalzkom-v2", "name": "Pfalzkom Registry v2", "endpoint": "https://registry.pfalzkom-gxdch.de/v2" },
+        { "id": "reg-circular-v2", "name": "Circular Solution Services Registry v2", "endpoint": "https://circularsolution.services/gxdch/registry/v2" },
+        { "id": "reg-tsystems-v2", "name": "T-Systems / Telekom Registry v2", "endpoint": "https://gx-registry.gxdch.dih.telekom.com/v2" },
+        { "id": "reg-deltadao-v2", "name": "deltaDAO Registry v2", "endpoint": "https://www.delta-dao.com/registry/v2" }
+      ],
+      "trustedIssuers": { "id": "reg-lab-v2", "name": "Gaia-X Lab Registry v2", "endpoint": "https://registry.lab.gaia-x.eu/v2" }
+    }
+  }
 }

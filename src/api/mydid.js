@@ -1,13 +1,24 @@
-// Client for POST /signerapp/api/mydid: opt-in DID creation on mydid.info, public certificates only (D23).
-// INT-A stub (wave 0): the final signature of §3.6 of docs/RESTORE-SPEC.md; every call throws
-// 'not implemented' until F3b replaces this file. Same-origin requests to /signerapp/api/* only (I5).
+// Client for POST /signerapp/api/mydid: opt-in DID creation on mydid.info, public certificates only
+// (D23). Owner: F3b. Call it only from the button that says the public certificate chain is uploaded
+// to mydid.info: the call itself is the consent (X-Consent: mydid-upload, I3). Same-origin only (I5).
+// The DID it returns is shown as "alternative DID (not usable for Gaia-X signing)" only after its
+// did.json key equals the certificate's (N-M3): that check is the caller's.
+import { relayPost } from './verify.js';
 
-const notImplemented = (name, ...args) => {
-  void args;
-  return new Error(`${name}: not implemented`);
-};
-
-/** @returns {Promise<{ did: string, didDocumentUrl: string }>} */
+/**
+ * @param {string} certChainPem the PUBLIC certificate chain (PEM); anything holding a private key is refused here and by the relay (N-M1)
+ * @returns {Promise<{ did: string, didDocumentUrl: string|null, upstream: string }>}
+ * Throws RelayError: 501 when the feature is off on this server (`notEnabled`), 400, 428, 429, 502.
+ */
 export async function createDid(certChainPem) {
-  throw notImplemented('createDid', certChainPem);
+  if (typeof certChainPem !== 'string' || !/-----BEGIN CERTIFICATE-----/.test(certChainPem)) {
+    throw new Error('createDid: a PEM certificate chain is required');
+  }
+  if (/PRIVATE KEY/i.test(certChainPem)) {
+    throw new Error('createDid: a private key must never be sent; pass the public certificate chain only');
+  }
+  return relayPost('mydid', {
+    text: certChainPem,
+    headers: { 'Content-Type': 'application/x-pem-file', 'X-Consent': 'mydid-upload' }
+  });
 }

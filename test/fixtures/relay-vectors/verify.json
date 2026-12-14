@@ -1,0 +1,331 @@
+{
+  "_comment": "Owner: F3b. verify.php and dev/api/verify.mjs answer each case the same way (docs/RESTORE-SPEC.md §4.7). No case reaches an upstream: every one stops at input validation, the feature switch or the origin check.",
+  "cases": [
+    {
+      "name": "verify: unknown op is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "nope"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown op"
+        }
+      }
+    },
+    {
+      "name": "verify: missing op is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {},
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown op"
+        }
+      }
+    },
+    {
+      "name": "verify: a JSON array is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "[]",
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "body must be a JSON object"
+        }
+      }
+    },
+    {
+      "name": "verify: not JSON is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": "op=health",
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "body must be a JSON object"
+        }
+      }
+    },
+    {
+      "name": "verify: text/plain is 415",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body": "{\"op\":\"health\"}",
+      "expect": {
+        "status": 415,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "send the request as application/json"
+        }
+      }
+    },
+    {
+      "name": "verify: bf-did with a did:key is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-did",
+        "did": "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "did must be a did:web"
+        }
+      }
+    },
+    {
+      "name": "verify: bf-did with a URL is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-did",
+        "did": "https://zertifier.com/.well-known/did.json"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "did must be a did:web"
+        }
+      }
+    },
+    {
+      "name": "verify: bf-vc with a non-JWT is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-vc",
+        "jwt": "not a jwt"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "jwt must be a compact JWT"
+        }
+      }
+    },
+    {
+      "name": "verify: bf-vp without jwt is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-vp"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "jwt must be a compact JWT"
+        }
+      }
+    },
+    {
+      "name": "verify: a node URL instead of an id is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-did",
+        "did": "did:web:zertifier.com",
+        "node": "https://evil.example/v3"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown node"
+        }
+      }
+    },
+    {
+      "name": "verify: a node of another list is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-did",
+        "did": "did:web:zertifier.com",
+        "node": "reg-lab-v2"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown node"
+        }
+      }
+    },
+    {
+      "name": "verify: a non-string node is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "health",
+        "node": 3
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "unknown node"
+        }
+      }
+    },
+    {
+      "name": "verify: resolve-trust-anchor refuses a private key (N-M1)",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "resolve-trust-anchor",
+        "certs": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg\n-----END PRIVATE KEY-----\n"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "a private key must never be sent: send the public certificate chain only"
+        }
+      }
+    },
+    {
+      "name": "verify: resolve-trust-anchor refuses a block that is not a certificate",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "resolve-trust-anchor",
+        "certs": "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "a certificate does not parse"
+        }
+      }
+    },
+    {
+      "name": "verify: resolve-trust-anchor refuses text",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "resolve-trust-anchor",
+        "certs": "hello"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "no PEM certificate found"
+        }
+      }
+    },
+    {
+      "name": "verify: resolve-trust-anchor needs a string",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "resolve-trust-anchor",
+        "certs": [
+          "x"
+        ]
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "certs must be a PEM certificate chain"
+        }
+      }
+    }
+  ]
+}

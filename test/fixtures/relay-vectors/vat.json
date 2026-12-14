@@ -1,0 +1,128 @@
+{
+  "_comment": "Owner: F3b. vat.php and dev/api/vat.mjs answer each case the same way (docs/RESTORE-SPEC.md §4.7). No case reaches an upstream: every one stops at input validation, the feature switch or the origin check.",
+  "cases": [
+    {
+      "name": "vat: lowercase country is 400",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "countryCode": "es",
+        "number": "B05303755"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "countryCode must be two capital letters"
+        }
+      }
+    },
+    {
+      "name": "vat: three-letter country is 400",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "countryCode": "ESP",
+        "number": "B05303755"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "countryCode must be two capital letters"
+        }
+      }
+    },
+    {
+      "name": "vat: spaces in the number are 400",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "countryCode": "ES",
+        "number": "B 05303755"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "number must be 2 to 14 capital letters or digits, without the country prefix"
+        }
+      }
+    },
+    {
+      "name": "vat: a 15-character number is 400",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "countryCode": "ES",
+        "number": "123456789012345"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "number must be 2 to 14 capital letters or digits, without the country prefix"
+        }
+      }
+    },
+    {
+      "name": "vat: a numeric number is 400",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "countryCode": "ES",
+        "number": 5303755
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "number must be 2 to 14 capital letters or digits, without the country prefix"
+        }
+      }
+    },
+    {
+      "name": "vat: text/plain is 415",
+      "method": "POST",
+      "path": "/signerapp/api/vat",
+      "headers": {
+        "Content-Type": "text/plain"
+      },
+      "body": "{\"countryCode\":\"ES\",\"number\":\"B05303755\"}",
+      "expect": {
+        "status": 415,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "send the request as application/json"
+        }
+      }
+    }
+  ]
+}

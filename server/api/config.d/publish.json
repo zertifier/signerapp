@@ -1,5 +1,10 @@
 {
-  "_comment": "Owner: F3c. Placeholder created by INT-A (wave 0); F3c fills the publish section (docs/RESTORE-SPEC.md §4.2, §4.4, D21).",
-  "public": {},
-  "private": {}
+  "_comment": "Owner: F3c. FTPS/SFTP publish (docs/RESTORE-SPEC.md §4.2, §4.4, D20). features.publish stays false until the security review (H9, gate G-PUBLISH); the Portainer override may switch it on. publish.sftp: offer SFTP (the server also needs libcurl with sftp); no override can change it. private.publish.extraTrustAnchors: PEM bundles of CAs trusted for the publish certificate besides the system store (e.g. eIDAS roots, mounted read-only under /srv/signerapp-config/); private.publish.extraPorts: ports allowed besides 21 (FTPS explicit), 990 (FTPS implicit) and 22 (SFTP), 1024-65535 only.",
+  "public": {
+    "features": { "publish": false },
+    "publish": { "sftp": false }
+  },
+  "private": {
+    "publish": { "extraTrustAnchors": [], "extraPorts": [] }
+  }
 }

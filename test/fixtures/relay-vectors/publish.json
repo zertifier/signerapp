@@ -1,0 +1,11 @@
+{
+  "_comment": "F3c: POST /signerapp/api/publish answers the same from the dev mirror and PHP with the default configuration (features.publish off). No case reaches an upstream.",
+  "cases": [
+    { "name": "publish: off by default is 501", "method": "POST", "path": "/signerapp/api/publish", "body": {}, "expect": { "status": 501, "jsonKeys": ["error"], "json": { "error": "publishing is not enabled on this server" } } },
+    { "name": "publish: off, a complete-looking request is 501 too", "method": "POST", "path": "/signerapp/api/publish",
+      "body": { "protocol": "ftps-explicit", "host": "example.invalid", "user": "u", "password": "never-used", "remoteRoot": "", "authzJws": "a.b.c", "files": [{ "name": "did.json", "text": "{}" }] },
+      "expect": { "status": 501, "jsonKeys": ["error"], "json": { "error": "publishing is not enabled on this server" } } },
+    { "name": "publish: cross-site POST is 403 before the feature check", "method": "POST", "path": "/signerapp/api/publish", "headers": { "Sec-Fetch-Site": "cross-site" }, "body": {}, "expect": { "status": 403, "json": { "error": "cross-origin requests are not allowed" } } },
+    { "name": "publish: PUT is 405", "method": "PUT", "path": "/signerapp/api/publish", "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "POST" } } }
+  ]
+}

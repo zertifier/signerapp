@@ -1,5 +1,10 @@
 {
-  "_comment": "Owner: F3b. Placeholder created by INT-A (wave 0); F3b fills the vat section (docs/RESTORE-SPEC.md §4.2).",
+  "_comment": "Owner: F3b. Upstreams of POST /signerapp/api/vat (docs/RESTORE-SPEC.md §4.2, D22): the European Commission's VIES REST check-vat-number service, and vatcomply as the fallback when VIES is down (5xx, no answer, or a 'member state unavailable' error).",
   "public": {},
-  "private": {}
+  "private": {
+    "vat": {
+      "vies": "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number",
+      "fallback": "https://api.vatcomply.com/vat"
+    }
+  }
 }

@@ -1,0 +1,163 @@
+#!/usr/bin/env node
+// Generates, from the contract ABIs, the two files the relay and the app share (§4.1, §5.4):
+//   signerapp/src/generated/selectors.json          every function selector and event topic, per contract
+//   website/signerapp-api/rpc-allowlist.json        {chainId: {address: {name, read, write}}}, byConfigKey,
+//                                                   erc20Read, erc20Write, ensRead (for rpc.php, F3a)
+// and, when the Foundry build output exists (contracts/out, after `forge build`), first refreshes
+// signerapp/src/contracts/abis/<Contract>.json from it, so the committed ABIs follow the sources.
+//
+//   cd signerapp && node contracts/script/gen-allowlist.mjs           (write)
+//   cd signerapp && node contracts/script/gen-allowlist.mjs --check   (exit 1 if any file would change)
+//
+// Addresses come from website/signerapp-api/config.d/chains.json (public.chains.<id>.contracts);
+// a contract whose address is null there is listed only under byConfigKey. Owner: F6.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Interface } from 'ethers/abi';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SIGNERAPP = path.resolve(here, '../..');
+const ROOT = path.resolve(SIGNERAPP, '..');
+const OUT_DIR = path.join(SIGNERAPP, 'contracts/out');
+export const ABI_DIR = path.join(SIGNERAPP, 'src/contracts/abis');
+const SELECTORS = path.join(SIGNERAPP, 'src/generated/selectors.json');
+const ALLOWLIST = path.join(ROOT, 'website/signerapp-api/rpc-allowlist.json');
+const CHAINS = path.join(ROOT, 'website/signerapp-api/config.d/chains.json');
+
+// Contract name → key in /config chains.<id>.contracts. Order is the order of the output.
+export const CONTRACTS = Object.freeze({
+  CredentialsStorage: 'credentialsStorage',
+  DataSpaceRegistry: 'dataSpaceRegistry',
+  DataSpaceDao: 'dataSpaceDao',
+  GaiaXCredentialRegistry: 'credentialRegistry',
+  GaiaXDataRegistry: 'dataRegistry'
+});
+
+// ERC-20 calls the relay allows on the configured `usdc` address, and the ENS Universal Resolver
+// call it allows on chain 1 when features.ens is on (D30).
+const ERC20_READ = ['balanceOf(address)', 'decimals()', 'symbol()'];
+const ERC20_WRITE = ['transfer(address,uint256)'];
+const ENS_READ = ['reverse(bytes)'];
+
+// Writes no page ever sends through the relay: owner-only calls (the Safe uses its own UI, H5) and
+// the DAO calls only the registry contract makes. They stay in selectors.json (decoding) but are
+// left out of the relay's write allowlist (defence in depth; the contracts check msg.sender anyway).
+export const RELAY_EXCLUDED_WRITES = Object.freeze([
+  'acceptOwnership()', 'renounceOwnership()', 'transferOwnership(address)',
+  'configureSpace(bytes32,address,bytes32,string,uint8,string,bool)', 'setDao(address)',
+  'setTransfersEnabled(bool)', 'mintOnAdmission(address)', 'burnAllOnRemoval(address)'
+]);
+
+const sorted = (obj) => Object.fromEntries(Object.entries(obj).sort(([a], [b]) => a.localeCompare(b)));
+
+/** {read, write, events} of one ABI: signature → selector / topic. */
+export function selectorsOf(abi) {
+  const iface = new Interface(abi);
+  const read = {};
+  const write = {};
+  const events = {};
+  iface.forEachFunction((fn) => {
+    const target = fn.stateMutability === 'view' || fn.stateMutability === 'pure' ? read : write;
+    target[fn.format('sighash')] = fn.selector;
+  });
+  iface.forEachEvent((ev) => { events[ev.format('sighash')] = ev.topicHash; });
+  return { read: sorted(read), write: sorted(write), events: sorted(events) };
+}
+
+const selectorOfSignature = (sig) => new Interface([`function ${sig}`]).getFunction(sig.slice(0, sig.indexOf('('))).selector;
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+/**
+ * ABIs of contracts/out (the `forge build` output), by contract name; empty when there is no build.
+ * contracts/out is gitignored: on a fresh checkout only `forge build` makes it, so the drift test
+ * runs forge itself (test/f6-bindings.test.mjs) and skips the source check visibly without it.
+ */
+export function abisFromBuild() {
+  const abis = {};
+  for (const name of Object.keys(CONTRACTS)) {
+    const artifact = path.join(OUT_DIR, `${name}.sol`, `${name}.json`);
+    if (fs.existsSync(artifact)) abis[name] = readJson(artifact).abi;
+  }
+  return abis;
+}
+
+/** The files to write. `fromBuild: false` uses only the committed ABIs (no contracts/out refresh). */
+export function generate({ fromBuild = true } = {}) {
+  const built = fromBuild ? abisFromBuild() : {};
+  const abis = {};
+  const files = new Map();
+  for (const name of Object.keys(CONTRACTS)) {
+    const file = path.join(ABI_DIR, `${name}.json`);
+    abis[name] = built[name] ?? readJson(file);
+    files.set(file, `${JSON.stringify(abis[name], null, 2)}\n`);
+  }
+  const erc20 = readJson(path.join(ABI_DIR, 'ERC20.json'));
+
+  const selectors = {
+    _comment: 'Generated by contracts/script/gen-allowlist.mjs from src/contracts/abis/*.json. Do not edit.',
+    contracts: {},
+    erc20: selectorsOf(erc20),
+    ens: { read: Object.fromEntries(ENS_READ.map((s) => [s, selectorOfSignature(s)])) }
+  };
+  for (const [name, configKey] of Object.entries(CONTRACTS)) {
+    selectors.contracts[name] = { configKey, ...selectorsOf(abis[name]) };
+  }
+
+  const byConfigKey = {};
+  for (const [name, configKey] of Object.entries(CONTRACTS)) {
+    const s = selectors.contracts[name];
+    const write = Object.entries(s.write).filter(([sig]) => !RELAY_EXCLUDED_WRITES.includes(sig)).map(([, sel]) => sel);
+    byConfigKey[configKey] = { name, read: Object.values(s.read).sort(), write: write.sort() };
+  }
+  const allowlist = {
+    _comment: 'Generated by signerapp/contracts/script/gen-allowlist.mjs (F6). {chainId: {lowercase address: {name, read, write}}} '
+      + 'for the addresses in config.d/chains.json; byConfigKey gives the same selectors per /config contracts key, for '
+      + 'addresses set by the override file (H5). erc20Read/erc20Write apply to the configured usdc, ensRead to the '
+      + 'chain-1 ENS Universal Resolver when features.ens is on. Do not edit.',
+    byConfigKey,
+    erc20Read: ERC20_READ.map(selectorOfSignature).sort(),
+    erc20Write: ERC20_WRITE.map(selectorOfSignature).sort(),
+    ensRead: ENS_READ.map(selectorOfSignature).sort()
+  };
+  const chains = fs.existsSync(CHAINS) ? readJson(CHAINS)?.public?.chains ?? {} : {};
+  for (const [chainId, chain] of Object.entries(chains)) {
+    const entries = {};
+    for (const configKey of Object.values(CONTRACTS)) {
+      const address = chain?.contracts?.[configKey];
+      if (typeof address === 'string' && /^0x[0-9a-fA-F]{40}$/.test(address)) {
+        entries[address.toLowerCase()] = byConfigKey[configKey];
+      }
+    }
+    allowlist[chainId] = entries;
+  }
+
+  files.set(SELECTORS, `${JSON.stringify(selectors, null, 2)}\n`);
+  files.set(ALLOWLIST, `${JSON.stringify(allowlist, null, 2)}\n`);
+  return files;
+}
+
+function main() {
+  const check = process.argv.includes('--check');
+  const files = generate();
+  const stale = [];
+  for (const [file, text] of files) {
+    const current = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+    if (current === text) continue;
+    stale.push(path.relative(ROOT, file));
+    if (!check) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+    }
+  }
+  if (check && stale.length) {
+    console.error(`gen-allowlist: out of date: ${stale.join(', ')} (run node contracts/script/gen-allowlist.mjs)`);
+    process.exit(1);
+  }
+  console.log(stale.length ? `gen-allowlist: wrote ${stale.join(', ')}` : 'gen-allowlist: up to date');
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

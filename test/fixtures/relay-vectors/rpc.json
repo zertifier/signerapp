@@ -1,0 +1,2857 @@
+{
+ "_comment": "Owner: F3a. \"cases\": HTTP vectors run by test/relay-vectors.test.mjs against the dev mirror and PHP (none reaches an upstream: every one is refused before forwarding). \"matrix\": the accept/deny matrix run in-process against both implementations. \"rlp\": type-2 raw transactions signed by ethers 6.16.0 with a throwaway random key (valid: expected decoded fields; invalid: expected RlpError message), run against lib-rlp.php and dev/api/rpc.mjs. Regenerate with care: the HTTP cases rely on 0x\u2026dEaD never being allowlisted.",
+ "cases": [
+  {
+   "name": "rpc: form body is 415",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/x-www-form-urlencoded"
+   },
+   "body": "chain=100",
+   "expect": {
+    "status": 415,
+    "json": {
+     "error": "send the request as application/json"
+    }
+   }
+  },
+  {
+   "name": "rpc: text/plain body is 415",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "text/plain"
+   },
+   "body": "{\"chain\":100,\"method\":\"eth_chainId\",\"params\":[]}",
+   "expect": {
+    "status": 415,
+    "jsonKeys": [
+     "error"
+    ]
+   }
+  },
+  {
+   "name": "rpc: malformed JSON is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "{\"chain\":",
+   "expect": {
+    "status": 400,
+    "json": {
+     "error": "body must be JSON"
+    }
+   }
+  },
+  {
+   "name": "rpc: empty object is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {},
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "chain must be a chain id number"
+    }
+   }
+  },
+  {
+   "name": "rpc: empty list is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "[]",
+   "expect": {
+    "status": 400,
+    "json": {
+     "error": "empty batch"
+    }
+   }
+  },
+  {
+   "name": "rpc: batch of 21 is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": [
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    }
+   ],
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "a batch holds at most 20 calls"
+    }
+   }
+  },
+  {
+   "name": "rpc: personal_sign is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "personal_sign",
+    "params": [
+     "0x00",
+     "0x000000000000000000000000000000000000dEaD"
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "method not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_accounts is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_accounts",
+    "params": []
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "method not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: unknown chain is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 424242,
+    "method": "eth_chainId",
+    "params": []
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "unknown chain"
+    }
+   }
+  },
+  {
+   "name": "rpc: chain as a string is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": "100",
+    "method": "eth_chainId",
+    "params": []
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "chain must be a chain id number"
+    }
+   }
+  },
+  {
+   "name": "rpc: batch over two chains is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": [
+    {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    {
+     "chain": 424242,
+     "method": "eth_chainId",
+     "params": []
+    }
+   ],
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "all calls of a batch must use the same chain"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_call to a contract not allowlisted is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_call",
+    "params": [
+     {
+      "to": "0x000000000000000000000000000000000000dEaD",
+      "data": "0x12345678"
+     },
+     "latest"
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "contract or function not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_call without to is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_call",
+    "params": [
+     {
+      "data": "0x12345678"
+     }
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "calls must name a contract (to)"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_call to USDC transfer is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_call",
+    "params": [
+     {
+      "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+      "data": "0xa9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40"
+     }
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "contract or function not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_getLogs without address is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_getLogs",
+    "params": [
+     {
+      "fromBlock": "0x1",
+      "toBlock": "0x2"
+     }
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "eth_getLogs must name the contracts (address)"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_getLogs of a contract not allowlisted is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_getLogs",
+    "params": [
+     {
+      "address": "0x000000000000000000000000000000000000dEaD",
+      "fromBlock": "0x1",
+      "toBlock": "0x2"
+     }
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "contract not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_getBalance of a non-address is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_getBalance",
+    "params": [
+     "0x12",
+     "latest"
+    ]
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "eth_getBalance takes [address, block]"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw legacy transaction is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_sendRawTransaction",
+    "params": [
+     "0xf8608001825208940000000000000000000000000000000000000002018081eba084c5627440fe69a7b86b8339064c96b0e9f72029373ce8c19500c92c037f1503a01cd9ba5ac609d6e7ff35fcde47472e3da534bab6bcbcd6744faab4c4162f53a7"
+    ]
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "only type-2 (EIP-1559) transactions are accepted"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw chain-1 transaction on chain 100 is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_sendRawTransaction",
+    "params": [
+     "0x02f86001808080809400000000000000000000000000000000000000018000c080a0ea1634f4ec20c24284d85c157d52e5ea1c682eae5e19ce9193250aeced3d7fdba04f25b5b436688c7c0a466155f3c7851ee0e3704a0af583ed7432cf708d205980"
+    ]
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "the transaction is for another chain"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw to a contract not allowlisted is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_sendRawTransaction",
+    "params": [
+     "0x02f8666403010282c35094000000000000000000000000000000000000dead808412345678c080a018953df92ecc75bb160b96844df154db352268145f1a4f867e8bc37dd0a98e26a00a187a17c2f9dfc34d17a0150d259f2bb029102d5cead0ba9783fa85e06c89ce"
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "contract or function not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw contract creation is 403",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_sendRawTransaction",
+    "params": [
+     "0x02f85464800101830186a08080856080604052c001a0d80cdcc691aee14b84f1b207d5bec5c8dc7e6627843420df618c0c79c970459ea035e32dc74f275765e1e972ed017c0a29881aa43f0c8e537fc586342869f0f936"
+    ]
+   },
+   "expect": {
+    "status": 403,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "contract creation is not allowed"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw with trailing bytes is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": {
+    "chain": 100,
+    "method": "eth_sendRawTransaction",
+    "params": [
+     "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d00"
+    ]
+   },
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "trailing bytes after the transaction"
+    }
+   }
+  },
+  {
+   "name": "rpc: sendRaw in a batch is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "body": [
+    {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+     ]
+    }
+   ],
+   "expect": {
+    "status": 400,
+    "jsonKeys": [
+     "error"
+    ],
+    "json": {
+     "error": "eth_sendRawTransaction cannot be batched"
+    }
+   }
+  },
+  {
+   "name": "rpc: params {} is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "{\"chain\":100,\"method\":\"eth_chainId\",\"params\":{}}",
+   "expect": {
+    "status": 400,
+    "json": {
+     "error": "params must be a list"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_call params [[]] is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "{\"chain\":100,\"method\":\"eth_call\",\"params\":[[]]}",
+   "expect": {
+    "status": 400,
+    "json": {
+     "error": "eth_call takes [call object, block]"
+    }
+   }
+  },
+  {
+   "name": "rpc: eth_feeHistory block count 2.5 is 400",
+   "method": "POST",
+   "path": "/signerapp/api/rpc",
+   "headers": {
+    "Content-Type": "application/json"
+   },
+   "body": "{\"chain\":100,\"method\":\"eth_feeHistory\",\"params\":[2.5,\"latest\"]}",
+   "expect": {
+    "status": 400,
+    "json": {
+     "error": "blockCount must be between 1 and 1024"
+    }
+   }
+  }
+ ],
+ "matrix": {
+  "_comment": "Accept/deny matrix of rpc_check_request() (rpc.php) and checkRequest() (dev/api/rpc.mjs), run in-process by test/php/rpc_test.php and test/f3a-rpc.test.mjs with this configuration and allowlist. status 200 = accepted (would be forwarded); send = counts against the eth_sendRawTransaction limit. The allowlist has the shape of contracts/script/gen-allowlist.mjs (F6).",
+  "public": {
+   "defaultChainId": 100,
+   "features": {
+    "ens": true
+   },
+   "chains": {
+    "1": {
+     "deployBlock": null,
+     "contracts": {
+      "ensUniversalResolver": "0x00000000000000000000000000000000000000E5"
+     }
+    },
+    "100": {
+     "deployBlock": 1000,
+     "contracts": {
+      "credentialsStorage": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+      "dataSpaceRegistry": "0x00000000000000000000000000000000000000A1",
+      "dataSpaceDao": null,
+      "usdc": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"
+     }
+    }
+   }
+  },
+  "allowlist": {
+   "100": {
+    "0x0289b43Ca55247BE0DB4205F0dF20EE628357617": {
+     "name": "CredentialsStorage",
+     "read": [
+      "0x11111111"
+     ],
+     "write": [
+      "0x22222222"
+     ]
+    }
+   },
+   "byConfigKey": {
+    "dataSpaceRegistry": {
+     "name": "DataSpaceRegistry",
+     "read": [
+      "0x33333333"
+     ],
+     "write": [
+      "0x44444444"
+     ]
+    },
+    "dataSpaceDao": {
+     "name": "DataSpaceDao",
+     "read": [
+      "0x55555555"
+     ],
+     "write": [
+      "0x66666666"
+     ]
+    }
+   },
+   "erc20Read": [
+    "0x70a08231",
+    "0x313ce567",
+    "0x95d89b41"
+   ],
+   "erc20Write": [
+    "0xa9059cbb"
+   ],
+   "ensRead": [
+    "0xec11c823"
+   ]
+  },
+  "cases": [
+   {
+    "name": "eth_chainId",
+    "body": {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": []
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_blockNumber without params",
+    "body": {
+     "chain": 100,
+     "method": "eth_blockNumber"
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_chainId with params",
+    "body": {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": [
+      "0x1"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_chainId takes no params"
+    }
+   },
+   {
+    "name": "eth_getBalance of any address",
+    "body": {
+     "chain": 100,
+     "method": "eth_getBalance",
+     "params": [
+      "0x000000000000000000000000000000000000dEaD",
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_getCode of any address",
+    "body": {
+     "chain": 100,
+     "method": "eth_getCode",
+     "params": [
+      "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+      "0x10"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_getBalance of a non-address",
+    "body": {
+     "chain": 100,
+     "method": "eth_getBalance",
+     "params": [
+      "0x1234",
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_getBalance takes [address, block]"
+    }
+   },
+   {
+    "name": "eth_getBalance with a bad block tag",
+    "body": {
+     "chain": 100,
+     "method": "eth_getBalance",
+     "params": [
+      "0x000000000000000000000000000000000000dEaD",
+      "earliest-ish"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "block must be a block number or one of latest, pending, earliest, safe, finalized"
+    }
+   },
+   {
+    "name": "eth_getTransactionReceipt",
+    "body": {
+     "chain": 100,
+     "method": "eth_getTransactionReceipt",
+     "params": [
+      "0xabababababababababababababababababababababababababababababababab"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_getTransactionReceipt of a short hash",
+    "body": {
+     "chain": 100,
+     "method": "eth_getTransactionReceipt",
+     "params": [
+      "0xabcd"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_getTransactionReceipt takes [transaction hash]"
+    }
+   },
+   {
+    "name": "eth_feeHistory",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      "0x5",
+      "latest",
+      [
+       25,
+       50.5,
+       75
+      ]
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_feeHistory with an integer block count",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      10,
+      "pending"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_feeHistory of 2000 blocks",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      "0x7d0",
+      "latest",
+      []
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "blockCount must be between 1 and 1024"
+    }
+   },
+   {
+    "name": "eth_feeHistory percentile 101",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      "0x5",
+      "latest",
+      [
+       101
+      ]
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "rewardPercentiles must be numbers from 0 to 100"
+    }
+   },
+   {
+    "name": "eth_sign is not relayed",
+    "body": {
+     "chain": 100,
+     "method": "eth_sign",
+     "params": [
+      "0x000000000000000000000000000000000000dEaD",
+      "0x00"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "method not allowed"
+    }
+   },
+   {
+    "name": "personal_sign is not relayed",
+    "body": {
+     "chain": 100,
+     "method": "personal_sign",
+     "params": [
+      "0x00",
+      "0x000000000000000000000000000000000000dEaD"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "method not allowed"
+    }
+   },
+   {
+    "name": "eth_accounts is not relayed",
+    "body": {
+     "chain": 100,
+     "method": "eth_accounts",
+     "params": []
+    },
+    "expect": {
+     "status": 403,
+     "error": "method not allowed"
+    }
+   },
+   {
+    "name": "eth_sendTransaction is not relayed",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendTransaction",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "method not allowed"
+    }
+   },
+   {
+    "name": "debug_traceTransaction is not relayed",
+    "body": {
+     "chain": 100,
+     "method": "debug_traceTransaction",
+     "params": [
+      "0xabababababababababababababababababababababababababababababababab"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "method not allowed"
+    }
+   },
+   {
+    "name": "unknown chain",
+    "body": {
+     "chain": 5,
+     "method": "eth_chainId",
+     "params": []
+    },
+    "expect": {
+     "status": 400,
+     "error": "unknown chain"
+    }
+   },
+   {
+    "name": "chain as a string",
+    "body": {
+     "chain": "100",
+     "method": "eth_chainId",
+     "params": []
+    },
+    "expect": {
+     "status": 400,
+     "error": "chain must be a chain id number"
+    }
+   },
+   {
+    "name": "params as a string",
+    "body": {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": "x"
+    },
+    "expect": {
+     "status": 400,
+     "error": "params must be a list"
+    }
+   },
+   {
+    "name": "method as a number",
+    "body": {
+     "chain": 100,
+     "method": 1,
+     "params": []
+    },
+    "expect": {
+     "status": 400,
+     "error": "method must be a string"
+    }
+   },
+   {
+    "name": "eth_call: allowlisted address, read selector",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111"
+      },
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: allowlisted address in lower case, write selector (simulation)",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43ca55247be0db4205f0df20ee628357617",
+       "data": "0x222222220000000000000000000000000000000000000000000000000000000000000000",
+       "from": "0x000000000000000000000000000000000000dEaD"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: input instead of data",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "input": "0x11111111"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: data and input differ",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111",
+       "input": "0x22222222"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "data and input differ"
+    }
+   },
+   {
+    "name": "eth_call: allowlisted address, unknown selector",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x99999999"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: allowlisted address, no data",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: allowlisted address, three-byte data",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x111111"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: byConfigKey contract at its configured address",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000A1",
+       "data": "0x33333333"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: byConfigKey contract whose address is not configured",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "data": "0x55555555"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: byConfigKey contract once the override gives its address",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000d0",
+       "data": "0x55555555"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    },
+    "patch": {
+     "chains": {
+      "100": {
+       "contracts": {
+        "dataSpaceDao": "0x00000000000000000000000000000000000000d0"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "eth_getLogs: byConfigKey contract once the override gives its address",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x00000000000000000000000000000000000000d0",
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    },
+    "patch": {
+     "chains": {
+      "100": {
+       "contracts": {
+        "dataSpaceDao": "0x00000000000000000000000000000000000000d0"
+       }
+      }
+     }
+    }
+   },
+   {
+    "name": "eth_call: an allowlist without erc20Write still never allows a USDC approve estimate",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0x095ea7b300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: address not allowlisted",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "data": "0x11111111"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: no to",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "data": "0x11111111"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "calls must name a contract (to)"
+    }
+   },
+   {
+    "name": "eth_call: state override",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111"
+      },
+      "latest",
+      {}
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_call takes [call object, block]"
+    }
+   },
+   {
+    "name": "eth_call: unknown field",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111",
+       "blockOverride": "0x1"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "unexpected field in the call object"
+    }
+   },
+   {
+    "name": "eth_call: bad from",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111",
+       "from": "me"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "from must be an address"
+    }
+   },
+   {
+    "name": "eth_call: value not a quantity",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x11111111",
+       "value": "100"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "value must be a 0x quantity"
+    }
+   },
+   {
+    "name": "eth_call: USDC balanceOf",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0x70a082310000000000000000000000000000000000000000000000000000000000000000"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: USDC decimals",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
+       "data": "0x313ce567"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: USDC symbol",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0x95d89b41"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: USDC transfer",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0xa9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: USDC approve",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0x095ea7b300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_estimateGas: USDC transfer",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0xa9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40",
+       "from": "0x000000000000000000000000000000000000dEaD"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_estimateGas: plain value transfer to any address",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "value": "0xde0b6b3a7640000",
+       "from": "0x000000000000000000000000000000000000dEaD"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_estimateGas: allowlisted write selector",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "data": "0x22222222",
+       "from": "0x000000000000000000000000000000000000dEaD"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_estimateGas: contract creation",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "data": "0x6080"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "calls must name a contract (to)"
+    }
+   },
+   {
+    "name": "eth_estimateGas: call to an address not allowlisted",
+    "body": {
+     "chain": 100,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "data": "0x12345678"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: ENS reverse(bytes) on chain 1 when ENS is on",
+    "body": {
+     "chain": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000E5",
+       "data": "0xec11c823"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_call: ENS reverse(bytes) on chain 1 when ENS is off",
+    "body": {
+     "chain": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000E5",
+       "data": "0xec11c823"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    },
+    "patch": {
+     "features": {
+      "ens": false
+     }
+    }
+   },
+   {
+    "name": "eth_call: ENS resolver, other selector",
+    "body": {
+     "chain": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000E5",
+       "data": "0x9061b923"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_call: ENS reverse(bytes) on chain 100",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0x00000000000000000000000000000000000000E5",
+       "data": "0xec11c823"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "chain 1: eth_getBalance is refused (ENS lookups only)",
+    "body": {
+     "chain": 1,
+     "method": "eth_getBalance",
+     "params": [
+      "0x000000000000000000000000000000000000dEaD",
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    }
+   },
+   {
+    "name": "chain 1: eth_blockNumber is refused",
+    "body": {
+     "chain": 1,
+     "method": "eth_blockNumber",
+     "params": []
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    }
+   },
+   {
+    "name": "chain 1: eth_estimateGas of a value transfer is refused",
+    "body": {
+     "chain": 1,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "value": "0x1"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    }
+   },
+   {
+    "name": "chain 1: eth_getLogs is refused",
+    "body": {
+     "chain": 1,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x00000000000000000000000000000000000000E5",
+       "fromBlock": "0x1",
+       "toBlock": "0x2"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    }
+   },
+   {
+    "name": "chain 1: eth_sendRawTransaction of a chain-1 transaction is refused",
+    "body": {
+     "chain": 1,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f86001808080809400000000000000000000000000000000000000018000c080a0ea1634f4ec20c24284d85c157d52e5ea1c682eae5e19ce9193250aeced3d7fdba04f25b5b436688c7c0a466155f3c7851ee0e3704a0af583ed7432cf708d205980"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "chain 1 is relayed only for ENS lookups, when they are enabled"
+    }
+   },
+   {
+    "name": "chain 1: eth_call to a contract other than the ENS resolver is refused",
+    "body": {
+     "chain": 1,
+     "method": "eth_call",
+     "params": [
+      {
+       "to": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "data": "0x70a08231"
+      }
+     ]
+    },
+    "patch": {
+     "chains": {
+      "1": {
+       "contracts": {
+        "usdc": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"
+       }
+      }
+     }
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "chain 10200 (read-only): eth_getBalance is relayed",
+    "body": {
+     "chain": 10200,
+     "method": "eth_getBalance",
+     "params": [
+      "0x000000000000000000000000000000000000dEaD",
+      "latest"
+     ]
+    },
+    "patch": {
+     "chains": {
+      "10200": {
+       "deployBlock": null,
+       "contracts": {}
+      }
+     }
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "chain 10200 (read-only): eth_estimateGas is refused",
+    "body": {
+     "chain": 10200,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "value": "0x1"
+      }
+     ]
+    },
+    "patch": {
+     "chains": {
+      "10200": {
+       "deployBlock": null,
+       "contracts": {}
+      }
+     }
+    },
+    "expect": {
+     "status": 403,
+     "error": "this chain is read-only"
+    }
+   },
+   {
+    "name": "chain 10200 (read-only): eth_sendRawTransaction is refused",
+    "body": {
+     "chain": 10200,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f910d18227d8850100000000a08000000000000000000000000000000000000000000000000000000000000000a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8401c9c38094000000000000000000000000000000000000deada0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb910045a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ac080a0283513e235b3be31237e3c5f968ef01c5822321f41a641ec4572d7c68b30a2cea0585c1cd20392b335d7e9a6f8108581ec7598b9aae7ecebc3a347ae088714301e"
+     ]
+    },
+    "patch": {
+     "chains": {
+      "10200": {
+       "deployBlock": null,
+       "contracts": {}
+      }
+     }
+    },
+    "expect": {
+     "status": 403,
+     "error": "this chain is read-only"
+    }
+   },
+   {
+    "name": "chain 10200 with \"writes\": true: eth_estimateGas of a value transfer is relayed",
+    "body": {
+     "chain": 10200,
+     "method": "eth_estimateGas",
+     "params": [
+      {
+       "to": "0x000000000000000000000000000000000000dEaD",
+       "value": "0x1"
+      }
+     ]
+    },
+    "patch": {
+     "chains": {
+      "10200": {
+       "deployBlock": null,
+       "contracts": {},
+       "writes": true
+      }
+     }
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "writes follow defaultChainId: chain 100 is read-only when another chain is the default",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+     ]
+    },
+    "patch": {
+     "defaultChainId": 10200,
+     "chains": {
+      "10200": {
+       "deployBlock": null,
+       "contracts": {}
+      }
+     }
+    },
+    "expect": {
+     "status": 403,
+     "error": "this chain is read-only"
+    }
+   },
+   {
+    "name": "eth_getLogs: allowlisted contract, 50 000 blocks",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e8",
+       "toBlock": "0xc737"
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_getLogs: two allowlisted contracts and topics",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": [
+        "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+        "0x00000000000000000000000000000000000000A1"
+       ],
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8",
+       "topics": [
+        "0x1111111111111111111111111111111111111111111111111111111111111111",
+        null,
+        [
+         "0x2222222222222222222222222222222222222222222222222222222222222222",
+         null
+        ]
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_getLogs: 50 001 blocks",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e8",
+       "toBlock": "0xc738"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_getLogs spans at most 50000 blocks"
+    }
+   },
+   {
+    "name": "eth_getLogs: before the deploy block",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e7",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "fromBlock is before the contracts were deployed"
+    }
+   },
+   {
+    "name": "eth_getLogs: toBlock latest",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e8",
+       "toBlock": "latest"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "fromBlock and toBlock must be block numbers"
+    }
+   },
+   {
+    "name": "eth_getLogs: toBlock before fromBlock",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e9",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "toBlock is before fromBlock"
+    }
+   },
+   {
+    "name": "eth_getLogs: no address",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "eth_getLogs must name the contracts (address)"
+    }
+   },
+   {
+    "name": "eth_getLogs: one address not allowlisted",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": [
+        "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+        "0x000000000000000000000000000000000000dEaD"
+       ],
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract not allowed"
+    }
+   },
+   {
+    "name": "eth_getLogs: USDC is not in the allowlist",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83",
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8"
+      }
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract not allowed"
+    }
+   },
+   {
+    "name": "eth_getLogs: blockHash",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "blockHash": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "unexpected field in the log filter"
+    }
+   },
+   {
+    "name": "eth_getLogs: five topics",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8",
+       "topics": [
+        null,
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "topics must be a list of at most 4 entries"
+    }
+   },
+   {
+    "name": "eth_getLogs: short topic",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      {
+       "address": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+       "fromBlock": "0x3e8",
+       "toBlock": "0x3e8",
+       "topics": [
+        "0x11"
+       ]
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "topics entries are null, a 32-byte hash or a list of them"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: plain value transfer",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+     ]
+    },
+    "expect": {
+     "status": 200,
+     "send": true
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: USDC transfer",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f901036401010282fde894ddafbb505ad214d7b80b1f830fccc89b60fb7a8380b844a9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40f85bf85994ddafbb505ad214d7b80b1f830fccc89b60fb7a83f842a00000000000000000000000000000000000000000000000000000000000000001a0abababababababababababababababababababababababababababababababab01a055bd016ee7051f8fe8b87702bb2cdab5187945805a7b5f06674146a9d7c526ada0243c5a38cb773803851e68a3cb7a5f792a6b8837b4c8e1bec2539807b6010cba"
+     ]
+    },
+    "expect": {
+     "status": 200,
+     "send": true
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: allowlisted write selector",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8876404010283015f90940289b43ca55247be0db4205f0df20ee62835761780a4222222220000000000000000000000000000000000000000000000000000000000000000c080a0de56fafad438746c920b12a48308403c5c406a8e455a4f27e38b191816bf20f2a04a8ebd01a663b3469f6d9a3b0ddb95dc3634a074cc0991bdca2c7c543eda6854"
+     ]
+    },
+    "expect": {
+     "status": 200,
+     "send": true
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: write selector of a byConfigKey contract",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8676404010283015f909400000000000000000000000000000000000000a1808444444444c001a0810fbf7784118a018f48ad7977cdcd888551b554cdd80713fb417302d80bf8b4a04983560c89f7fb3140b256b23f61535a85b475e54b6426bd5dc2f0acf040ebed"
+     ]
+    },
+    "expect": {
+     "status": 200,
+     "send": true
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: read selector is not a write",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8676404010283015f90940289b43ca55247be0db4205f0df20ee628357617808411111111c001a010484601b840d31374d84d2f6ab050b2c4bc21ab9f3708e049483210113c230fa02e8870ea0c01a8df93114154bea50568efc7cc5039d742b5b263cd7b97507b7a"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: USDC approve",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8a86404010283015f9094ddafbb505ad214d7b80b1f830fccc89b60fb7a8380b844095ea7b300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c001a0a310ea7005f1afe031aeb383a80a48677b4c981dda11bf857d2cb71d7a2aa8b0a005d2ed72cc08caee63f6dd4553826d4bc85255581791b8e5769e604262a5dec4"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: address not allowlisted",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f8666403010282c35094000000000000000000000000000000000000dead808412345678c080a018953df92ecc75bb160b96844df154db352268145f1a4f867e8bc37dd0a98e26a00a187a17c2f9dfc34d17a0150d259f2bb029102d5cead0ba9783fa85e06c89ce"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: contract creation",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f85464800101830186a08080856080604052c001a0d80cdcc691aee14b84f1b207d5bec5c8dc7e6627843420df618c0c79c970459ea035e32dc74f275765e1e972ed017c0a29881aa43f0c8e537fc586342869f0f936"
+     ]
+    },
+    "expect": {
+     "status": 403,
+     "error": "contract creation is not allowed"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: chain 1 transaction on chain 100",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x02f86001808080809400000000000000000000000000000000000000018000c080a0ea1634f4ec20c24284d85c157d52e5ea1c682eae5e19ce9193250aeced3d7fdba04f25b5b436688c7c0a466155f3c7851ee0e3704a0af583ed7432cf708d205980"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "the transaction is for another chain"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: legacy transaction",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0xf8608001825208940000000000000000000000000000000000000002018081eba084c5627440fe69a7b86b8339064c96b0e9f72029373ce8c19500c92c037f1503a01cd9ba5ac609d6e7ff35fcde47472e3da534bab6bcbcd6744faab4c4162f53a7"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "only type-2 (EIP-1559) transactions are accepted"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: type-1 transaction",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      "0x01f8606480018252089400000000000000000000000000000000000000020180c080a03006778b92e1ecaa6006ef9108462bdb351017a025a64cfc691e796a817b6d6c9f539c8349f370c107ddd9ff8b178c4a24e0dbe2063e1fadcbdbf7058254de56"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "only type-2 (EIP-1559) transactions are accepted"
+    }
+   },
+   {
+    "name": "eth_sendRawTransaction: not a string",
+    "body": {
+     "chain": 100,
+     "method": "eth_sendRawTransaction",
+     "params": [
+      {
+       "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+      }
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_sendRawTransaction takes [raw transaction]"
+    }
+   },
+   {
+    "name": "batch of 20 reads",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     }
+    ],
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "batch of 21 reads",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_blockNumber",
+      "params": []
+     }
+    ],
+    "expect": {
+     "status": 400,
+     "error": "a batch holds at most 20 calls"
+    }
+   },
+   {
+    "name": "empty batch",
+    "body": [],
+    "expect": {
+     "status": 400,
+     "error": "empty batch"
+    }
+   },
+   {
+    "name": "batch over two chains",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_chainId",
+      "params": []
+     },
+     {
+      "chain": 1,
+      "method": "eth_chainId",
+      "params": []
+     }
+    ],
+    "expect": {
+     "status": 400,
+     "error": "all calls of a batch must use the same chain"
+    }
+   },
+   {
+    "name": "batch with a raw transaction",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_chainId",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_sendRawTransaction",
+      "params": [
+       "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+      ]
+     }
+    ],
+    "expect": {
+     "status": 400,
+     "error": "eth_sendRawTransaction cannot be batched"
+    }
+   },
+   {
+    "name": "batch with one refused call",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_chainId",
+      "params": []
+     },
+     {
+      "chain": 100,
+      "method": "eth_call",
+      "params": [
+       {
+        "to": "0x000000000000000000000000000000000000dEaD",
+        "data": "0x11111111"
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "status": 403,
+     "error": "contract or function not allowed"
+    }
+   },
+   {
+    "name": "batch item that is a list",
+    "body": [
+     [
+      {
+       "chain": 100,
+       "method": "eth_chainId",
+       "params": []
+      }
+     ]
+    ],
+    "expect": {
+     "status": 400,
+     "error": "each call is an object {chain, method, params}"
+    }
+   },
+   {
+    "name": "body is a string",
+    "body": "eth_chainId",
+    "expect": {
+     "status": 400,
+     "error": "body must be a call object or a list of them"
+    }
+   },
+   {
+    "name": "params as an empty object",
+    "body": {
+     "chain": 100,
+     "method": "eth_chainId",
+     "params": {}
+    },
+    "expect": {
+     "status": 400,
+     "error": "params must be a list"
+    }
+   },
+   {
+    "name": "params as an object with list-like keys",
+    "body": {
+     "chain": 100,
+     "method": "eth_getBalance",
+     "params": {
+      "0": "0x000000000000000000000000000000000000dEaD"
+     }
+    },
+    "expect": {
+     "status": 400,
+     "error": "params must be a list"
+    }
+   },
+   {
+    "name": "eth_call with an empty list as the call object",
+    "body": {
+     "chain": 100,
+     "method": "eth_call",
+     "params": [
+      []
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_call takes [call object, block]"
+    }
+   },
+   {
+    "name": "eth_getLogs with an empty list as the filter",
+    "body": {
+     "chain": 100,
+     "method": "eth_getLogs",
+     "params": [
+      []
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "eth_getLogs takes [filter]"
+    }
+   },
+   {
+    "name": "eth_feeHistory with a block count written 5.0",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      5.0,
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "eth_feeHistory with a block count of 2.5",
+    "body": {
+     "chain": 100,
+     "method": "eth_feeHistory",
+     "params": [
+      2.5,
+      "latest"
+     ]
+    },
+    "expect": {
+     "status": 400,
+     "error": "blockCount must be between 1 and 1024"
+    }
+   },
+   {
+    "name": "chain written 100.0",
+    "body": {
+     "chain": 100.0,
+     "method": "eth_chainId",
+     "params": []
+    },
+    "expect": {
+     "status": 200
+    }
+   },
+   {
+    "name": "chain 100.5",
+    "body": {
+     "chain": 100.5,
+     "method": "eth_chainId",
+     "params": []
+    },
+    "expect": {
+     "status": 400,
+     "error": "chain must be a chain id number"
+    }
+   },
+   {
+    "name": "batch with a null item",
+    "body": [
+     {
+      "chain": 100,
+      "method": "eth_chainId",
+      "params": []
+     },
+     null
+    ],
+    "expect": {
+     "status": 400,
+     "error": "each call is an object {chain, method, params}"
+    }
+   }
+  ]
+ },
+ "rlp": {
+  "valid": [
+   {
+    "name": "value transfer on chain 100",
+    "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "expect": {
+     "type": 2,
+     "chainId": 100,
+     "nonce": "0x7",
+     "maxPriorityFeePerGas": "0x3b9aca00",
+     "maxFeePerGas": "0xb2d05e00",
+     "gas": "0x5208",
+     "to": "0x000000000000000000000000000000000000beef",
+     "value": "0xde0b6b3a7640000",
+     "data": "0x",
+     "accessList": [],
+     "yParity": 1,
+     "r": "0x65daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9df",
+     "s": "0x57ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d"
+    },
+    "hash": "0xf5a18af764631db629c807d854e4fada733f15e8aaaddbcfbb6d5d426c5c8f00"
+   },
+   {
+    "name": "USDC transfer with an access list",
+    "raw": "0x02f901036401010282fde894ddafbb505ad214d7b80b1f830fccc89b60fb7a8380b844a9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40f85bf85994ddafbb505ad214d7b80b1f830fccc89b60fb7a83f842a00000000000000000000000000000000000000000000000000000000000000001a0abababababababababababababababababababababababababababababababab01a055bd016ee7051f8fe8b87702bb2cdab5187945805a7b5f06674146a9d7c526ada0243c5a38cb773803851e68a3cb7a5f792a6b8837b4c8e1bec2539807b6010cba",
+    "expect": {
+     "type": 2,
+     "chainId": 100,
+     "nonce": "0x1",
+     "maxPriorityFeePerGas": "0x1",
+     "maxFeePerGas": "0x2",
+     "gas": "0xfde8",
+     "to": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
+     "value": "0x0",
+     "data": "0xa9059cbb000000000000000000000000111111111111111111111111111111111111111100000000000000000000000000000000000000000000000000000000004c4b40",
+     "accessList": [
+      {
+       "address": "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83",
+       "storageKeys": [
+        "0x0000000000000000000000000000000000000000000000000000000000000001",
+        "0xabababababababababababababababababababababababababababababababab"
+       ]
+      }
+     ],
+     "yParity": 1,
+     "r": "0x55bd016ee7051f8fe8b87702bb2cdab5187945805a7b5f06674146a9d7c526ad",
+     "s": "0x243c5a38cb773803851e68a3cb7a5f792a6b8837b4c8e1bec2539807b6010cba"
+    },
+    "hash": "0xb189babd05960a83d60b76bd5187e9af4160e01b547b49bce67aecc518e8b6c8"
+   },
+   {
+    "name": "contract creation",
+    "raw": "0x02f85464800101830186a08080856080604052c001a0d80cdcc691aee14b84f1b207d5bec5c8dc7e6627843420df618c0c79c970459ea035e32dc74f275765e1e972ed017c0a29881aa43f0c8e537fc586342869f0f936",
+    "expect": {
+     "type": 2,
+     "chainId": 100,
+     "nonce": "0x0",
+     "maxPriorityFeePerGas": "0x1",
+     "maxFeePerGas": "0x1",
+     "gas": "0x186a0",
+     "to": null,
+     "value": "0x0",
+     "data": "0x6080604052",
+     "accessList": [],
+     "yParity": 1,
+     "r": "0xd80cdcc691aee14b84f1b207d5bec5c8dc7e6627843420df618c0c79c970459e",
+     "s": "0x35e32dc74f275765e1e972ed017c0a29881aa43f0c8e537fc586342869f0f936"
+    },
+    "hash": "0xb77551e8ff89eb52fa0ff2eead2a5701decf890d6149bc0ae0d887f1635cb811"
+   },
+   {
+    "name": "chain 1, zero nonce, zero fees, zero value",
+    "raw": "0x02f86001808080809400000000000000000000000000000000000000018000c080a0ea1634f4ec20c24284d85c157d52e5ea1c682eae5e19ce9193250aeced3d7fdba04f25b5b436688c7c0a466155f3c7851ee0e3704a0af583ed7432cf708d205980",
+    "expect": {
+     "type": 2,
+     "chainId": 1,
+     "nonce": "0x0",
+     "maxPriorityFeePerGas": "0x0",
+     "maxFeePerGas": "0x0",
+     "gas": "0x0",
+     "to": "0x0000000000000000000000000000000000000001",
+     "value": "0x0",
+     "data": "0x00",
+     "accessList": [],
+     "yParity": 0,
+     "r": "0xea1634f4ec20c24284d85c157d52e5ea1c682eae5e19ce9193250aeced3d7fdb",
+     "s": "0x4f25b5b436688c7c0a466155f3c7851ee0e3704a0af583ed7432cf708d205980"
+    },
+    "hash": "0xe1bf014a1ebed903d59bb36482c086f9835b5a269402fbb9e283003120c397ad"
+   },
+   {
+    "name": "maximum value, long data, chain 10200",
+    "raw": "0x02f910d18227d8850100000000a08000000000000000000000000000000000000000000000000000000000000000a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8401c9c38094000000000000000000000000000000000000deada0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb910045a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5ac080a0283513e235b3be31237e3c5f968ef01c5822321f41a641ec4572d7c68b30a2cea0585c1cd20392b335d7e9a6f8108581ec7598b9aae7ecebc3a347ae088714301e",
+    "expect": {
+     "type": 2,
+     "chainId": 10200,
+     "nonce": "0x100000000",
+     "maxPriorityFeePerGas": "0x8000000000000000000000000000000000000000000000000000000000000000",
+     "maxFeePerGas": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "gas": "0x1c9c380",
+     "to": "0x000000000000000000000000000000000000dead",
+     "value": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "data": "0x5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+     "accessList": [],
+     "yParity": 0,
+     "r": "0x283513e235b3be31237e3c5f968ef01c5822321f41a641ec4572d7c68b30a2ce",
+     "s": "0x585c1cd20392b335d7e9a6f8108581ec7598b9aae7ecebc3a347ae088714301e"
+    },
+    "hash": "0x8203778c7e1c887fe64eae4ac15d1b42f9f773673faee885e9e8a86c3cd211df"
+   },
+   {
+    "name": "contract call to an address that is never allowlisted",
+    "raw": "0x02f8666403010282c35094000000000000000000000000000000000000dead808412345678c080a018953df92ecc75bb160b96844df154db352268145f1a4f867e8bc37dd0a98e26a00a187a17c2f9dfc34d17a0150d259f2bb029102d5cead0ba9783fa85e06c89ce",
+    "expect": {
+     "type": 2,
+     "chainId": 100,
+     "nonce": "0x3",
+     "maxPriorityFeePerGas": "0x1",
+     "maxFeePerGas": "0x2",
+     "gas": "0xc350",
+     "to": "0x000000000000000000000000000000000000dead",
+     "value": "0x0",
+     "data": "0x12345678",
+     "accessList": [],
+     "yParity": 0,
+     "r": "0x18953df92ecc75bb160b96844df154db352268145f1a4f867e8bc37dd0a98e26",
+     "s": "0xa187a17c2f9dfc34d17a0150d259f2bb029102d5cead0ba9783fa85e06c89ce"
+    },
+    "hash": "0x8167fb1097a8e5321e09725768596e320cbcff79ff3caf5d16087d35a5da7f3a"
+   }
+  ],
+  "invalid": [
+   {
+    "name": "legacy transaction",
+    "raw": "0xf8608001825208940000000000000000000000000000000000000002018081eba084c5627440fe69a7b86b8339064c96b0e9f72029373ce8c19500c92c037f1503a01cd9ba5ac609d6e7ff35fcde47472e3da534bab6bcbcd6744faab4c4162f53a7",
+    "error": "only type-2 (EIP-1559) transactions are accepted"
+   },
+   {
+    "name": "type-1 transaction",
+    "raw": "0x01f8606480018252089400000000000000000000000000000000000000020180c080a03006778b92e1ecaa6006ef9108462bdb351017a025a64cfc691e796a817b6d6c9f539c8349f370c107ddd9ff8b178c4a24e0dbe2063e1fadcbdbf7058254de56",
+    "error": "only type-2 (EIP-1559) transactions are accepted"
+   },
+   {
+    "name": "not hex",
+    "raw": "hello",
+    "error": "raw transaction must be 0x-prefixed hex"
+   },
+   {
+    "name": "odd number of hex digits",
+    "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88",
+    "error": "raw transaction must be 0x-prefixed hex"
+   },
+   {
+    "name": "empty",
+    "raw": "0x",
+    "error": "raw transaction must be 0x-prefixed hex"
+   },
+   {
+    "name": "trailing byte",
+    "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d00",
+    "error": "trailing bytes after the transaction"
+   },
+   {
+    "name": "truncated",
+    "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea8",
+    "error": "RLP list truncated"
+   },
+   {
+    "name": "type byte only",
+    "raw": "0x02",
+    "error": "RLP item truncated"
+   },
+   {
+    "name": "eleven items",
+    "raw": "0x02f8516407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9df",
+    "error": "a type-2 transaction is a list of 12 items"
+   },
+   {
+    "name": "chain id with a leading zero",
+    "raw": "0x02f87482006407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "non-canonical RLP: leading zero in chainId"
+   },
+   {
+    "name": "value with a leading zero",
+    "raw": "0x02f8736407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef89000de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "non-canonical RLP: leading zero in value"
+   },
+   {
+    "name": "single byte wrapped in a string header",
+    "raw": "0x02f873816407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "non-canonical RLP: single byte below 0x80 in a string header"
+   },
+   {
+    "name": "long form for a short string",
+    "raw": "0x02f874b8016407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "non-canonical RLP: long form for a short item"
+   },
+   {
+    "name": "to of 19 bytes",
+    "raw": "0x02f8716407843b9aca0084b2d05e008252089311111111111111111111111111111111111111880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "to must be empty or 20 bytes"
+   },
+   {
+    "name": "yParity 2",
+    "raw": "0x02f8726407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c002a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "yParity must be 0 or 1"
+   },
+   {
+    "name": "accessList as a string",
+    "raw": "0x02f8746407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a76400008082123401a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "accessList must be a list"
+   },
+   {
+    "name": "list in the nonce field",
+    "raw": "0x02f87264c0843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "unexpected list in a transaction field"
+   },
+   {
+    "name": "chain id of 8 bytes",
+    "raw": "0x02f87a88010000000000000007843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080c001a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "chain id out of range"
+   },
+   {
+    "name": "storage key of 31 bytes",
+    "raw": "0x02f8a96407843b9aca0084b2d05e0082520894000000000000000000000000000000000000beef880de0b6b3a764000080f7f694ddafbb505ad214d7b80b1f830fccc89b60fb7a83e09f1111111111111111111111111111111111111111111111111111111111111101a065daea344756b0e6c49bc2d05839ed2ebcec144b82111af4acf25f73afb8c9dfa057ce6022a0ae6b9caa1d7a227eb007d6dd3c7ad4fd393a84b7bf6a9e96dea88d",
+    "error": "storage keys are 32 bytes"
+   }
+  ]
+ }
+}

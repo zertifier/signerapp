@@ -1,0 +1,204 @@
+<?php
+/**
+ * F3b: POST /signerapp/api/verify (docs/RESTORE-SPEC.md §4.2, D22, N-V3, I6).
+ * Nothing leaves the machine: upstreams are either never reached (bad input) or pointed at
+ * https://127.0.0.1, which vetted_ip() refuses before any connection (the test switch is off).
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/helpers.php';
+
+$srv = (string)getenv('PHPT_SRV');
+$api = $srv . '/signerapp-api';
+$tmp = dirname($srv) . '/tmp';
+
+function post_json(string $route, mixed $body, array $headers = []): array {
+    [$status, $h, $text] = http('POST', "/signerapp/api/$route", array_merge(['Content-Type: application/json'], $headers),
+        is_string($body) ? $body : json_encode($body));
+    return [$status, $h, json_decode($text, true), $text];
+}
+
+function test_cert(): array {
+    $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+    $csr = openssl_csr_new(['commonName' => 'f3b.test'], $key, ['digest_alg' => 'sha256']);
+    $x509 = openssl_csr_sign($csr, null, $key, 1, ['digest_alg' => 'sha256']);
+    openssl_x509_export($x509, $cert);
+    openssl_pkey_export($key, $keyPem);
+    return [$cert, $keyPem];
+}
+
+/** Rewrites every upstream of verify.json and endpoints.json in the assembled copy to https://127.0.0.1; returns a restore function. */
+function local_upstreams(string $api): callable {
+    $files = [$api . '/config.d/verify.json', $api . '/endpoints.json'];
+    $saved = array_map('file_get_contents', $files);
+    foreach ($files as $f) {
+        file_put_contents($f, preg_replace('#https://[A-Za-z0-9.-]+#', 'https://127.0.0.1', (string)file_get_contents($f)));
+    }
+    return static function () use ($files, $saved): void {
+        foreach ($files as $i => $f) {
+            file_put_contents($f, $saved[$i]);
+        }
+    };
+}
+
+test('op allowlist: unknown, missing or non-string op → 400', function () {
+    foreach ([['op' => 'nope'], new stdClass(), ['op' => ['bf-did']], ['op' => 'BF-DID'], ['op' => 'resolve']] as $body) {
+        [$s, , $j] = post_json('verify', $body);
+        eq(400, $s, json_encode($body));
+        eq('unknown op', $j['error'] ?? null);
+    }
+});
+
+test('the body must be a JSON object sent as application/json', function () {
+    [$s, , $j] = post_json('verify', '{"op":"health"}', ['Content-Type: text/plain']);
+    eq(415, $s, 'text/plain');
+    [$s, $h] = http('POST', '/signerapp/api/verify', ['Content-Type: application/x-www-form-urlencoded'], 'op=health');
+    eq(415, $s, 'form');
+    foreach (['not json', '[]', '["op","health"]', '"health"', '1'] as $raw) {
+        [$s, , $j] = post_json('verify', $raw);
+        eq(400, $s, $raw);
+        eq('body must be a JSON object', $j['error'] ?? null, $raw);
+    }
+});
+
+test('bf-did takes a did:web only → 400 otherwise', function () {
+    foreach (['did:key:z6Mk', 'https://zertifier.com', 'did:web:', 'did:web:UPPER.example', "did:web:a.example\n", 'did:web:a.example/../x', 'did:web:' . str_repeat('a', 260) . '.com', 12] as $did) {
+        [$s, , $j] = post_json('verify', ['op' => 'bf-did', 'did' => $did]);
+        eq(400, $s, var_export($did, true));
+        eq('did must be a did:web', $j['error'] ?? null);
+    }
+});
+
+test('bf-vc and bf-vp take a compact JWT only → 400 otherwise', function () {
+    foreach (['bf-vc', 'bf-vp'] as $op) {
+        foreach (['a.b', 'a.b.c.d', 'a.b.c ', 'a.b.=', '', str_repeat('a', 50000) . '.b.c', null] as $jwt) {
+            [$s, , $j] = post_json('verify', ['op' => $op, 'jwt' => $jwt]);
+            eq(400, $s, "$op " . var_export(substr((string)$jwt, 0, 20), true));
+            eq('jwt must be a compact JWT', $j['error'] ?? null);
+        }
+    }
+});
+
+test('node is an allowlist id, never a URL → 400 unknown node', function () {
+    foreach (['https://evil.example/v3', 'bf-nope', 'reg-lab-v2', 7, ['bf-lab-v3']] as $node) {
+        [$s, , $j] = post_json('verify', ['op' => 'bf-did', 'did' => 'did:web:zertifier.com', 'node' => $node]);
+        eq(400, $s, var_export($node, true));
+        eq('unknown node', $j['error'] ?? null);
+    }
+});
+
+test('resolve-trust-anchor takes PEM certificates only: a private key is refused (N-M1)', function () {
+    [$cert, $key] = test_cert();
+    $cases = [
+        $key => 'a private key must never be sent: send the public certificate chain only',
+        $cert . $key => 'a private key must never be sent: send the public certificate chain only',
+        str_replace('BEGIN PRIVATE KEY', 'BEGIN EC PRIVATE KEY', $key) => 'a private key must never be sent: send the public certificate chain only',
+        'hello' => 'no PEM certificate found',
+        "junk\n" . $cert => 'only PEM certificates are accepted',
+        "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n" => 'a certificate does not parse',
+        str_repeat($cert, 11) => 'at most 10 certificates',
+    ];
+    foreach ($cases as $pem => $msg) {
+        [$s, , $j] = post_json('verify', ['op' => 'resolve-trust-anchor', 'certs' => $pem]);
+        eq(400, $s, $msg);
+        eq($msg, $j['error'] ?? null);
+    }
+    [$s, , $j] = post_json('verify', ['op' => 'resolve-trust-anchor', 'certs' => ['x']]);
+    eq(400, $s);
+    eq('certs must be a PEM certificate chain', $j['error'] ?? null);
+});
+
+test('without node every allowlisted node is asked (n/m: total = allowlist size, N-V3); results name the host, never a URL from the page', function () use ($api) {
+    $restore = local_upstreams($api);
+    try {
+        [$s, , $j] = post_json('verify', ['op' => 'bf-did', 'did' => 'did:web:zertifier.com']);
+        eq(200, $s);
+        eq('bf-did', $j['op']);
+        eq(3, $j['total']);
+        eq(['bf-lab-v3', 'bf-pfalzkom-v3', 'bf-circular-v3'], array_column($j['results'], 'id'));
+        foreach ($j['results'] as $r) {
+            eq('127.0.0.1', $r['upstream']);
+            eq(0, $r['status']);
+            eq(false, $r['ok']);
+            eq('host resolves to a non-public address', $r['error']);
+        }
+        ok(preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $j['checkedAt']) === 1, 'checkedAt');
+
+        [$s, , $j] = post_json('verify', ['op' => 'bf-vp', 'jwt' => 'a.b.c', 'node' => 'bf-pfalzkom-v3']);
+        eq(200, $s);
+        eq(['bf-pfalzkom-v3'], array_column($j['results'], 'id'), 'one node when named');
+
+        [$cert] = test_cert();
+        [$s, , $j] = post_json('verify', ['op' => 'resolve-trust-anchor', 'certs' => $cert]);
+        eq(200, $s);
+        eq(5, $j['total'], 'five Trust Anchor registries');
+
+        [$s, , $j] = post_json('verify', ['op' => 'trusted-issuers', 'node' => 'ignored']);
+        eq(200, $s);
+        eq(['reg-lab-v2'], array_column($j['results'], 'id'));
+    } finally {
+        $restore();
+    }
+});
+
+test('health: served from the 600 s cache, refreshed when stale, every notary/CH/BF/registry listed', function () use ($api, $tmp) {
+    $file = $tmp . '/signerapp-health.json';
+    $report = ['op' => 'health', 'checkedAt' => '2026-12-14T10:00:00Z', 'total' => 1, 'results' => [['kind' => 'notary', 'id' => 'x', 'name' => 'X', 'upstream' => 'x.example', 'status' => 200, 'ok' => true]]];
+    file_put_contents($file, json_encode(['at' => time() - 10, 'report' => $report]));
+    [$s, , $j] = post_json('verify', ['op' => 'health']);
+    eq(200, $s);
+    eq(true, $j['cached']);
+    eq($report['results'], $j['results'], 'the cached report as written');
+
+    // Stale: recomputed (upstreams local, so every check fails without a connection) and rewritten.
+    file_put_contents($file, json_encode(['at' => time() - 601, 'report' => $report]));
+    $restore = local_upstreams($api);
+    try {
+        [$s, , $j] = post_json('verify', ['op' => 'health']);
+    } finally {
+        $restore();
+    }
+    eq(200, $s);
+    eq(false, $j['cached']);
+    eq(14, $j['total'], '3 notaries + 3 Clearing Houses + 3 Basic Functions + 5 registries');
+    $kinds = array_count_values(array_column($j['results'], 'kind'));
+    eq(['notary' => 3, 'clearingHouse' => 3, 'basicFunctions' => 3, 'registry' => 5], $kinds);
+    foreach ($j['results'] as $r) {
+        eq(false, $r['ok']);
+        ok(!isset($r['data']) && !isset($r['text']), 'health carries no bodies');
+    }
+    $cached = json_decode((string)file_get_contents($file), true);
+    ok(is_int($cached['at']) && time() - $cached['at'] < 60, 'cache rewritten');
+    [$s, , $j2] = post_json('verify', ['op' => 'health']);
+    eq(true, $j2['cached']);
+    eq($j['results'], $j2['results']);
+});
+
+test('the four F3b scripts carry the same shared helper block (.cr/F3b.md)', function () use ($api) {
+    $blocks = [];
+    foreach (['verify', 'vat', 'mydid', 'probe'] as $name) {
+        $src = (string)file_get_contents("$api/$name.php");
+        $start = strpos($src, '// ---- F3b shared helpers');
+        $end = strpos($src, "\n// ---- ", $start + 10);
+        ok($start !== false && $end !== false, "$name.php has the block");
+        $blocks[$name] = substr($src, $start, $end - $start);
+    }
+    eq(1, count(array_unique($blocks)), 'identical');
+});
+
+test('rate limit: 20 per visitor per 10 minutes, after the input checks (I6)', function () {
+    $answers = [];
+    for ($i = 0; $i < 25; $i++) {
+        [$s, $h] = post_json('verify', ['op' => 'health']);
+        $answers[] = $s;
+        if ($s === 429) {
+            eq('600', $h['retry-after'] ?? null);
+            break;
+        }
+    }
+    ok(in_array(429, $answers, true), 'reaches 429');
+    ok(count(array_filter($answers, fn($s) => $s === 200)) <= 20, 'at most 20 answered');
+    [$s] = post_json('verify', ['op' => 'nope']);
+    eq(400, $s, 'bad input is still refused as such, not counted');
+});

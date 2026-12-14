@@ -1,0 +1,537 @@
+{
+ "_comment": "Owner: F3b. Upstream answers and the relay answers they must give, run against PHP (test/php/f3b_upstream_test.php: real curl to a loopback php -S, test/php/f3b_upstream_router.php) and the dev mirror (test/f3b-upstream.test.mjs: the same answers from a stubbed fetch). 'upstream': the longest key that '<host><path>[?query]' ends with answers. Expected 'upstream' fields name the configured host (PHP: 127.0.0.1); checkedAt is checked for its format and left out. {\"$repeat\": [s, n]} is s repeated n times.",
+ "cases": [
+  {
+   "name": "verify bf-did: per node a JSON answer, a non-JSON answer as text, and a body cut short after the status line as an error (never a short answer, I10)",
+   "route": "verify",
+   "body": {
+    "op": "bf-did",
+    "did": "did:web:zertifier.com"
+   },
+   "upstream": {
+    "basic-functions.lab.gaia-x.eu/v3/api/did/did%3Aweb%3Azertifier.com/verification": {
+     "status": 200,
+     "json": {
+      "valid": true
+     }
+    },
+    "basic-functions.pfalzkom-gxdch.de/v3/api/did/did%3Aweb%3Azertifier.com/verification": {
+     "status": 502,
+     "headers": {
+      "Content-Type": "text/html"
+     },
+     "body": "<html>bad gateway</html>"
+    },
+    "circularsolution.services/gxdch/basic-functions/v3/api/did/did%3Aweb%3Azertifier.com/verification": {
+     "status": 200,
+     "body": "x",
+     "repeat": 100,
+     "mode": "cut"
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "op": "bf-did",
+     "total": 3,
+     "results": [
+      {
+       "id": "bf-lab-v3",
+       "name": "Gaia-X Lab",
+       "upstream": "basic-functions.lab.gaia-x.eu",
+       "status": 200,
+       "ok": true,
+       "data": {
+        "valid": true
+       }
+      },
+      {
+       "id": "bf-pfalzkom-v3",
+       "name": "Pfalzkom",
+       "upstream": "basic-functions.pfalzkom-gxdch.de",
+       "status": 502,
+       "ok": false,
+       "text": "<html>bad gateway</html>"
+      },
+      {
+       "id": "bf-circular-v3",
+       "name": "Circular Solution Services",
+       "upstream": "circularsolution.services",
+       "status": 0,
+       "ok": false,
+       "error": "upstream request failed"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "verify bf-vc: the JWT is the POST body with its media type, no Authorization",
+   "route": "verify",
+   "body": {
+    "op": "bf-vc",
+    "jwt": "h.p.s",
+    "node": "bf-lab-v3"
+   },
+   "upstream": {
+    "basic-functions.lab.gaia-x.eu/v3/api/jwt/compliance-verification": {
+     "status": 200,
+     "echo": true
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "op": "bf-vc",
+     "total": 1,
+     "results": [
+      {
+       "id": "bf-lab-v3",
+       "name": "Gaia-X Lab",
+       "upstream": "basic-functions.lab.gaia-x.eu",
+       "status": 200,
+       "ok": true,
+       "data": {
+        "method": "POST",
+        "contentType": "application/vc+jwt",
+        "authorization": null,
+        "body": "h.p.s"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "verify bf-vp: an empty 2xx body is data null",
+   "route": "verify",
+   "body": {
+    "op": "bf-vp",
+    "jwt": "h.p.s",
+    "node": "bf-pfalzkom-v3"
+   },
+   "upstream": {
+    "basic-functions.pfalzkom-gxdch.de/v3/api/jwt/signature-validation": {
+     "status": 200,
+     "body": ""
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "op": "bf-vp",
+     "total": 1,
+     "results": [
+      {
+       "id": "bf-pfalzkom-v3",
+       "name": "Pfalzkom",
+       "upstream": "basic-functions.pfalzkom-gxdch.de",
+       "status": 200,
+       "ok": true,
+       "data": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "verify trusted-issuers: an answer above 256 KiB is refused, not cut",
+   "route": "verify",
+   "body": {
+    "op": "trusted-issuers"
+   },
+   "upstream": {
+    "registry.lab.gaia-x.eu/v2/api/trusted-issuers": {
+     "status": 200,
+     "body": "z",
+     "repeat": 270000
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "op": "trusted-issuers",
+     "total": 1,
+     "results": [
+      {
+       "id": "reg-lab-v2",
+       "name": "Gaia-X Lab Registry v2",
+       "upstream": "registry.lab.gaia-x.eu",
+       "status": 0,
+       "ok": false,
+       "error": "upstream response too large"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "vat: VIES valid with userError VALID is the answer (source vies); hidden fields are null",
+   "route": "vat",
+   "body": {
+    "countryCode": "ES",
+    "number": "B05303755"
+   },
+   "upstream": {
+    "/taxation_customs/vies/rest-api/check-vat-number": {
+     "status": 200,
+     "json": {
+      "valid": true,
+      "userError": "VALID",
+      "name": " ACME SL ",
+      "address": "---"
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "valid": true,
+     "name": "ACME SL",
+     "address": null,
+     "source": "vies",
+     "upstream": "ec.europa.eu"
+    }
+   }
+  },
+  {
+   "name": "vat: VIES valid:false with userError MS_UNAVAILABLE is VIES down, not 'invalid' → vatcomply",
+   "route": "vat",
+   "body": {
+    "countryCode": "ES",
+    "number": "B05303755"
+   },
+   "upstream": {
+    "/taxation_customs/vies/rest-api/check-vat-number": {
+     "status": 200,
+     "json": {
+      "valid": false,
+      "userError": "MS_UNAVAILABLE",
+      "name": "---"
+     }
+    },
+    "/vat?vat_number=ESB05303755": {
+     "status": 200,
+     "json": {
+      "valid": true,
+      "name": "ACME SL",
+      "address": "Calle 1, Madrid"
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "valid": true,
+     "name": "ACME SL",
+     "address": "Calle 1, Madrid",
+     "source": "vatcomply",
+     "upstream": "api.vatcomply.com"
+    }
+   }
+  },
+  {
+   "name": "vat: a VIES body cut short → vatcomply",
+   "route": "vat",
+   "body": {
+    "countryCode": "ES",
+    "number": "B05303755"
+   },
+   "upstream": {
+    "/taxation_customs/vies/rest-api/check-vat-number": {
+     "status": 200,
+     "body": "x",
+     "repeat": 100,
+     "mode": "cut"
+    },
+    "/vat?vat_number=ESB05303755": {
+     "status": 200,
+     "json": {
+      "valid": false
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "valid": false,
+     "name": null,
+     "address": null,
+     "source": "vatcomply",
+     "upstream": "api.vatcomply.com"
+    }
+   }
+  },
+  {
+   "name": "vat: VIES refusing the request (INVALID_INPUT) is 502 with its code, no fallback",
+   "route": "vat",
+   "body": {
+    "countryCode": "ES",
+    "number": "B05303755"
+   },
+   "upstream": {
+    "/taxation_customs/vies/rest-api/check-vat-number": {
+     "status": 400,
+     "json": {
+      "errorWrappers": [
+       {
+        "error": "INVALID_INPUT"
+       }
+      ]
+     }
+    },
+    "/vat?vat_number=ESB05303755": {
+     "status": 200,
+     "json": {
+      "valid": true
+     }
+    }
+   },
+   "expect": {
+    "status": 502,
+    "json": {
+     "error": "VIES did not check the number (HTTP 400, INVALID_INPUT)"
+    }
+   }
+  },
+  {
+   "name": "mydid: the public chain goes as a multipart 'file'; a did:web answer gives its did.json",
+   "route": "mydid",
+   "pem": "zertifier-cert.pem",
+   "headers": {
+    "Content-Type": "application/x-pem-file",
+    "X-Consent": "mydid-upload"
+   },
+   "upstream": {
+    "/generate_did": {
+     "status": 200,
+     "json": {
+      "did": "did:web:example.com"
+     },
+     "multipartCert": true
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "did": "did:web:example.com",
+     "didDocumentUrl": "https://example.com/.well-known/did.json",
+     "upstream": "mydid.info"
+    }
+   }
+  },
+  {
+   "name": "mydid: an answer cut short is 502 'upstream request failed'",
+   "route": "mydid",
+   "pem": "zertifier-cert.pem",
+   "headers": {
+    "Content-Type": "application/x-pem-file",
+    "X-Consent": "mydid-upload"
+   },
+   "upstream": {
+    "/generate_did": {
+     "status": 200,
+     "body": "x",
+     "repeat": 100,
+     "mode": "cut"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "json": {
+     "error": "upstream request failed"
+    }
+   }
+  },
+  {
+   "name": "probe endpoint GET /: status, the selected headers only (no set-cookie), the whole short body",
+   "route": "probe",
+   "body": {
+    "op": "endpoint",
+    "node": "empower-x",
+    "path": "/"
+   },
+   "upstream": {
+    "/": {
+     "status": 200,
+     "json": {
+      "status": "ok"
+     },
+     "headers": {
+      "Set-Cookie": "a=b",
+      "X-Secret": "s"
+     }
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json",
+      "content-length": "15"
+     },
+     "bodyExcerpt": "{\"status\":\"ok\"}",
+     "truncated": false,
+     "upstream": "node.empower-x.io"
+    }
+   }
+  },
+  {
+   "name": "probe endpoint 401 with WWW-Authenticate: the first 4 KiB, truncated",
+   "route": "probe",
+   "body": {
+    "op": "endpoint",
+    "node": "empower-x",
+    "path": "/api/services/initialize?documentId=did:op:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&serviceId=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&consumerAddress=0xcccccccccccccccccccccccccccccccccccccccc&fileIndex=0"
+   },
+   "upstream": {
+    "/api/services/initialize?documentId=did:op:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef&serviceId=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&consumerAddress=0xcccccccccccccccccccccccccccccccccccccccc&fileIndex=0": {
+     "status": 401,
+     "headers": {
+      "WWW-Authenticate": "Bearer realm=\"ocean\""
+     },
+     "body": "y",
+     "repeat": 10000
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "status": 401,
+     "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "content-length": "10000",
+      "www-authenticate": "Bearer realm=\"ocean\""
+     },
+     "bodyExcerpt": {
+      "$repeat": [
+       "y",
+       4096
+      ]
+     },
+     "truncated": true,
+     "upstream": "node.empower-x.io"
+    }
+   }
+  },
+  {
+   "name": "probe endpoint with a bearer: forwarded as Authorization, nothing else added",
+   "route": "probe",
+   "body": {
+    "op": "endpoint",
+    "node": "empower-x",
+    "path": "/",
+    "bearer": "h.p.s"
+   },
+   "upstream": {
+    "/": {
+     "status": 200,
+     "echo": true
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json",
+      "content-length": "76"
+     },
+     "bodyExcerpt": "{\"method\":\"GET\",\"contentType\":null,\"authorization\":\"Bearer h.p.s\",\"body\":\"\"}",
+     "truncated": false,
+     "upstream": "node.empower-x.io"
+    }
+   }
+  },
+  {
+   "name": "probe endpoint HEAD: headers only, no body read",
+   "route": "probe",
+   "body": {
+    "op": "endpoint",
+    "node": "empower-x",
+    "path": "/",
+    "method": "HEAD"
+   },
+   "upstream": {
+    "/": {
+     "status": 200,
+     "body": "q",
+     "repeat": 5000
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "status": 200,
+     "headers": {
+      "content-type": "text/plain; charset=utf-8",
+      "content-length": "5000"
+     },
+     "bodyExcerpt": "",
+     "truncated": false,
+     "upstream": "node.empower-x.io"
+    }
+   }
+  },
+  {
+   "name": "probe endpoint: a body cut short after the status line is 502, never a short 200 (I10)",
+   "route": "probe",
+   "body": {
+    "op": "endpoint",
+    "node": "empower-x",
+    "path": "/"
+   },
+   "upstream": {
+    "/": {
+     "status": 200,
+     "body": "x",
+     "repeat": 100,
+     "mode": "cut"
+    }
+   },
+   "expect": {
+    "status": 502,
+    "json": {
+     "error": "upstream request failed"
+    }
+   }
+  },
+  {
+   "name": "probe ddo: up to 64 KiB of the DDO, truncated beyond",
+   "route": "probe",
+   "body": {
+    "op": "ddo",
+    "did": "did:op:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+   },
+   "upstream": {
+    "/api/aquarius/assets/ddo/did:op:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef": {
+     "status": 200,
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "body": "z",
+     "repeat": 70000
+    }
+   },
+   "expect": {
+    "status": 200,
+    "json": {
+     "status": 200,
+     "headers": {
+      "content-type": "application/json",
+      "content-length": "70000"
+     },
+     "bodyExcerpt": {
+      "$repeat": [
+       "z",
+       65536
+      ]
+     },
+     "truncated": true,
+     "upstream": "node.empower-x.io"
+    }
+   }
+  }
+ ]
+}

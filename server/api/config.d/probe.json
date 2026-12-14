@@ -1,5 +1,26 @@
 {
-  "_comment": "Owner: F3b. Placeholder created by INT-A (wave 0); F3b fills the probe section (docs/RESTORE-SPEC.md §4.2).",
-  "public": {},
-  "private": {}
+  "_comment": "Owner: F3b. POST /signerapp/api/probe op=endpoint (docs/RESTORE-SPEC.md §4.2, D24): the data provider nodes the page may test, each with the only paths (path + query, anchored regular expressions) it may request: the node root, the anonymous initialize of one asset service (the step an ODRL policy server gates; it returns no dataset bytes, unlike download or computeResult) with a fixed query shape, and public asset metadata. Widen only when a screen needs more. The page names a node by id; its base URL stays here. Public: ids and names only.",
+  "public": {
+    "probe": {
+      "providerNodes": [
+        { "id": "empower-x", "name": "EMPOWER-X Ocean node" }
+      ]
+    }
+  },
+  "private": {
+    "probe": {
+      "providerNodes": [
+        {
+          "id": "empower-x",
+          "name": "EMPOWER-X Ocean node",
+          "base": "https://node.empower-x.io",
+          "paths": [
+            "^/$",
+            "^/api/services/initialize\\?documentId=did:ope?:[0-9a-f]{64}&serviceId=[0-9a-f]{1,128}&consumerAddress=0x[0-9a-fA-F]{40}&fileIndex=[0-9]{1,3}$",
+            "^/api/aquarius/assets/(ddo|metadata)/did:ope?:[0-9a-f]{64}$"
+          ]
+        }
+      ]
+    }
+  }
 }

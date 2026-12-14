@@ -1,5 +1,8 @@
 {
-  "_comment": "Owner: F3c. Placeholder created by INT-A (wave 0); F3c fills the gas section (docs/RESTORE-SPEC.md §4.2, §4.4, D21).",
-  "public": {},
+  "_comment": "Owner: F3c. Gas request (docs/RESTORE-SPEC.md §4.2, D21, J24). features.gasRequest switches the in-app form on (the Portainer override may change it); the mail goes to GAS_REQUEST_TO, an environment variable of the contact pool, never to an address in this file. gasRequest.mailto: an e-mail address for the app's mailto: fallback, or null to hide it. Any address here is banned from the bundle by check-dist (the app reads it from /signerapp/api/config).",
+  "public": {
+    "features": { "gasRequest": false },
+    "gasRequest": { "mailto": null }
+  },
   "private": {}
 }

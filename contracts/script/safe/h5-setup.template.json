@@ -1,0 +1,80 @@
+{
+  "version": "1.0",
+  "chainId": "{{CHAIN_ID}}",
+  "createdAt": 0,
+  "meta": {
+    "name": "SignerApp H5: wire the DAO and configure EMPOWER-X / REGENAG-X",
+    "description": "DataSpaceRegistry.setDao(DataSpaceDao); configureSpace(empower-x, Authority mode, published agreement b9cf2f62…71e72, enabled); configureSpace(regenag-x, Authority mode, sha256 of his inline text, disabled until a published agreement exists). Fill with script/safe/fill-safe-batch.mjs; review every value in the Safe before signing.",
+    "txBuilderVersion": "1.16.5",
+    "createdFromSafeAddress": "{{SAFE}}",
+    "createdFromOwnerAddress": "",
+    "checksum": ""
+  },
+  "transactions": [
+    {
+      "to": "{{DATA_SPACE_REGISTRY}}",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [{ "internalType": "address", "name": "dao_", "type": "address" }],
+        "name": "setDao",
+        "payable": false
+      },
+      "contractInputsValues": { "dao_": "{{DATA_SPACE_DAO}}" }
+    },
+    {
+      "to": "{{DATA_SPACE_REGISTRY}}",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          { "internalType": "bytes32", "name": "spaceId", "type": "bytes32" },
+          { "internalType": "address", "name": "authority", "type": "address" },
+          { "internalType": "bytes32", "name": "agreementSha256", "type": "bytes32" },
+          { "internalType": "string", "name": "agreementUri", "type": "string" },
+          { "internalType": "enum DataSpaceRegistry.AdmissionMode", "name": "mode", "type": "uint8" },
+          { "internalType": "string", "name": "authorityDid", "type": "string" },
+          { "internalType": "bool", "name": "enabled", "type": "bool" }
+        ],
+        "name": "configureSpace",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spaceId": "0x656d706f7765722d780000000000000000000000000000000000000000000000",
+        "authority": "{{AUTHORITY}}",
+        "agreementSha256": "0xb9cf2f62d40abcc779795335361b1f6ea8c4a7b9cfacf8ee91ea846190d71e72",
+        "agreementUri": "/agreements/Participation_Agreement_EMPOWER-X_EN.docx",
+        "mode": "0",
+        "authorityDid": "{{AUTHORITY_DID}}",
+        "enabled": "true"
+      }
+    },
+    {
+      "to": "{{DATA_SPACE_REGISTRY}}",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          { "internalType": "bytes32", "name": "spaceId", "type": "bytes32" },
+          { "internalType": "address", "name": "authority", "type": "address" },
+          { "internalType": "bytes32", "name": "agreementSha256", "type": "bytes32" },
+          { "internalType": "string", "name": "agreementUri", "type": "string" },
+          { "internalType": "enum DataSpaceRegistry.AdmissionMode", "name": "mode", "type": "uint8" },
+          { "internalType": "string", "name": "authorityDid", "type": "string" },
+          { "internalType": "bool", "name": "enabled", "type": "bool" }
+        ],
+        "name": "configureSpace",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spaceId": "0x726567656e61672d780000000000000000000000000000000000000000000000",
+        "authority": "{{AUTHORITY}}",
+        "agreementSha256": "{{REGENAG_X_AGREEMENT_SHA256}}",
+        "agreementUri": "inline:regenag-x",
+        "mode": "0",
+        "authorityDid": "{{AUTHORITY_DID}}",
+        "enabled": "false"
+      }
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import forge from 'node-forge';
 import { p256 } from '@noble/curves/p256';
 import { p384 } from '@noble/curves/p384';
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2';
 
 // Official Gaia-X Danube Trust Framework Constants (v3 + v2 compatible)
 // 067dcac5efd18c1927deb1ffed3feab6d0ad044c0a9a263e6d5d8bdc43224515 is the official accepted Clearing House terms hash
@@ -1932,29 +1933,170 @@ export function base64UrlToJson(b64Url) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md). INT-A stubs with the final signatures; F1
-// replaces them. createVcJwt above stays as it is for its callers and tests.
+// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md), F1. Additive: createVcJwt above is unchanged
+// for its callers and tests. These sign through a Signer (src/services/signer.js), so a key kept
+// as a non-extractable CryptoKey signs under exactly the same rules as a PEM loaded in the tab.
 
-const notImplementedYet = (name, ...args) => {
-  void args;
-  return new Error(`${name}: not implemented`);
+const SIGNER_ALGS = { 'P-256': 'ES256', 'P-384': 'ES384' };
+const VERIFY_ALGS = {
+  ES256: { importParams: { name: 'ECDSA', namedCurve: 'P-256' }, verifyParams: { name: 'ECDSA', hash: 'SHA-256' } },
+  ES384: { importParams: { name: 'ECDSA', namedCurve: 'P-384' }, verifyParams: { name: 'ECDSA', hash: 'SHA-384' } },
+  PS256: { importParams: { name: 'RSA-PSS', hash: 'SHA-256' }, verifyParams: { name: 'RSA-PSS', saltLength: 32 } }
 };
+const VC_TYPES = { 'vc+jwt': 'vc', 'vp+jwt': 'vp' };
+
+const jwkAlg = (jwk) => (jwk?.kty === 'EC' ? SIGNER_ALGS[jwk.crv] : jwk?.kty === 'RSA' ? 'PS256' : undefined);
+
+/**
+ * The certificate leaf's public JWK, after checking that `signer` holds that key (I2). Throws
+ * 'key does not match certificate' otherwise.
+ */
+function certificateJwkForSigner(signer, certPem) {
+  if (!signer || typeof signer.sign !== 'function' || !signer.publicJwk) throw new Error('No signer: load the certificate\'s private key first');
+  const certJwk = certPem ? extractJwkFromCertificate(certPem) : null;
+  if (!certJwk) throw new Error('Signing needs the X.509 certificate of the key');
+  const alg = jwkAlg(certJwk);
+  if (!alg) throw new Error('Unsupported certificate key: only P-256, P-384 and RSA keys can sign Gaia-X credentials');
+  if (!samePublicKey(signer.publicJwk, certJwk) || signer.alg !== alg) throw new Error('key does not match certificate');
+  return certJwk;
+}
+
+/** Same rule as createVcJwt: the issuer is did:web:<a domain the certificate names>, never a legacy set. */
+function requireOwnIssuer(issuerDid, certPem) {
+  if (typeof issuerDid !== 'string' || !issuerDid) throw new Error('Refusing to sign a credential without an issuer DID');
+  if (parseLegacyCredentialsDid(issuerDid)) {
+    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>`);
+  }
+  const own = parseCredentialsDid(issuerDid);
+  const certDomains = parseLeafCertificate(certPem).dnsNames;
+  const covers = (name, host) => name === host || (name.startsWith('*.') && host.endsWith(name.slice(1))
+    && /^[^.]+$/.test(host.slice(0, host.length - name.length + 1)));
+  if (!own || !certDomains.some(name => covers(name, own.domain))) {
+    throw new Error(`Refusing to sign as ${issuerDid}: not a credentials DID on a domain of the certificate (${certDomains.join(', ') || 'none'})`);
+  }
+}
+
+/** Verifies a compact JWS with a public JWK through WebCrypto (as a Clearing House would). */
+async function verifyCompactJws(jwt, jwk) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) throw new Error('WebCrypto is not available (the app must run over https)');
+  const parts = jwt.split('.');
+  const header = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0])));
+  const spec = VERIFY_ALGS[header.alg];
+  if (!spec || header.alg !== jwkAlg(jwk)) return false;
+  const publicJwk = jwk.kty === 'RSA' ? { kty: 'RSA', n: jwk.n, e: jwk.e } : { kty: 'EC', crv: jwk.crv, x: jwk.x, y: jwk.y };
+  const key = await subtle.importKey('jwk', publicJwk, spec.importParams, false, ['verify']);
+  return subtle.verify(spec.verifyParams, key, base64UrlToUint8Array(parts[2]), new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+}
+
+async function signAndVerify(signer, header, payload, certJwk) {
+  const signingInput = `${stringToBase64Url(JSON.stringify(header))}.${stringToBase64Url(JSON.stringify(payload))}`;
+  const signature = await signer.sign(new TextEncoder().encode(signingInput));
+  if (!(signature instanceof Uint8Array) || signature.length === 0) throw new Error('The signer returned no signature');
+  const jwt = `${signingInput}.${base64Url(signature)}`;
+  let ok;
+  try {
+    ok = await verifyCompactJws(jwt, certJwk);
+  } catch {
+    ok = false;
+  }
+  if (!ok) throw new Error('Self-check failed: the signature does not verify with the certificate key; nothing was signed');
+  return jwt;
+}
+
+const plainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * Same header and claims rules as createVcJwt, signed by a Signer (src/services/signer.js) whose
  * public JWK must be the certificate's; the result is verified with the certificate's JWK (I2).
- * @returns {Promise<string>}
+ * The issuer DID is payload.issuer; it must be did:web:<a domain of the certificate>.
+ * Header: { alg (from the key), typ, cty: 'vc'|'vp', iss: issuer, kid: kid || `${issuer}#X509-JWK` }.
+ * @returns {Promise<string>} the compact JWT
  */
 export async function createVcJwtWith({ signer, certPem, payload, kid, typ = 'vc+jwt' }) {
-  throw notImplementedYet('createVcJwtWith', signer, certPem, payload, kid, typ);
+  if (!plainObject(payload)) throw new Error('Nothing to sign');
+  const cty = VC_TYPES[typ];
+  if (!cty) throw new Error(`createVcJwtWith signs vc+jwt or vp+jwt credentials, not ${typ}`);
+  const certJwk = certificateJwkForSigner(signer, certPem);
+  const issuerDid = payload.issuer;
+  requireOwnIssuer(issuerDid, certPem);
+  const keyId = kid ?? `${issuerDid}#X509-JWK`;
+  if (typeof keyId !== 'string' || !keyId.startsWith(`${issuerDid}#`) || keyId.length === issuerDid.length + 1) {
+    throw new Error(`Refusing to sign with kid ${keyId}: it must be a key of ${issuerDid}`);
+  }
+  const header = { alg: signer.alg, typ, cty, iss: issuerDid, kid: keyId };
+  const body = JSON.parse(JSON.stringify(payload));
+  delete body.proof;
+  delete body._jwt;
+  return signAndVerify(signer, header, body, certJwk);
 }
 
-/** Compact JWS (publish authorisation, D20) signed by the certificate's key. @returns {Promise<string>} */
+/** The only JWS createJws signs: the publish authorisation of D20 / §4.4. */
+export const PUBLISH_JWS_TYP = 'signerapp-publish+jwt';
+const PUBLISH_CLAIMS = ['aud', 'exp', 'files', 'host', 'iat', 'jti'];
+const PUBLISH_MAX_LIFETIME_S = 300;
+const PUBLISH_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9.-]{0,120}$/;
+
+// §4.4 payload: {aud: https URL, host: a DNS name of the certificate (exact), iat, exp <= iat+300,
+// jti, files: {name: sha256 hex}}, nothing else.
+function requirePublishPayload(payload, certPem) {
+  const keys = Object.keys(payload).sort();
+  if (JSON.stringify(keys) !== JSON.stringify(PUBLISH_CLAIMS)) {
+    throw new Error(`A publish authorisation has exactly ${PUBLISH_CLAIMS.join(', ')}; got ${keys.join(', ') || 'nothing'}`);
+  }
+  const { aud, host, iat, exp, jti, files } = payload;
+  let audUrl;
+  try {
+    audUrl = typeof aud === 'string' ? new URL(aud) : null;
+  } catch {
+    audUrl = null;
+  }
+  if (!audUrl || audUrl.protocol !== 'https:' || audUrl.href !== aud) throw new Error('The publish authorisation aud must be an https URL');
+  const names = parseLeafCertificate(certPem).dnsNames;
+  if (typeof host !== 'string' || host !== host.toLowerCase() || !names.includes(host)) {
+    throw new Error(`The publish host ${host} is not a name of the certificate (${names.join(', ')})`);
+  }
+  if (!Number.isSafeInteger(iat) || !Number.isSafeInteger(exp) || iat <= 0 || exp <= iat || exp > iat + PUBLISH_MAX_LIFETIME_S) {
+    throw new Error(`The publish authorisation must be valid for at most ${PUBLISH_MAX_LIFETIME_S} s (integer iat < exp <= iat + ${PUBLISH_MAX_LIFETIME_S})`);
+  }
+  if (typeof jti !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(jti)) throw new Error('The publish authorisation needs a jti (8-128 base64url characters)');
+  if (!plainObject(files) || Object.keys(files).length === 0) throw new Error('The publish authorisation lists no files');
+  for (const [name, hash] of Object.entries(files)) {
+    if (!PUBLISH_FILE_NAME.test(name) || name.includes('..')) throw new Error(`Publish file name refused: ${JSON.stringify(name)}`);
+    if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) throw new Error(`The hash of ${name} must be a SHA-256 (lowercase hex)`);
+  }
+}
+
+/**
+ * Compact JWS for the publish authorisation (D20, §4.4) and nothing else: typ must be
+ * 'signerapp-publish+jwt' and the payload exactly {aud, host, iat, exp, jti, files}, with host a
+ * DNS name of the certificate and a lifetime of at most 300 s. Signed by the certificate's key,
+ * with the certificate chain in x5c so the relay can check the key and the domain. Credentials go
+ * through createVcJwtWith and its issuer rules.
+ * @returns {Promise<string>}
+ */
 export async function createJws({ signer, certPem, payload, typ }) {
-  throw notImplementedYet('createJws', signer, certPem, payload, typ);
+  if (typeof typ !== 'string' || !typ) throw new Error('createJws needs a typ');
+  if (/^(vc|vp)\+/i.test(typ) || /^(vc|vp)$/i.test(typ)) throw new Error('Credentials are signed with createVcJwtWith, not createJws');
+  if (typ !== PUBLISH_JWS_TYP) throw new Error(`createJws signs only the publish authorisation (${PUBLISH_JWS_TYP}), not ${typ}`);
+  if (!plainObject(payload)) throw new Error('Nothing to sign');
+  for (const claim of ['@context', 'credentialSubject', 'verifiableCredential', 'vc', 'vp']) {
+    if (claim in payload) throw new Error(`Refusing to sign a credential-shaped payload (${claim}) with createJws`);
+  }
+  const certJwk = certificateJwkForSigner(signer, certPem);
+  if (!Array.isArray(certJwk.x5c) || certJwk.x5c.length === 0) throw new Error('The certificate chain is missing');
+  requirePublishPayload(payload, certPem);
+  const header = { alg: signer.alg, typ, x5c: certJwk.x5c };
+  return signAndVerify(signer, header, JSON.parse(JSON.stringify(payload)), certJwk);
 }
 
-/** Lowercase hex SHA-256 of bytes or of a string's UTF-8. @returns {Promise<string>} */
+/** Lowercase hex SHA-256 of bytes (Uint8Array, ArrayBuffer or a view) or of a string's UTF-8. @returns {Promise<string>} */
 export async function sha256Hex(input) {
-  throw notImplementedYet('sha256Hex', input);
+  let bytes;
+  if (typeof input === 'string') bytes = new TextEncoder().encode(input);
+  else if (input instanceof Uint8Array) bytes = input;
+  else if (input instanceof ArrayBuffer) bytes = new Uint8Array(input);
+  else if (ArrayBuffer.isView(input)) bytes = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  else throw new Error('sha256Hex takes a string or bytes');
+  return Array.from(nobleSha256(bytes), b => b.toString(16).padStart(2, '0')).join('');
 }
