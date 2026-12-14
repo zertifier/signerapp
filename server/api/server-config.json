@@ -1,0 +1,21 @@
+{
+  "_comment": "SignerApp server configuration (docs/RESTORE-SPEC.md §4.1). Never bundled: the app reads the 'public' part from GET /signerapp/api/config; 'private' (upstreams) stays in PHP. Sections live in config.d/<section>.json (one owner each) and are merged over this file in name order by lib-config.php server_config(). Every URL origin and e-mail address in these files is banned from the app bundle by scripts/check-dist.mjs. A Portainer override (/srv/signerapp-config/override.json) may change only chains.<id>.contracts, chains.<id>.deployBlock and features.",
+  "public": {
+    "defaultChainId": 100,
+    "chains": {},
+    "features": { "publish": false, "gasRequest": false, "mydid": false, "deviceVault": false, "ens": false },
+    "gasRequest": { "mailto": null },
+    "dedicatedOrigin": null,
+    "spaces": {
+      "empower-x": {
+        "agreementUrl": "/agreements/Participation_Agreement_EMPOWER-X_EN.docx",
+        "agreementSha256": "b9cf2f62d40abcc779795335361b1f6ea8c4a7b9cfacf8ee91ea846190d71e72",
+        "published": true
+      },
+      "regenag-x": { "agreementUrl": null, "agreementSha256": null, "published": false }
+    },
+    "publish": { "sftp": false },
+    "oceanPortalUrl": null
+  },
+  "private": {}
+}

@@ -1,0 +1,25 @@
+{
+  "_comment": "INT-A (wave 0): invariants of every relay route that hold for the stubs and for their final versions: method check, origin check (I6), unknown routes, and HEAD's input validation. No case reaches an upstream.",
+  "cases": [
+    { "name": "config: POST is 405", "method": "POST", "path": "/signerapp/api/config", "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "GET" } } },
+    { "name": "rpc: GET is 405", "method": "GET", "path": "/signerapp/api/rpc", "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "POST" } } },
+    { "name": "verify: GET is 405", "method": "GET", "path": "/signerapp/api/verify", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "vat: GET is 405", "method": "GET", "path": "/signerapp/api/vat", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "mydid: GET is 405", "method": "GET", "path": "/signerapp/api/mydid", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "probe: GET is 405", "method": "GET", "path": "/signerapp/api/probe", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "publish: GET is 405", "method": "GET", "path": "/signerapp/api/publish", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "gas-request: GET is 405", "method": "GET", "path": "/signerapp/api/gas-request", "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "rpc: cross-site GET is 405 (method before origin)", "method": "GET", "path": "/signerapp/api/rpc", "headers": { "Sec-Fetch-Site": "cross-site" }, "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "POST" } } },
+    { "name": "config: cross-site POST is 405 (method before origin)", "method": "POST", "path": "/signerapp/api/config", "headers": { "Sec-Fetch-Site": "cross-site", "Content-Type": "application/json" }, "body": "{}", "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "GET" } } },
+    { "name": "gas-request: cross-site GET is 405 (method before origin)", "method": "GET", "path": "/signerapp/api/gas-request", "headers": { "Sec-Fetch-Site": "cross-site" }, "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "POST" } } },
+    { "name": "publish: foreign Origin GET is 405 (method before origin)", "method": "GET", "path": "/signerapp/api/publish", "headers": { "Origin": "https://evil.example" }, "expect": { "status": 405, "jsonKeys": ["error"] } },
+    { "name": "rpc: cross-site is 403", "method": "POST", "path": "/signerapp/api/rpc", "headers": { "Sec-Fetch-Site": "cross-site", "Content-Type": "application/json" }, "body": "{}", "expect": { "status": 403, "json": { "error": "cross-origin requests are not allowed" } } },
+    { "name": "config: foreign Origin is 403", "method": "GET", "path": "/signerapp/api/config", "headers": { "Origin": "https://evil.example" }, "expect": { "status": 403, "json": { "error": "cross-origin requests are not allowed" } } },
+    { "name": "publish: a document request is 403", "method": "POST", "path": "/signerapp/api/publish", "headers": { "Sec-Fetch-Dest": "document", "Content-Type": "application/json" }, "body": "{}", "expect": { "status": 403, "jsonKeys": ["error"] } },
+    { "name": "unknown route is 404", "method": "GET", "path": "/signerapp/api/other", "expect": { "status": 404, "jsonKeys": ["error"] } },
+    { "name": "resolve: missing url is 400", "method": "GET", "path": "/signerapp/api/resolve", "expect": { "status": 400, "json": { "error": "url must be an https URL on port 443, without credentials" } } },
+    { "name": "resolve: html is 400", "method": "GET", "path": "/signerapp/api/resolve?url=https%3A%2F%2Fexample.com%2Fa.html", "expect": { "status": 400, "json": { "error": "only .json, .jwt and .pem documents can be fetched" } } },
+    { "name": "notary: unknown notary is 400", "method": "GET", "path": "/signerapp/api/notary?notary=nope&type=vat-id&value=X&vcId=https%3A%2F%2Fexample.com%2F1&subjectId=https%3A%2F%2Fexample.com%2F2", "expect": { "status": 400, "json": { "error": "unknown notary" } } },
+    { "name": "compliance: GET is 405", "method": "GET", "path": "/signerapp/api/compliance?ch=ch-deltadao-v2&vcid=https%3A%2F%2Fexample.com%2F1", "expect": { "status": 405, "jsonKeys": ["error"] } }
+  ]
+}

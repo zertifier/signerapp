@@ -442,7 +442,8 @@ test('a notary credential is reused only with at least 30 days left; a set short
     /less than 7 days: the notary credential's validUntil ends on 2027-03-11T09:43:34Z\. Request a new notary credential/
   );
   // generateCredentials asks the notary again (and says so) instead of reusing a short one.
-  const ctx = fs.readFileSync(new URL('../src/context/AppContext.jsx', import.meta.url), 'utf8');
+  // AppContext's logic lives in its gaiax slice since the restore (docs/RESTORE-SPEC.md §3.2).
+  const ctx = fs.readFileSync(new URL('../src/context/slices/gaiax.js', import.meta.url), 'utf8');
   assert.match(ctx, /sameSet && !isNotaryCredentialReusable\(notaryVC, new Date\(\)\)/);
   assert.match(ctx, /notary = sameSet && !notice/);
   assert.match(ctx, /if \(notice\) setCredentialNotice\(notice\)/);

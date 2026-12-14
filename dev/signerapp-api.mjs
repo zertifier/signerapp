@@ -1,9 +1,14 @@
-// The SignerApp backend for `npm run dev`: the same three endpoints, checks and limits as
+// The SignerApp backend for `npm run dev`: the same endpoints, checks and limits as
 // website/signerapp-api/*.php, so the app behaves the same in dev and in production.
 //
 //   GET  /signerapp/api/notary?notary=<id>&type=<type>&value=<number>&vcId=<url>&subjectId=<url>
 //   GET  /signerapp/api/resolve?url=<https url ending in .json, .jwt or .pem>
 //   POST /signerapp/api/compliance?ch=<id>&vcid=<https url>   body: a VP-JWT (application/vp+jwt)
+//
+// This file is the router. The endpoints added by the restore (docs/RESTORE-SPEC.md §4.2, §4.7)
+// live in dev/api/<name>.mjs, one owner each, and get a context with the helpers below:
+//   config, rpc, verify, vat, mydid, probe, publish   (dev/api/<name>.mjs; 501 until implemented)
+//   gas-request                                       (here: 503 with the mailto fallback, no SMTP in dev)
 //
 // Only notaries and Clearing Houses from endpoints.json are called. Every outgoing request is
 // plain https on port 443 to a host whose every address is public, and the connection is pinned
@@ -13,8 +18,54 @@
 import https from 'node:https';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as configRoute from './api/config.mjs';
+import * as rpcRoute from './api/rpc.mjs';
+import * as verifyRoute from './api/verify.mjs';
+import * as vatRoute from './api/vat.mjs';
+import * as mydidRoute from './api/mydid.mjs';
+import * as probeRoute from './api/probe.mjs';
+import * as publishRoute from './api/publish.mjs';
 
 export const API_PREFIX = '/signerapp/api/';
+
+// The restore's endpoints served by dev/api/<name>.mjs: each module exports
+// handle(ctx) => Promise<void>, with ctx = { req, res, url, client, method, json, jsonError,
+// readBody, allow, fetch, endpoints, serverConfig }.
+export const DEV_ROUTES = {
+  config: configRoute, rpc: rpcRoute, verify: verifyRoute, vat: vatRoute,
+  mydid: mydidRoute, probe: probeRoute, publish: publishRoute
+};
+
+// website/signerapp-api: server-config.json + config.d/*.json, merged as lib-config.php does.
+export const SERVER_CONFIG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../website/signerapp-api');
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+// As config_merge() in lib-config.php: an empty object or list never replaces an object.
+function mergeConfig(base, extra) {
+  const out = { ...base };
+  for (const [k, v] of Object.entries(extra)) {
+    if (Array.isArray(v) && v.length === 0 && isPlainObject(out[k])) continue;
+    out[k] = isPlainObject(v) && isPlainObject(out[k]) ? mergeConfig(out[k], v) : v;
+  }
+  return out;
+}
+
+/** { public, private } of the server configuration in `dir`; empty sections if it is missing. */
+export function loadServerConfig(dir = SERVER_CONFIG_DIR) {
+  let config = { public: {}, private: {} };
+  const files = [path.join(dir, 'server-config.json')];
+  const configD = path.join(dir, 'config.d');
+  if (fs.existsSync(configD)) files.push(...fs.readdirSync(configD).filter(f => f.endsWith('.json')).sort().map(f => path.join(configD, f)));
+  for (const file of files) {
+    if (!fs.existsSync(file)) continue;
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    config = mergeConfig(config, { public: doc.public || {}, private: doc.private || {} });
+  }
+  return config;
+}
 
 // Same list as BLOCKED_RANGES in lib.php. ::/96 covers IPv4-compatible addresses in any spelling
 // (::7f00:1 is ::127.0.0.1), ::ffff:0:0/96 IPv4-mapped and ::ffff:0:0:0/96 SIIT-translated ones.
@@ -198,6 +249,9 @@ function send(res, status, type, body, extraHeaders = {}) {
 const jsonError = (res, status, message, headers) =>
   send(res, status, 'application/json; charset=utf-8', JSON.stringify({ error: message }), headers);
 
+const sendJson = (res, status, value, headers) =>
+  send(res, status, 'application/json; charset=utf-8', JSON.stringify(value), headers);
+
 function relay(res, upstream) {
   send(res, upstream.status, relayType(upstream.type), upstream.body, RELAY_HEADERS);
 }
@@ -268,8 +322,9 @@ function readBody(req, limit) {
  * Connect-style middleware for /signerapp/api/*.
  * @param {{ endpoints: { notaries: object[], clearingHouses: object[] }, fetch?: typeof fetchPinned }} options
  */
-export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
+export function createSignerappApi({ endpoints, fetch = fetchPinned, serverConfig = null }) {
   const allow = makeRateLimiter();
+  const config = () => serverConfig || loadServerConfig();
   const inFlight = new Map();
   const find = (section, id) => (endpoints[section] || []).find(e => e.id === id) || null;
 
@@ -280,8 +335,15 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
     const q = (name) => url.searchParams.get(name) || '';
     const client = clientKey(req.socket?.remoteAddress);
 
+    // The restore's routes check the method before the origin, as their PHP scripts do
+    // (require_method() then require_same_origin()): a cross-site GET to a POST route is 405 in
+    // both. HEAD's three routes keep their order (origin first).
+    const method = route === 'gas-request' ? 'POST' : Object.hasOwn(DEV_ROUTES, route) ? DEV_ROUTES[route].METHOD : null;
+    if (method && req.method !== method) return jsonError(res, 405, `use ${method}`, { Allow: method });
     if (!isSameOrigin(req)) return jsonError(res, 403, 'cross-origin requests are not allowed');
-    if (!['notary', 'resolve', 'compliance'].includes(route)) return jsonError(res, 404, 'not found');
+    if (!['notary', 'resolve', 'compliance', 'gas-request'].includes(route) && !Object.hasOwn(DEV_ROUTES, route)) {
+      return jsonError(res, 404, 'not found');
+    }
 
     if ((inFlight.get(client) || 0) >= MAX_IN_FLIGHT) {
       return jsonError(res, 429, 'too many requests at once, try again in a moment', { 'Retry-After': '1' });
@@ -336,6 +398,24 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned }) {
           headers: { 'Content-Type': 'application/vp+jwt', Accept: 'application/vc+jwt, application/json;q=0.5' },
           body: vp
         }));
+      }
+
+      if (route === 'gas-request') {
+        // No SMTP in dev: always the "not configured" answer, with the mailto fallback (D21).
+        if (req.method !== 'POST') return jsonError(res, 405, 'use POST', { Allow: 'POST' });
+        const mailto = config().public?.gasRequest?.mailto ?? null;
+        return sendJson(res, 503, { error: 'gas requests are not configured on this server', mailto });
+      }
+
+      if (Object.hasOwn(DEV_ROUTES, route)) {
+        return await DEV_ROUTES[route].handle({
+          req, res, url, client, method: req.method,
+          json: (status, value, headers) => sendJson(res, status, value, headers),
+          jsonError: (status, message, headers) => jsonError(res, status, message, headers),
+          readBody: (limit) => readBody(req, limit),
+          allow: (bucket, max, windowMs) => allow(bucket, client, max, windowMs),
+          fetch, endpoints, serverConfig: config()
+        });
       }
 
       return jsonError(res, 404, 'not found');

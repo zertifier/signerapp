@@ -110,7 +110,8 @@ test('the key-to-certificate binding is the SHA-256 fingerprint of the leaf DER,
     b.cleanup();
   }
   const src = fs.readFileSync(new URL('../src/services/crypto.js', import.meta.url), 'utf8')
-    + fs.readFileSync(new URL('../src/context/AppContext.jsx', import.meta.url), 'utf8');
+    + fs.readFileSync(new URL('../src/context/AppContext.jsx', import.meta.url), 'utf8')
+    + fs.readFileSync(new URL('../src/context/slices/gaiax.js', import.meta.url), 'utf8');
   for (const gone of ['13b6741095839bc702d464af5d1b62272273c01e', 'e8966e181fa4496204336d4bd17fa97a2757770b', 'hashCertificate', 'certHash']) {
     assert.ok(!src.includes(gone), gone);
   }

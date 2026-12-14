@@ -1930,3 +1930,31 @@ export function base64UrlToJson(b64Url) {
     return null;
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md). INT-A stubs with the final signatures; F1
+// replaces them. createVcJwt above stays as it is for its callers and tests.
+
+const notImplementedYet = (name, ...args) => {
+  void args;
+  return new Error(`${name}: not implemented`);
+};
+
+/**
+ * Same header and claims rules as createVcJwt, signed by a Signer (src/services/signer.js) whose
+ * public JWK must be the certificate's; the result is verified with the certificate's JWK (I2).
+ * @returns {Promise<string>}
+ */
+export async function createVcJwtWith({ signer, certPem, payload, kid, typ = 'vc+jwt' }) {
+  throw notImplementedYet('createVcJwtWith', signer, certPem, payload, kid, typ);
+}
+
+/** Compact JWS (publish authorisation, D20) signed by the certificate's key. @returns {Promise<string>} */
+export async function createJws({ signer, certPem, payload, typ }) {
+  throw notImplementedYet('createJws', signer, certPem, payload, typ);
+}
+
+/** Lowercase hex SHA-256 of bytes or of a string's UTF-8. @returns {Promise<string>} */
+export async function sha256Hex(input) {
+  throw notImplementedYet('sha256Hex', input);
+}

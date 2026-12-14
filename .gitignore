@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# SSR build of the UI tests (npm run test:ui)
+test/ui/.out/

@@ -611,3 +611,43 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
   });
   return files;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Wave-1 interface (§3.4 of docs/RESTORE-SPEC.md). INT-A stubs with the final signatures; F1
+// replaces them. The functions above keep their behaviour (signCredentialSet gains an optional
+// signer, credentialSetFiles optional extraFiles, checkComplianceBinding optional expectedVcIds).
+
+const notImplementedYet = (name, ...args) => {
+  void args;
+  return new Error(`${name}: not implemented`);
+};
+
+/** File names of a service offering in /.well-known/. */
+export function serviceOfferingFiles(slug) {
+  throw notImplementedYet('serviceOfferingFiles', slug);
+}
+
+/** Danube 2.5.0 gx:ServiceOffering VC payload (D18). */
+export function buildServiceOfferingVc({ domain, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil }) {
+  throw notImplementedYet('buildServiceOfferingVc', domain, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil);
+}
+
+/** VP enveloping the published LP/T&C/LRN JWTs byte for byte and the service offering JWT. */
+export function buildServiceOfferingVp({ domain, slug, publishedJwts, soJwt }) {
+  throw notImplementedYet('buildServiceOfferingVp', domain, slug, publishedJwts, soJwt);
+}
+
+/** 'adhesion-<space>.jwt' */
+export function adhesionFile(space) {
+  throw notImplementedYet('adhesionFile', space);
+}
+
+/** His gx:DataSpaceAdhesionContract subject (D16). */
+export function buildAdhesionVc({ domain, space, agreement, form, did }) {
+  throw notImplementedYet('buildAdhesionVc', domain, space, agreement, form, did);
+}
+
+/** His gx:DataSpaceGovernanceApproval subject (D14, D16). */
+export function buildApprovalVc({ authorityDid, space, requestId, applicantDid, adhesionSha256, decision }) {
+  throw notImplementedYet('buildApprovalVc', authorityDid, space, requestId, applicantDid, adhesionSha256, decision);
+}

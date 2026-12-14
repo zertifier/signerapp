@@ -1,0 +1,33 @@
+{
+  "_comment": "Owner: F3a. Chains and contract addresses (§4.1). Addresses stay null until deployed (H4/H5).",
+  "public": {
+    "defaultChainId": 100,
+    "chains": {
+      "100": {
+        "name": "Gnosis",
+        "explorer": "https://gnosisscan.io",
+        "chainParams": {
+          "chainId": "0x64",
+          "chainName": "Gnosis",
+          "nativeCurrency": { "name": "xDAI", "symbol": "XDAI", "decimals": 18 },
+          "rpcUrls": ["https://rpc.gnosischain.com"],
+          "blockExplorerUrls": ["https://gnosisscan.io"]
+        },
+        "deployBlock": null,
+        "contracts": {
+          "credentialsStorage": "0x0289b43Ca55247BE0DB4205F0dF20EE628357617",
+          "dataSpaceRegistry": null,
+          "dataSpaceDao": null,
+          "credentialRegistry": null,
+          "dataRegistry": null,
+          "usdc": "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"
+        }
+      }
+    },
+    "dedicatedOrigin": null,
+    "features": { "ens": false, "deviceVault": false }
+  },
+  "private": {
+    "rpcUpstreams": { "100": ["https://rpc.gnosischain.com", "https://gnosis-rpc.publicnode.com"], "1": [] }
+  }
+}

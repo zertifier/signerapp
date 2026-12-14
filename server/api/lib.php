@@ -9,8 +9,9 @@
  * fetch_pinned(), which refuses anything that is not plain https to a public
  * address, so the relay can never be pointed at the container's own network.
  *
- * Not reachable over HTTP: nginx only hands notary.php, resolve.php and
- * compliance.php to PHP, and the folder lives outside the web root.
+ * Not reachable over HTTP: nginx only hands the endpoint scripts (notary,
+ * resolve, compliance and those of docs/RESTORE-SPEC.md §4.2) to PHP, and the
+ * folder lives outside the web root.
  */
 
 declare(strict_types=1);
@@ -181,6 +182,42 @@ function is_public_ip(string $ip): bool {
 }
 
 /**
+ * Test switch (I13): the local harness (signerapp/test/harness/harness.sh, with
+ * HARNESS_ANVIL=1) sets SIGNERAPP_TEST_PRIVATE_UPSTREAMS=1 in its own pool so
+ * the relay can reach a local chain. The Dockerfile and nginx.conf never set it
+ * (signerapp/test/contract.test.mjs checks), and the production pool clears its
+ * environment. Read from the process environment only (local_only): under
+ * PHP-FPM a plain getenv() also sees FastCGI parameters, which nginx sets.
+ */
+function private_upstreams_allowed(): bool {
+    return getenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS', true) === '1';
+}
+
+/**
+ * With the test switch on, and only then: a plain http URL to a loopback
+ * literal (http://127.0.0.1[:port]/… or http://[::1][:port]/…), the harness's
+ * local chain (anvil). No credentials, no fragment, no host name: nothing a
+ * DNS answer could redirect. Callers validate client-supplied URLs with
+ * is_https_url() first, so this only widens upstreams from the server config.
+ */
+function is_test_loopback_url(string $url): bool {
+    if (!private_upstreams_allowed()) {
+        return false;
+    }
+    if ($url === '' || strlen($url) > 512 || preg_match('/[^\x21-\x7E]/', $url) === 1) {
+        return false;
+    }
+    $p = parse_url($url);
+    if ($p === false || strtolower($p['scheme'] ?? '') !== 'http' || !isset($p['host'])) {
+        return false;
+    }
+    if (isset($p['user']) || isset($p['pass']) || isset($p['fragment'])) {
+        return false;
+    }
+    return in_array(strtolower($p['host']), ['127.0.0.1', '[::1]'], true);
+}
+
+/**
  * Resolve $host and return one address to connect to. Every A and AAAA record
  * must be public: a name that also points somewhere private is refused rather
  * than filtered, because a mixed answer is how rebinding attacks start.
@@ -204,7 +241,7 @@ function vetted_ip(string $host): string {
         throw new UpstreamError('host does not resolve');
     }
     foreach ($ips as $ip) {
-        if (!is_public_ip($ip)) {
+        if (!is_public_ip($ip) && !private_upstreams_allowed()) {
             throw new UpstreamError('host resolves to a non-public address', 400);
         }
     }
@@ -222,17 +259,20 @@ function vetted_ip(string $host): string {
  * CURLOPT_RESOLVE pins the connection to that address, so curl does not look
  * the name up again (no time-of-check/time-of-use gap), while TLS is still
  * verified against the host name. Redirects are not followed. The body is
- * capped at $maxBytes while it streams in.
+ * capped at $maxBytes while it streams in. Plain http only to a loopback
+ * literal while the test switch is on (is_test_loopback_url()).
  *
  * @return array{status:int, type:string, body:string}
  */
 function fetch_pinned(string $method, string $url, int $maxBytes, int $timeout, array $headers = [], ?string $body = null): array {
-    if (!is_https_url($url)) {
+    $loopback = is_test_loopback_url($url);
+    if (!$loopback && !is_https_url($url)) {
         throw new UpstreamError('not an https URL', 400);
     }
     $host = (string)parse_url($url, PHP_URL_HOST);
     $ip = vetted_ip($host);
-    $pin = trim($host, '[]') . ':443:' . (str_contains($ip, ':') ? "[$ip]" : $ip);
+    $port = $loopback ? (int)(parse_url($url, PHP_URL_PORT) ?? 80) : 443;
+    $pin = trim($host, '[]') . ':' . $port . ':' . (str_contains($ip, ':') ? "[$ip]" : $ip);
 
     $received = '';
     $tooBig = false;
@@ -240,7 +280,7 @@ function fetch_pinned(string $method, string $url, int $maxBytes, int $timeout, 
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST   => $method,
         CURLOPT_RESOLVE         => [$pin],
-        CURLOPT_PROTOCOLS_STR   => 'https',
+        CURLOPT_PROTOCOLS_STR   => $loopback ? 'http' : 'https',
         CURLOPT_REDIR_PROTOCOLS_STR => 'https',
         CURLOPT_FOLLOWLOCATION  => false,
         CURLOPT_PROXY           => '',

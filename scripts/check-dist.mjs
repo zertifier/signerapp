@@ -1,28 +1,175 @@
-// Fails the build if the app would load third-party code or still contains removed features.
-// The production CSP (script-src 'self') would block such code anyway; this keeps anyone from
-// "fixing" the resulting breakage by loosening the CSP.
+// Fails the build if the app would load third-party code, still contains removed features, or
+// names an upstream that must stay on the server. The production CSP (script-src 'self',
+// connect-src 'self') would block such code anyway; this keeps anyone from "fixing" the resulting
+// breakage by loosening the CSP. §4.6 of docs/RESTORE-SPEC.md.
+//
 //   node scripts/check-dist.mjs [distDir]
+//
+// Lists:
+//   FORBIDDEN_IN_BUNDLE    every chunk, stylesheet and index.html
+//   FORBIDDEN_IN_APP_CODE  the app's own chunks: everything except vendor-* (vite.config.js puts
+//                          node_modules there; ethers' provider code contains "personal_sign" even
+//                          when unused, the app's code must never)
+//   STORAGE_KEYS           localStorage names of removed features, banned as string literals only:
+//                          the /^…/ patterns that delete them (removeLegacyStorage) stay allowed
+//   dynamic bans           every URL origin and e-mail address in the server configuration
+//                          (website/signerapp-api/server-config.json and config.d/*.json, public and
+//                          private parts): those hosts are reached through the relay only (I7).
+//                          Each origin's host name is banned on its own too (as a bare name, so
+//                          wss://host, //host and 'https://' + 'host' are caught), unless it is a
+//                          host the bundle may name (OWN_ORIGINS, endpoints.json)
+//   REQUIRED_IN_BUNDLE     checked only with CHECK_DIST_REQUIRED=1 (turned on in wave 3)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Strings that only appear if a removed, unsafe feature came back.
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const DEFAULT_SERVER_CONFIG_DIR = path.resolve(HERE, '../../website/signerapp-api');
+export const DEFAULT_ENDPOINTS_FILE = path.resolve(HERE, '../endpoints.json');
+
+// Strings that only appear if a removed, unsafe feature or a false claim came back.
 export const FORBIDDEN_IN_BUNDLE = [
   'Hello Gaia-x',              // keys derived from a replayable wallet signature
-  'WalletSignature(',          // the vault that kept private keys in localStorage (its key names stay, to delete them)
-  'rpc.gnosischain.com',       // on-chain key storage
-  'mydid.info',                // certificates sent to a third party without asking
+  'WalletSignature(',          // the vault that kept private keys in localStorage
+  'rpc.gnosischain.com',       // chain access goes through /signerapp/api/rpc only
+  'https://mydid.info',        // certificates sent to a third party without asking; the opt-in
+  '//mydid.info/',             //   card (D23) names the site in text, never as a URL
   'connect.trezor.io',         // third-party script injected at runtime
   'cdn.tailwindcss.com',
   'zertifier_governance',      // governance approvals signed with a key shipped in the bundle
   '/api/fetch-web-credentials',
   '/api/verify-did-certification',
   '/api/proxy-notary',
-  'register on the Blockchain', // claims about features that do not exist
+  'register on the Blockchain', // claims about features that do not exist (§11.2)
   '100% safe',
   'Zero Private Keys',
-  'uploader.zdevutils.com'     // the export used to name one uploader; sets are now published at /.well-known/
+  'Non-Exportable Silicon',
+  'Hardware Enclave',
+  'never leave the HSM',
+  'Smart Contract Vault',
+  'Zero-Touch',
+  'uploader.zdevutils.com',    // the export used to name one uploader; sets are published at /.well-known/
+  '0x541a',                    // the Chiado "simulated storage" contract of b4 (no code there)
+  'simulateFtp',               // scripted FTP log
+  'Math.random().toString(16)', // made-up addresses and hashes
+  'ipfs.io/ipfs/Qm',           // made-up CIDs
+  'josep@zertifier.com',       // a personal address once hard-coded as the gas-request recipient
+  // Forgery paths F1-F7 (§11.1): their string literals.
+  'rands-2023',
+  'Simulated address',
+  'bafybeic',
+  'trezor-login:',
+  'did:web:zertifier.com:v2:1',
+  ':docs:danube:',
+  '0 errors (Conformant)',
+  'Approved locally',
+  'wizard.lab.gaia-x.eu/api'
 ];
+
+// Never in the app's own chunks (vendor-* excluded).
+export const FORBIDDEN_IN_APP_CODE = [
+  'personal_sign', '"eth_sign"', "'eth_sign'", 'signMessage(',
+  // Second line of defence only: app chunks import ethers' exports from vendor-* under minified
+  // aliases, so these names rarely survive the build. The guard is the source check in
+  // test/forgery-paths.test.mjs (D13).
+  'BrowserProvider', 'JsonRpcProvider', 'getDefaultProvider', 'JsonRpcSigner',
+  'Math.random', 'keccak256(sig'
+];
+
+// localStorage keys of removed features, as [key, scope]: banned when they open a string literal.
+export const STORAGE_KEYS = [
+  ['zetagate_vault_', 'bundle'],
+  ['gaia_dao_', 'bundle'],
+  ['gaia_adhesion_requests', 'bundle'],
+  ['signerapp_vault_', 'app']
+];
+
+export const REQUIRED_IN_BUNDLE = [
+  '/signerapp/api/rpc',
+  '/signerapp/api/config',
+  'b9cf2f62d40abcc779795335361b1f6ea8c4a7b9cfacf8ee91ea846190d71e72'
+];
+
+// Origins that may stay in the bundle although a config file names them: our own site, and the
+// notaries and Clearing Houses of endpoints.json (bundled by design, the relay checks against them).
+const OWN_ORIGINS = ['https://empower-x.io', 'https://www.empower-x.io'];
+
+const URL_RE = /\bhttps?:\/\/[A-Za-z0-9.-]+(?::\d+)?/g;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+
+function* strings(value) {
+  if (typeof value === 'string') yield value;
+  else if (Array.isArray(value)) for (const v of value) yield* strings(v);
+  else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      yield k;
+      yield* strings(v);
+    }
+  }
+}
+
+/** Origins and e-mail addresses in a parsed config document. */
+export function bannedStringsOf(doc) {
+  const out = new Set();
+  for (const s of strings(doc)) {
+    for (const m of s.matchAll(URL_RE)) out.add(m[0].toLowerCase());
+    for (const m of s.matchAll(EMAIL_RE)) out.add(m[0]);
+  }
+  return out;
+}
+
+/** Origins the bundle may contain although a config file names them (lowercase). */
+function allowedOrigins(endpointsFile) {
+  const allowed = new Set(OWN_ORIGINS);
+  if (endpointsFile && fs.existsSync(endpointsFile)) {
+    const endpoints = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
+    for (const e of Object.values(endpoints).flat()) {
+      if (e && typeof e.endpoint === 'string') allowed.add(new URL(e.endpoint).origin.toLowerCase());
+    }
+  }
+  return allowed;
+}
+
+/**
+ * The host names of the banned origins, banned as bare names (any scheme, protocol-relative or
+ * concatenated), except the host names of allowed origins.
+ */
+export function dynamicHostBans(dir = DEFAULT_SERVER_CONFIG_DIR, endpointsFile = DEFAULT_ENDPOINTS_FILE) {
+  const allowedHosts = new Set([...allowedOrigins(endpointsFile)].map(o => new URL(o).hostname));
+  const hosts = new Set();
+  for (const s of dynamicBans(dir, endpointsFile)) {
+    if (!/^https?:\/\//.test(s)) continue;
+    const host = new URL(s).hostname;
+    if (!allowedHosts.has(host)) hosts.add(host);
+  }
+  return [...hosts].sort();
+}
+
+/** Does `text` name `host` as a whole host name (not as part of a longer one)? */
+export function namesHost(text, host) {
+  const esc = host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![A-Za-z0-9.-])${esc}(?![A-Za-z0-9-]|\\.[A-Za-z0-9])`, 'i').test(text);
+}
+
+/**
+ * The dynamic bans of the server configuration in `dir` (server-config.json + config.d/*.json).
+ * Throws when server-config.json is missing: without it the bans cannot be checked.
+ */
+export function dynamicBans(dir = DEFAULT_SERVER_CONFIG_DIR, endpointsFile = DEFAULT_ENDPOINTS_FILE) {
+  const main = path.join(dir, 'server-config.json');
+  if (!fs.existsSync(main)) throw new Error(`server configuration not found at ${main}: dynamic bans cannot be checked`);
+  const files = [main];
+  const configD = path.join(dir, 'config.d');
+  if (fs.existsSync(configD)) {
+    files.push(...fs.readdirSync(configD).filter(f => f.endsWith('.json')).sort().map(f => path.join(configD, f)));
+  }
+  const banned = new Set();
+  for (const file of files) {
+    for (const s of bannedStringsOf(JSON.parse(fs.readFileSync(file, 'utf8')))) banned.add(s);
+  }
+  const allowed = allowedOrigins(endpointsFile);
+  return [...banned].filter(s => !allowed.has(s)).sort();
+}
 
 /** Problems in an index.html: inline scripts, and scripts, styles or icons from other origins. */
 export function checkIndexHtml(html) {
@@ -38,13 +185,49 @@ export function checkIndexHtml(html) {
   return [...new Set(problems)];
 }
 
-export function checkDist(distDir) {
-  const problems = checkIndexHtml(fs.readFileSync(path.join(distDir, 'index.html'), 'utf8'));
+const usesStorageKey = (text, key) => ['"', "'", '`'].some(q => text.includes(q + key));
+
+/**
+ * @param {string} distDir
+ * @param {{ serverConfigDir?: string, endpointsFile?: string, requireStrings?: boolean }} [options]
+ * @returns {string[]} problems; empty when the build may be deployed
+ */
+export function checkDist(distDir, options = {}) {
+  const {
+    serverConfigDir = DEFAULT_SERVER_CONFIG_DIR,
+    endpointsFile = DEFAULT_ENDPOINTS_FILE,
+    requireStrings = process.env.CHECK_DIST_REQUIRED === '1'
+  } = options;
+  const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+  const problems = checkIndexHtml(indexHtml);
+  let dynamic = [];
+  let hosts = [];
+  try {
+    dynamic = dynamicBans(serverConfigDir, endpointsFile);
+    hosts = dynamicHostBans(serverConfigDir, endpointsFile);
+  } catch (err) {
+    problems.push(err.message);
+  }
+
   const assets = path.join(distDir, 'assets');
-  for (const file of fs.existsSync(assets) ? fs.readdirSync(assets) : []) {
+  const files = [['index.html', indexHtml, false]];
+  for (const file of fs.existsSync(assets) ? fs.readdirSync(assets).sort() : []) {
     if (!/\.(js|css)$/.test(file)) continue;
-    const text = fs.readFileSync(path.join(assets, file), 'utf8');
+    files.push([file, fs.readFileSync(path.join(assets, file), 'utf8'), /\.js$/.test(file) && !file.startsWith('vendor-')]);
+  }
+  let all = '';
+  for (const [file, text, appCode] of files) {
+    all += text;
     for (const s of FORBIDDEN_IN_BUNDLE) if (text.includes(s)) problems.push(`${file} contains "${s}"`);
+    for (const s of dynamic) if (text.includes(s)) problems.push(`${file} contains "${s}" (named in the server configuration: relay it)`);
+    for (const h of hosts) if (namesHost(text, h)) problems.push(`${file} names the host "${h}" (named in the server configuration: relay it)`);
+    for (const [key, scope] of STORAGE_KEYS) {
+      if ((scope === 'bundle' || appCode) && usesStorageKey(text, key)) problems.push(`${file} uses the storage key "${key}"`);
+    }
+    if (appCode) for (const s of FORBIDDEN_IN_APP_CODE) if (text.includes(s)) problems.push(`${file} (app code) contains "${s}"`);
+  }
+  if (requireStrings) {
+    for (const s of REQUIRED_IN_BUNDLE) if (!all.includes(s)) problems.push(`the bundle lacks "${s}"`);
   }
   return problems;
 }
@@ -56,5 +239,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`${dir} is not safe to deploy:\n  ${problems.join('\n  ')}`);
     process.exit(1);
   }
-  console.log(`${dir}: no inline or third-party scripts, no removed features`);
+  console.log(`${dir}: no inline or third-party scripts, no removed features, no server-only upstreams`);
 }

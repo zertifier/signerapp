@@ -49,31 +49,162 @@ const calls = () => recorded.map(r => {
 /** `location = /signerapp/api/<route> { ... }` blocks of nginx.conf. */
 function nginxApiLocations() {
   const out = {};
-  for (const m of NGINX.matchAll(/location = \/signerapp\/api\/(\w+) \{([^}]*)\}/g)) {
+  for (const m of NGINX.matchAll(/location = \/signerapp\/api\/([\w-]+) \{([^}]*)\}/g)) {
+    const body = /client_max_body_size (\d+)([km]);/.exec(m[2]);
     out[m[1]] = {
       script: /SCRIPT_FILENAME (\S+);/.exec(m[2])?.[1],
       pool: /fastcgi_pass (\S+);/.exec(m[2])?.[1],
-      maxBody: /client_max_body_size (\d+)k;/.exec(m[2])?.[1] * 1024,
-      limits: [...m[2].matchAll(/limit_conn \w+ (\d+);/g)].map(x => Number(x[1]))
+      maxBody: body ? Number(body[1]) * (body[2] === 'm' ? 1024 * 1024 : 1024) : NaN,
+      readTimeout: /fastcgi_read_timeout (\d+)s;/.exec(m[2])?.[1],
+      limits: [...m[2].matchAll(/limit_conn \w+ (\d+);/g)].map(x => Number(x[1])),
+      zones: Object.fromEntries([...m[2].matchAll(/limit_conn (\w+) (\d+);/g)].map(x => [x[1], Number(x[2])]))
     };
   }
   return out;
 }
 
-test('the app only calls /signerapp/api/{notary,resolve,compliance}, and nginx routes exactly those to their PHP scripts', () => {
+// HEAD's three routes (called by src/services/api.js) and those of the restore
+// (docs/RESTORE-SPEC.md §4.2), with the pool and script nginx hands each one to.
+const HEAD_ROUTES = ['compliance', 'notary', 'resolve'];
+const NEW_ROUTES = ['config', 'gas-request', 'mydid', 'probe', 'publish', 'rpc', 'vat', 'verify'];
+const scriptOf = (route) => route === 'gas-request' ? '/srv/contact/gas-request.php' : `/srv/signerapp-api/${route}.php`;
+const poolOf = (route) => route === 'gas-request' ? '127.0.0.1:9000' : '127.0.0.1:9001';
+const repoFileOf = (route) => route === 'gas-request' ? '../../website/contact/gas-request.php' : `../../website/signerapp-api/${route}.php`;
+
+test('api.js only calls /signerapp/api/{notary,resolve,compliance}; nginx routes exactly the known routes to their PHP scripts and pools', () => {
   const routes = [...new Set(calls().map(c => c.route))].sort();
   assert.ok(calls().every(c => c.path.startsWith(`${api.API_BASE}/`) && !/^https?:/.test(c.url)), 'relative /signerapp/api URLs only');
-  assert.deepEqual(routes, ['compliance', 'notary', 'resolve']);
+  assert.deepEqual(routes, HEAD_ROUTES);
   const locations = nginxApiLocations();
-  assert.deepEqual(Object.keys(locations).sort(), routes, 'nginx serves exactly the routes the app uses');
-  for (const route of routes) {
-    assert.equal(locations[route].script, `/srv/signerapp-api/${route}.php`);
-    assert.equal(locations[route].pool, '127.0.0.1:9001', `${route} runs in the signerapp pool`);
+  assert.deepEqual(Object.keys(locations).sort(), [...HEAD_ROUTES, ...NEW_ROUTES].sort(), 'nginx serves exactly the known routes');
+  for (const route of [...HEAD_ROUTES, ...NEW_ROUTES]) {
+    assert.equal(locations[route].script, scriptOf(route), `${route}: script`);
+    assert.equal(locations[route].pool, poolOf(route), `${route}: pool`);
+    assert.ok(fs.existsSync(new URL(repoFileOf(route), import.meta.url)), `${route}: ${repoFileOf(route)} exists`);
   }
+  // Sizes of §4.3: publish takes 1 MiB, gas-request 8 KiB, the others 64 KiB.
+  assert.equal(locations.publish.maxBody, 1024 * 1024);
+  assert.equal(locations['gas-request'].maxBody, 8 * 1024);
+  for (const route of NEW_ROUTES.filter(r => !['publish', 'gas-request'].includes(r))) assert.equal(locations[route].maxBody, 64 * 1024, route);
   // Everything else under /signerapp/api/ is a JSON 404, never a file or the site.
   assert.match(NGINX, /location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404/);
-  // The Dockerfile puts every script the routes name where nginx looks for it.
-  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/\*\.php website\/contact\/net\.php signerapp\/endpoints\.json \/srv\/signerapp-api\//);
+  // The Dockerfile puts every script and config file the routes need where nginx and PHP look for them.
+  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/\*\.php website\/signerapp-api\/\*\.json website\/contact\/net\.php signerapp\/endpoints\.json \/srv\/signerapp-api\//);
+  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/config\.d \/srv\/signerapp-api\/config\.d/);
+  assert.match(DOCKERFILE, /COPY website\/contact\/gas-request\.php \/srv\/contact\//);
+  assert.match(DOCKERFILE, /'php_admin_value\[post_max_size\] = 1M'/);
+  // check-dist sees the same server configuration in the image build as locally.
+  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/server-config\.json \/src\/website\/signerapp-api\/\nCOPY website\/signerapp-api\/config\.d \/src\/website\/signerapp-api\/config\.d\nRUN npm run build/);
+});
+
+test('nginx never waits longer than the PHP pool lets a request run: publish 55 s, pool 60 s', () => {
+  const pool = (name) => {
+    const block = DOCKERFILE.slice(DOCKERFILE.indexOf(`'[${name}]'`));
+    return block.slice(0, block.indexOf('\n    > '));
+  };
+  const terminate = Number(/'request_terminate_timeout = (\d+)s'/.exec(pool('signerapp'))?.[1]);
+  assert.equal(terminate, 60, 'signerapp pool: request_terminate_timeout');
+  const locations = nginxApiLocations();
+  // publish.php must finish (curl timeouts included) before nginx gives up, and nginx before the pool kills it.
+  assert.equal(locations.publish.readTimeout, '55');
+  assert.ok(Number(locations.publish.readTimeout) < terminate);
+  for (const [route, loc] of Object.entries(locations)) {
+    if (loc.pool === '127.0.0.1:9001') assert.ok(Number(loc.readTimeout) <= terminate, `${route}: fastcgi_read_timeout ${loc.readTimeout}s > ${terminate}s`);
+  }
+  // The harness copies the pool's limit from the Dockerfile instead of writing its own.
+  assert.match(read('harness/harness.sh'), /request_terminate_timeout = \$TERM_API/);
+});
+
+test('gas-request (contact pool) can hold at most 2 of its 5 workers, 1 per visitor', () => {
+  const www = DOCKERFILE.slice(DOCKERFILE.indexOf("'[www]'"), DOCKERFILE.indexOf("'[signerapp]'"));
+  const workers = Number(/'pm\.max_children = (\d+)'/.exec(www)?.[1]);
+  assert.equal(workers, 5);
+  const { zones } = nginxApiLocations()['gas-request'];
+  assert.equal(zones.gasreq, 1, 'per visitor');
+  assert.equal(zones.gasreq_all, 2, 'all visitors together');
+  assert.ok(zones.gasreq_all < workers, 'contact form, survey and healthcheck keep workers');
+  assert.match(NGINX, /limit_conn_zone \$empx_visitor zone=gasreq:1m;/);
+  assert.match(NGINX, /limit_conn_zone \$server_name zone=gasreq_all:256k;/);
+});
+
+test('/signerapp/api/config alone may keep its own Cache-Control; every other API answer is no-store (§4.2)', () => {
+  const map = /map "\$uri\|\$sent_http_content_type\|\$sent_http_cache_control" \$empx_cache \{([\s\S]*?)\n\}/.exec(NGINX)?.[1];
+  assert.ok(map, 'the $empx_cache map is keyed by uri, content type and the Cache-Control PHP sent');
+  const rules = [...map.matchAll(/^\s*~(\S+)\s+"([^"]*)";/gm)].map(m => [new RegExp(m[1]), m[2]]);
+  const value = (key) => (rules.find(([re]) => re.test(key)) || [null, 'public, max-age=3600'])[1];
+  assert.equal(value('/signerapp/api/config|application/json; charset=utf-8|max-age=60'), '', 'config.php header passes through');
+  assert.equal(value('/signerapp/api/config|application/json; charset=utf-8|'), 'no-store', 'config error without a header');
+  assert.equal(value('/signerapp/api/config|application/json|'), 'no-store', "nginx's own 429");
+  for (const route of [...HEAD_ROUTES, ...NEW_ROUTES].filter(r => r !== 'config')) {
+    assert.equal(value(`/signerapp/api/${route}|application/json|max-age=60`), 'no-store', route);
+  }
+  assert.equal(value('/signerapp/api/configx|application/json|max-age=60'), 'no-store', 'exact route only');
+  assert.equal(value('/index.html|text/html|'), 'no-cache', 'the site keeps its rules');
+});
+
+test('every new endpoint script checks the method and the origin first; gas-request includes mail.php and net.php only', () => {
+  const methods = { config: 'GET', rpc: 'POST', verify: 'POST', vat: 'POST', mydid: 'POST', probe: 'POST', publish: 'POST' };
+  for (const [route, method] of Object.entries(methods)) {
+    const source = php(route);
+    const m = source.indexOf(`require_method('${method}');`);
+    const o = source.indexOf('require_same_origin();');
+    assert.ok(m > 0 && o > m, `${route}.php: require_method('${method}') then require_same_origin()`);
+  }
+  const gas = read('../../website/contact/gas-request.php');
+  assert.ok(!/^\s*(?:require|include)(?:_once)?\b[^;]*lib\.php/m.test(gas), 'gas-request.php never includes lib.php (rate_limit is declared differently there)');
+  const includes = [...gas.matchAll(/^\s*(?:require|include)(?:_once)?\s+__DIR__\s*\.\s*'\/([^']+)'/gm)].map(x => x[1]);
+  assert.ok(includes.every(f => ['mail.php', 'net.php'].includes(f)), `gas-request.php includes ${includes.join(', ')}`);
+});
+
+// I6 and the limits of §4.2: every relay script calls rate_limit() with its numbers, after the
+// origin check. A todo while the script is still INT-A's stub; active as soon as its owner
+// replaces it (the stub header goes), so no endpoint ships without its limits.
+const RATE_LIMITS = {
+  config: [[60, 60, 600]],
+  rpc: [[120, 60, 2400], [10, 600, 200]],
+  verify: [[20, 600, 200]],
+  vat: [[10, 600, 100]],
+  mydid: [[3, 3600, 30]],
+  probe: [[20, 600, 200]],
+  publish: [[5, 600, 30]]
+};
+for (const [route, limits] of Object.entries(RATE_LIMITS)) {
+  const source = php(route);
+  const stub = source.includes('INT-A stub');
+  test(`${route}.php calls rate_limit() with the §4.2 limits after require_same_origin() (I6)`, { todo: stub && `owner of ${route}.php (W1)` }, () => {
+    const origin = source.indexOf('require_same_origin();');
+    for (const [max, window, global] of limits) {
+      const re = new RegExp(`rate_limit\\('[\\w-]+',\\s*${max},\\s*${window},\\s*${global}\\)`);
+      const at = source.search(re);
+      assert.ok(at > origin && origin > 0, `${route}.php: rate_limit(<bucket>, ${max}, ${window}, ${global}) after require_same_origin()`);
+    }
+  });
+}
+test('gas-request.php calls mail.php rate_limit(\'gas\', 3, 3600) after its origin check (D21)', { todo: read('../../website/contact/gas-request.php').includes('INT-A stub') && 'F3c' }, () => {
+  const gas = read('../../website/contact/gas-request.php');
+  const at = gas.search(/rate_limit\('gas',\s*3,\s*3600\)/);
+  assert.ok(at > 0 && at > gas.indexOf('gas_same_origin($_SERVER)'), "rate_limit('gas', 3, 3600) after the origin check");
+});
+
+test('the app CSP and Permissions-Policy are those of §4.3; the website denies WebAuthn (D32, G-ORIGIN)', () => {
+  const app = /location \^~ \/signerapp\/app\/ \{([\s\S]*?)\n    \}/.exec(NGINX)[1];
+  const header = (block, name) => new RegExp(`add_header ${name} "([^"]*)" always;`).exec(block)?.[1];
+  assert.equal(header(app, 'Content-Security-Policy'),
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  assert.equal(header(app, 'X-Frame-Options'), 'DENY');
+  assert.equal(header(app, 'Permissions-Policy'),
+    'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()');
+  const server = NGINX.slice(NGINX.indexOf('server_name _;'), NGINX.indexOf('error_page 404'));
+  assert.equal(header(server, 'Permissions-Policy'),
+    'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(), publickey-credentials-get=()');
+});
+
+test('the private-upstream test switch is set only by the harness (I13)', () => {
+  assert.ok(!DOCKERFILE.includes('SIGNERAPP_TEST_PRIVATE_UPSTREAMS'), 'Dockerfile');
+  assert.ok(!NGINX.includes('SIGNERAPP_TEST_PRIVATE_UPSTREAMS'), 'nginx.conf');
+  assert.match(php('lib'), /getenv\('SIGNERAPP_TEST_PRIVATE_UPSTREAMS'(?:,\s*true)?\) === '1'/);
+  const harness = read('harness/harness.sh');
+  assert.match(harness, /if \[ "\$\{HARNESS_ANVIL:-\}" = "1" \]; then TEST_ENV="env\[SIGNERAPP_TEST_PRIVATE_UPSTREAMS\] = 1"; fi/);
 });
 
 test('each request has the method, parameters and body type its PHP script reads', () => {
@@ -91,9 +222,12 @@ test('each request has the method, parameters and body type its PHP script reads
 
 test("the app's in-flight limit fits every nginx limit_conn on the API", async () => {
   const { MAX_CONCURRENT_REQUESTS } = await import('../src/services/rateLimit.js');
+  // A gas request is one form submission (GasRequestModal disables its button while it is sent):
+  // never more than one at a time, which is all nginx allows per visitor there.
+  const appMax = (route) => (route === 'gas-request' ? 1 : MAX_CONCURRENT_REQUESTS);
   for (const [route, loc] of Object.entries(nginxApiLocations())) {
     assert.ok(loc.limits.length > 0, `${route} has a limit_conn`);
-    assert.ok(MAX_CONCURRENT_REQUESTS <= Math.min(...loc.limits), `${route}: app sends ${MAX_CONCURRENT_REQUESTS} at once, nginx allows ${Math.min(...loc.limits)}`);
+    assert.ok(appMax(route) <= Math.min(...loc.limits), `${route}: app sends ${appMax(route)} at once, nginx allows ${Math.min(...loc.limits)}`);
   }
 });
 
@@ -126,16 +260,18 @@ test('the dev middleware accepts exactly the requests the app sends and relays e
 test('endpoints.json is the single list of notaries and Clearing Houses for app, dev middleware and PHP', () => {
   const tracked = execFileSync('git', ['ls-files'], { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }).split('\n');
   assert.deepEqual(tracked.filter(f => /endpoints[^/]*\.json$/.test(f)), ['signerapp/endpoints.json']);
-  // App, dev middleware (through vite.config.js) and PHP read that file.
-  assert.match(read('../src/context/AppContext.jsx'), /import ENDPOINTS from '\.\.\/\.\.\/endpoints\.json'/);
+  // App (the gaiax slice of AppContext), dev middleware (through vite.config.js) and PHP read that file.
+  assert.match(read('../src/context/slices/gaiax.js'), /import ENDPOINTS from '\.\.\/\.\.\/\.\.\/endpoints\.json'/);
   const vite = read('../vite.config.js');
   assert.match(vite, /import endpoints from '\.\/endpoints\.json'/);
   assert.match(vite, /signerappApiPlugin\(\{ endpoints \}\)/);
   assert.match(php('lib'), /file_get_contents\(__DIR__ \. '\/endpoints\.json'\)/);
   // No endpoint is written anywhere else.
   const sources = [
-    ...['notary', 'resolve', 'compliance', 'lib'].map(f => [`${f}.php`, php(f)]),
+    ...fs.readdirSync(new URL('../../website/signerapp-api/', import.meta.url)).filter(f => f.endsWith('.php'))
+      .map(f => [f, php(f.replace(/\.php$/, ''))]),
     ['dev/signerapp-api.mjs', read('../dev/signerapp-api.mjs')],
+    ...fs.readdirSync(new URL('../dev/api/', import.meta.url)).map(f => [`dev/api/${f}`, read(`../dev/api/${f}`)]),
     ['nginx.conf', NGINX],
     ...fs.readdirSync(new URL('../src/', import.meta.url), { recursive: true })
       .filter(f => /\.(js|jsx)$/.test(f)).map(f => [f, read(`../src/${f}`)])
@@ -146,7 +282,7 @@ test('endpoints.json is the single list of notaries and Clearing Houses for app,
   }
   // Display details are keyed by the ids of endpoints.json.
   const ids = new Set([...ENDPOINTS.notaries, ...ENDPOINTS.clearingHouses].map(e => e.id));
-  const details = /const ENDPOINT_DETAILS = \{([\s\S]*?)\n\};/.exec(read('../src/context/AppContext.jsx'))[1];
+  const details = /const ENDPOINT_DETAILS = \{([\s\S]*?)\n\};/.exec(read('../src/context/slices/gaiax.js'))[1];
   for (const m of details.matchAll(/^\s*'([\w-]+)':/gm)) assert.ok(ids.has(m[1]), `ENDPOINT_DETAILS has ${m[1]}, which endpoints.json does not`);
 });
 

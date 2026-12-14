@@ -1,16 +1,42 @@
-import React from 'react';
-import { ShieldCheck, Sun, Moon, Award, HelpCircle, SearchCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, ChevronDown, ChevronRight, Award, HelpCircle, SearchCheck, Vote, Coins, FileCode, Server } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
+// Josep's sidebar (b4290ec) with the D29 additions of docs/RESTORE-SPEC.md: DAO, TOKENS, SMART
+// CONTRACT and DATA PROVIDER after DATA SPACES (they were unreachable in b4), no "SOON" badges, and
+// a "Forget this browser" link under Disconnect. The logo path follows Vite's base (/signerapp/app/).
 export default function Sidebar({ currentView, setCurrentView }) {
-  const { theme, toggleTheme } = useApp();
+  const { logout, forgetBrowserData, theme, toggleTheme } = useApp();
+
+  const [isDataSpacesExpanded, setIsDataSpacesExpanded] = useState(() => {
+    return currentView.startsWith('empower-x-') || currentView.startsWith('regenag-x-') || currentView === 'adhesion';
+  });
+  const [expandedSpace, setExpandedSpace] = useState(() => {
+    if (currentView.includes('regenag-x')) return 'regenag-x';
+    return 'empower-x'; // default
+  });
 
   const menuItems = [
     { id: 'howto',       label: 'HOW TO',                 icon: HelpCircle },
+    { id: 'keys',        label: 'KEYS',                   icon: Key },
     { id: 'certificate', label: 'CERTIFICATE',            icon: Award },
     { id: 'did',         label: 'CREDENTIALS',            icon: ShieldCheck },
     { id: 'verifier',    label: 'DID VERIFIER',           icon: SearchCheck },
+    { id: 'service',     label: 'SERVICE OFFERING',       icon: Briefcase },
+    { id: 'adhesion',    label: 'DATA SPACES',            icon: FileSignature },
+    { id: 'dao',         label: 'DAO',                    icon: Vote },
+    { id: 'tokens',      label: 'TOKENS',                 icon: Coins },
+    { id: 'contract',    label: 'SMART CONTRACT',         icon: FileCode },
+    { id: 'dataprovider', label: 'DATA PROVIDER',         icon: Server },
   ];
+
+  // Disconnects and removes this browser's saved public data (certificate chain, published
+  // credentials, drafts) for the wallet. Private keys are never in that data.
+  const forgetThisBrowser = async () => {
+    if (!window.confirm("Remove this browser's saved public data (certificate, credentials, drafts) and disconnect?")) return;
+    await forgetBrowserData();
+    logout();
+  };
 
   return (
     <aside style={styles.sidebar}>
@@ -30,6 +56,122 @@ export default function Sidebar({ currentView, setCurrentView }) {
       {/* Navigation Menu */}
       <nav style={styles.nav}>
         {menuItems.map((item) => {
+          if (item.id === 'adhesion') {
+            const isAnySubActive = currentView.startsWith('empower-x-') || currentView.startsWith('regenag-x-') || currentView === 'adhesion';
+            return (
+              <div key="adhesion-menu-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                {/* Level 1: DATA SPACES */}
+                <button
+                  onClick={() => {
+                    setIsDataSpacesExpanded(!isDataSpacesExpanded);
+                    if (!isAnySubActive) {
+                      setCurrentView('adhesion');
+                    }
+                  }}
+                  style={{
+                    ...styles.navBtn,
+                    ...(isAnySubActive ? styles.navBtnActive : {}),
+                  }}
+                >
+                  <FileSignature size={16} style={{ flexShrink: 0, ...(isAnySubActive ? { color: 'hsl(var(--color-primary))' } : { color: 'hsl(var(--color-text-secondary))' }) }} />
+                  <span style={isAnySubActive ? styles.navLabelActive : styles.navLabel}>DATA SPACES</span>
+                  <div style={{ display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))', flexShrink: 0, marginLeft: 'auto' }}>
+                    {isDataSpacesExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  </div>
+                  {isAnySubActive && <div style={styles.activeIndicator} />}
+                </button>
+
+                {/* Level 2: Sub-items */}
+                {isDataSpacesExpanded && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.1rem' }}>
+                    
+                    {/* EMPOWER-X Space */}
+                    <button
+                      onClick={() => setExpandedSpace(expandedSpace === 'empower-x' ? null : 'empower-x')}
+                      style={{
+                        ...styles.subNavBtnL2,
+                        ...(currentView.startsWith('empower-x-') ? styles.subNavBtnL2Active : {})
+                      }}
+                    >
+                      <span className="mono-display" style={{ fontSize: '0.78rem' }}>EMPOWER-X</span>
+                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))' }}>
+                        {expandedSpace === 'empower-x' ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      </div>
+                    </button>
+
+                    {/* Level 3 under EMPOWER-X */}
+                    {expandedSpace === 'empower-x' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', margin: '0.1rem 0' }}>
+                        <button
+                          onClick={() => setCurrentView('empower-x-adhesion')}
+                          style={{
+                            ...styles.subNavBtnL3,
+                            ...(currentView === 'empower-x-adhesion' ? styles.subNavBtnL3Active : {})
+                          }}
+                        >
+                          <FileSignature size={14} style={{ color: currentView === 'empower-x-adhesion' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
+                          <span>Adhesion</span>
+                        </button>
+                        <button
+                          onClick={() => setCurrentView('empower-x-governance')}
+                          style={{
+                            ...styles.subNavBtnL3,
+                            ...(currentView === 'empower-x-governance' ? styles.subNavBtnL3Active : {})
+                          }}
+                        >
+                          <ShieldCheck size={14} style={{ color: currentView === 'empower-x-governance' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
+                          <span>Governance</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* REGENAG-X Space */}
+                    <button
+                      onClick={() => setExpandedSpace(expandedSpace === 'regenag-x' ? null : 'regenag-x')}
+                      style={{
+                        ...styles.subNavBtnL2,
+                        ...(currentView.startsWith('regenag-x-') ? styles.subNavBtnL2Active : {})
+                      }}
+                    >
+                      <span className="mono-display" style={{ fontSize: '0.78rem' }}>REGENAG-X</span>
+                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))' }}>
+                        {expandedSpace === 'regenag-x' ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                      </div>
+                    </button>
+
+                    {/* Level 3 under REGENAG-X */}
+                    {expandedSpace === 'regenag-x' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', margin: '0.1rem 0' }}>
+                        <button
+                          onClick={() => setCurrentView('regenag-x-adhesion')}
+                          style={{
+                            ...styles.subNavBtnL3,
+                            ...(currentView === 'regenag-x-adhesion' ? styles.subNavBtnL3Active : {})
+                          }}
+                        >
+                          <FileSignature size={14} style={{ color: currentView === 'regenag-x-adhesion' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
+                          <span>Adhesion</span>
+                        </button>
+                        <button
+                          onClick={() => setCurrentView('regenag-x-governance')}
+                          style={{
+                            ...styles.subNavBtnL3,
+                            ...(currentView === 'regenag-x-governance' ? styles.subNavBtnL3Active : {})
+                          }}
+                        >
+                          <ShieldCheck size={14} style={{ color: currentView === 'regenag-x-governance' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
+                          <span>Governance</span>
+                        </button>
+                      </div>
+                    )}
+
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          // Render normal items
           const Icon = item.icon;
           const isActive = currentView === item.id;
           return (
@@ -50,15 +192,25 @@ export default function Sidebar({ currentView, setCurrentView }) {
         })}
       </nav>
 
-      {/* Sidebar Footer */}
+      {/* Sidebar Footer / Disconnect */}
       <div style={styles.footer}>
         <button 
           onClick={toggleTheme} 
-          style={styles.themeToggleBtn}
+          style={{
+            ...styles.themeToggleBtn,
+            marginBottom: '0.75rem'
+          }}
           title={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
         >
           {theme === 'dark' ? <Sun size={16} style={{ color: '#fbbf24' }} /> : <Moon size={16} style={{ color: '#6366f1' }} />}
           <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+        </button>
+        <button onClick={logout} style={styles.logoutBtn}>
+          <LogOut size={16} />
+          <span>Disconnect</span>
+        </button>
+        <button type="button" onClick={forgetThisBrowser} style={styles.forgetLink}>
+          Forget this browser
         </button>
       </div>
     </aside>
@@ -101,11 +253,51 @@ const styles = {
     display: 'block',
     marginTop: '0.15rem',
   },
+  walletCard: {
+    backgroundColor: 'var(--bg-card-subtle)',
+    border: '1px solid var(--border-color)',
+    borderRadius: '12px',
+    padding: '1rem',
+    marginBottom: '2rem',
+  },
+  walletHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    marginBottom: '0.5rem',
+  },
+  walletTitle: {
+    fontSize: '0.75rem',
+    fontWeight: '600',
+    color: 'hsl(var(--color-text-secondary))',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+  },
+  walletAddr: {
+    fontSize: '0.85rem',
+    marginBottom: '0.50rem',
+    padding: '0.35rem 0.5rem',
+  },
+  badgeRow: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: '0.5rem',
+  },
+  statusDot: {
+    width: '8px',
+    height: '8px',
+    borderRadius: '50%',
+    backgroundColor: '#10b981',
+    boxShadow: '0 0 8px #10b981',
+  },
   nav: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.5rem',
     flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
   },
   navBtn: {
     display: 'flex',
@@ -123,6 +315,44 @@ const styles = {
   navBtnActive: {
     backgroundColor: 'rgba(139, 92, 246, 0.08)',
     border: '1px solid rgba(139, 92, 246, 0.15)',
+  },
+  subNavBtnL2: {
+    display: 'flex',
+    alignItems: 'center',
+    width: '100%',
+    padding: '0.55rem 0.75rem 0.55rem 1.75rem',
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    textAlign: 'left',
+    color: 'hsl(var(--color-text-secondary))',
+    fontWeight: '600',
+    transition: 'all 0.2s ease',
+  },
+  subNavBtnL2Active: {
+    color: 'hsl(var(--color-primary))',
+  },
+  subNavBtnL3: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    width: '100%',
+    padding: '0.45rem 0.75rem 0.45rem 2.5rem',
+    backgroundColor: 'transparent',
+    border: 'none',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    textAlign: 'left',
+    fontSize: '0.8rem',
+    color: 'hsl(var(--color-text-muted))',
+    fontWeight: '500',
+    transition: 'all 0.15s ease',
+  },
+  subNavBtnL3Active: {
+    backgroundColor: 'rgba(6, 182, 212, 0.05)',
+    color: 'hsl(var(--color-primary))',
+    fontWeight: '600',
   },
   navLabel: {
     fontSize: '0.78rem',
@@ -149,6 +379,34 @@ const styles = {
     borderTop: '1px solid var(--border-color)',
     paddingTop: '1rem',
   },
+  logoutBtn: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '0.5rem',
+    width: '100%',
+    padding: '0.75rem',
+    backgroundColor: 'rgba(239, 68, 68, 0.05)',
+    border: '1px solid rgba(239, 68, 68, 0.15)',
+    borderRadius: '10px',
+    color: '#f87171',
+    fontWeight: '600',
+    fontSize: '0.85rem',
+    cursor: 'pointer',
+    transition: 'all 0.2s ease',
+  },
+  forgetLink: {
+    display: 'block',
+    width: '100%',
+    marginTop: '0.5rem',
+    padding: '0.25rem',
+    background: 'none',
+    border: 'none',
+    color: 'hsl(var(--color-text-muted))',
+    fontSize: '0.75rem',
+    textDecoration: 'underline',
+    cursor: 'pointer',
+  },
   themeToggleBtn: {
     display: 'flex',
     alignItems: 'center',
@@ -164,5 +422,5 @@ const styles = {
     fontSize: '0.85rem',
     cursor: 'pointer',
     transition: 'all 0.2s ease',
-  }
+  },
 };
