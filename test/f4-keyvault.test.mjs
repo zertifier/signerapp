@@ -1,13 +1,12 @@
-// F4: key vault (D5-D7): wrapped and device entries, files, CredentialsStorage backup.
-// Negative tests N-K3 (AAD swapped), N-K4 (wrong code), N-K5 (legacy record), N-K6 (device off-origin).
+// F4: key vault (D5-D6): wrapped and device entries, passphrase files. Negative test N-K6 (device
+// off-origin). His CredentialsStorage records and .vault.json (Vault Encryption Key, owner's decision
+// 2026-12-14, D7) are tested in test/f4-slice.test.mjs and test/j1-chainkey.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import * as kv from '../src/vault/keyVault.js';
-import { generate as newCode, normalize as normalizeCode } from '../src/vault/recoveryCode.js';
-import { canonicalJson } from '../src/vault/util.js';
 import { memoryStore } from './mocks/kvstore.mjs';
-import { CONTRACT, OTHER, OWNER, certAndKey, mockSigners } from './f4-helpers.mjs';
+import { OWNER, certAndKey, mockSigners } from './f4-helpers.mjs';
 
 const ORIGIN = 'https://signer.example.test';
 const p256 = certAndKey('P-256');
@@ -103,7 +102,7 @@ test('N-K6: device mode refused off the dedicated origin; allowed only for a non
   await assert.rejects(kv.unlock(entry.id), refused('deviceOffOrigin'));
 });
 
-test('file (D6): <org>-signing-key.vault.json round trip; legacy v1 file refused as exposed', async () => {
+test('file (D6): <org>-signing-key.vault.json round trip; his Vault-Key file is pointed to "Load from Hard Drive"', async () => {
   setup();
   const signer = await mockSigners.signerFromPem(p384.keyPem);
   const { fileName, text } = await kv.sealForFile(signer, { passphrase: PASS, org: 'ZERTIFIER SL' });
@@ -119,99 +118,12 @@ test('file (D6): <org>-signing-key.vault.json round trip; legacy v1 file refused
 
   const legacy = JSON.stringify({ contract: 'KeyStorage', owner: OWNER, keyData: 'aXY=.dGFn.Y3Q=', encType: 'AES-256-GCM', keyType: 'secp256r1', publicKeyPem: '', savedAt: '2026-01-01' });
   assert.equal(kv.detectVaultFile(legacy), 'legacy');
-  await assert.rejects(kv.openFromFile(legacy, PASS), (e) => e.code === 'legacyFile' && /treat the key as exposed/.test(e.message));
+  await assert.rejects(kv.openFromFile(legacy, PASS), (e) => e.code === 'legacyFile' && /Load from Hard Drive/.test(e.message));
   await assert.rejects(kv.openFromFile('q83vEjRWeJA=.q83vEjRWeJCrze8SNFZ4kA==.q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ', PASS), refused('legacyFile'));
   await assert.rejects(kv.openFromFile('{"hello":"world"}', PASS), refused('badFile'));
-  // A chain-backup envelope is not a key file.
-  const chain = await kv.sealForChain(signer, { certPem: p384.certPem, code: newCode(), chainId: 100, contract: CONTRACT, owner: OWNER });
-  await assert.rejects(kv.openFromFile(chain.payloadJson, PASS), refused('aadMismatch'));
 });
 
-test('chain backup (D7): setKey payload under a recovery code opens with the same code, chain, contract, owner, certificate', async () => {
-  setup();
-  const signer = await mockSigners.signerFromPem(p256.keyPem);
-  const code = newCode();
-  const sealed = await kv.sealForChain(signer, { certPem: p256.certPem, code, chainId: 100, contract: CONTRACT, owner: OWNER });
-  assert.equal(sealed.encType, 'ZX-RC-SCRYPT-A256GCM-v2');
-  assert.equal(sealed.keyType, 'secp256r1');
-  const env = JSON.parse(sealed.payloadJson);
-  assert.deepEqual(Object.keys(env.aad).sort(), ['certSha256', 'chainId', 'contract', 'jwkThumbprint', 'keyType', 'owner', 'purpose']);
-  assert.equal(env.aad.purpose, 'chain');
-  assert.equal(env.aad.contract, CONTRACT.toLowerCase());
-  assert.doesNotMatch(sealed.payloadJson, /PRIVATE KEY/);
-  const record = [sealed.payloadJson, sealed.encType, sealed.keyType]; // getKey's (keyData, encType, keyType)
-  assert.equal(kv.classifyChainRecord(record), 'v2');
-  // The code as typed: lower case, spaces, O for 0.
-  const typed = code.toLowerCase().replace(/-/g, ' ').replace(/0/g, 'o');
-  const opened = await kv.openFromChain(record, { code: typed, chainId: 100, contract: CONTRACT.toLowerCase(), owner: OWNER, certPem: p256.certPem });
-  assert.deepEqual(opened.publicJwk, signer.publicJwk);
-  const asObject = await kv.openFromChain({ keyData: sealed.payloadJson, encType: sealed.encType, keyType: sealed.keyType }, { code, chainId: 100, contract: CONTRACT, owner: OWNER, certPem: p256.certPem });
-  assert.deepEqual(asObject.publicJwk, signer.publicJwk);
-  // KDF input pinned (§6.2): scrypt over the 36 upper-case characters, checksum included, no dashes.
-  const kdfInput = code.replace(/-/g, '');
-  assert.equal(normalizeCode(typed), kdfInput);
-  const key = crypto.scryptSync(Buffer.from(kdfInput), Buffer.from(env.kdf.salt, 'base64'), 32, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-  const ct = Buffer.from(env.ct, 'base64');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(env.cipher.iv, 'base64'));
-  decipher.setAAD(Buffer.from(canonicalJson(env.aad)));
-  decipher.setAuthTag(ct.subarray(ct.length - 16));
-  const der = Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final()]);
-  assert.equal(crypto.createPrivateKey({ key: der, format: 'der', type: 'pkcs8' }).export({ format: 'jwk' }).x, signer.publicJwk.x);
-});
-
-test('N-K3: chain backup for another contract, owner, chain or certificate refused', async () => {
-  setup();
-  const signer = await mockSigners.signerFromPem(p256.keyPem);
-  const code = newCode();
-  const sealed = await kv.sealForChain(signer, { certPem: p256.certPem, code, chainId: 100, contract: CONTRACT, owner: OWNER });
-  const record = { keyData: sealed.payloadJson, encType: sealed.encType };
-  const base = { code, chainId: 100, contract: CONTRACT, owner: OWNER, certPem: p256.certPem };
-  for (const swap of [{ contract: OTHER }, { owner: OTHER }, { chainId: 10200 }, { certPem: other.certPem }]) {
-    await assert.rejects(kv.openFromChain(record, { ...base, ...swap }), refused('aadMismatch'), JSON.stringify(Object.keys(swap)));
-  }
-});
-
-test('N-K4: wrong recovery code refused; a typo is caught by the checksum first', async () => {
-  setup();
-  const signer = await mockSigners.signerFromPem(p256.keyPem);
-  const code = newCode();
-  const sealed = await kv.sealForChain(signer, { certPem: p256.certPem, code, chainId: 100, contract: CONTRACT, owner: OWNER });
-  const record = { keyData: sealed.payloadJson, encType: sealed.encType };
-  const base = { chainId: 100, contract: CONTRACT, owner: OWNER, certPem: p256.certPem };
-  await assert.rejects(kv.openFromChain(record, { ...base, code: newCode() }), refused('wrongSecret'));
-  const typo = code.slice(0, -1) + (code.endsWith('0') ? '1' : '0');
-  await assert.rejects(kv.openFromChain(record, { ...base, code: typo }), refused('badChecksum'));
-});
-
-test('N-K5: legacy AES-256-GCM record → "treat as exposed", never decrypted', async () => {
-  const { signers } = setup();
-  const legacy = ['q83vEjRWeJA=.q83vEjRWeJCrze8SNFZ4kA==.q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ', 'AES-256-GCM', 'secp256r1'];
-  assert.equal(kv.classifyChainRecord(legacy), 'legacy');
-  const subtle = globalThis.crypto.subtle;
-  const original = subtle.decrypt;
-  let decrypts = 0;
-  subtle.decrypt = function (...args) {
-    decrypts += 1;
-    return original.apply(this, args);
-  };
-  try {
-    await assert.rejects(
-      kv.openFromChain(legacy, { code: newCode(), chainId: 100, contract: CONTRACT, owner: OWNER, certPem: p256.certPem }),
-      (e) => e.code === 'legacyRecord' && /Treat the key as exposed/.test(e.message)
-    );
-    await assert.rejects(kv.openFromChain({ keyData: 'abc', encType: 'aes-256-gcm' }, { code: newCode() }), refused('legacyRecord'));
-  } finally {
-    subtle.decrypt = original;
-  }
-  assert.equal(decrypts, 0);
-  assert.equal(signers.calls.length, 0);
-  assert.equal(kv.classifyChainRecord(['', '', '']), 'none');
-  await assert.rejects(kv.openFromChain(['', '', ''], { code: newCode() }), refused('noRecord'));
-  assert.equal(kv.classifyChainRecord(['x', 'ROT13', '']), 'unknown');
-  await assert.rejects(kv.openFromChain(['x', 'ROT13', ''], { code: newCode() }), refused('unsupportedRecord'));
-});
-
-test('a non-extractable key cannot be written to a file or the chain', async () => {
+test('a non-extractable key cannot be written to a file', async () => {
   setup();
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
   const signer = mockSigners.signerFromCryptoKey(pair.privateKey, await crypto.subtle.exportKey('jwk', pair.publicKey));

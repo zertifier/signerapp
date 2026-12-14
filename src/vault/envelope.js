@@ -1,6 +1,7 @@
-// Envelope v2 (§6.1 of docs/RESTORE-SPEC.md): every piece of key material at rest (IndexedDB,
-// file, CredentialsStorage) is AES-256-GCM ciphertext under a key from scrypt (passphrase or
-// recovery code, N=2^17 r=8 p=1) or from HKDF over a passkey PRF output. The AAD is the canonical
+// Envelope v2 (§6.1 of docs/RESTORE-SPEC.md): key material this app keeps in IndexedDB, and the
+// older passphrase .vault.json files, are AES-256-GCM ciphertext under a key from scrypt
+// (passphrase, N=2^17 r=8 p=1) or from HKDF over a passkey PRF output. (His CredentialsStorage
+// records and .vault.json use the Vault Encryption Key instead: src/vault/chainKey.js.) The AAD is the canonical
 // JSON of `aad`; open() compares it with what the caller expects before decrypting and refuses
 // anything it does not know (downgrade refusal). Owner: F4.
 //
@@ -25,7 +26,7 @@ const passphraseBytes = (s) => utf8(String(s).normalize('NFKC'));
 
 function scryptSecretOf(secret) {
   const s = typeof secret === 'string' ? secret : secret?.passphraseOrCode ?? secret?.passphrase ?? secret?.code;
-  if (typeof s !== 'string' || !s.length) throw new VaultError('noSecret', 'A passphrase or recovery code is required');
+  if (typeof s !== 'string' || !s.length) throw new VaultError('noSecret', 'A passphrase is required');
   return s;
 }
 
@@ -156,7 +157,7 @@ export async function open(envelope, secret, expectedAad) {
       { name: 'AES-GCM', iv: b64decode(env.cipher.iv), additionalData: utf8(stored) }, key, b64decode(env.ct)
     ));
   } catch {
-    throw new VaultError('wrongSecret', 'Wrong passphrase, recovery code or passkey (or the data was altered)');
+    throw new VaultError('wrongSecret', 'Wrong passphrase or passkey (or the data was altered)');
   }
 }
 

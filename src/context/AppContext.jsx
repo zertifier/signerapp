@@ -8,6 +8,7 @@ import { useGaiaxExtrasSlice } from './slices/gaiaxExtras';
 import { usePersistenceSlice } from './slices/persistence';
 import { useChainSlice } from './slices/chain';
 import { useServiceOfferingSlice } from './slices/serviceOffering';
+import { useChainAutoLoad } from './slices/chainAutoLoad';
 
 // The app's state is built from slices (src/context/slices/*.js), one owner each, called here in a
 // fixed order (§3.2 of docs/RESTORE-SPEC.md). compat.js turns them into the context value: HEAD's
@@ -43,6 +44,8 @@ export const AppProvider = ({ children }) => {
   const session = useSessionSlice({ config });
   const vault = useVaultSlice({ session });
   const gaiax = useGaiaxSlice({ session, vault });
+  // Josep's login auto-load of his CredentialsStorage key and certificate (owner's decision, D7).
+  useChainAutoLoad({ session, vault, gaiax });
   const extras = useGaiaxExtrasSlice({ gaiax, session });
   const persist = usePersistenceSlice({ session, gaiax, extras });
   const chain = useChainSlice({ config, session });

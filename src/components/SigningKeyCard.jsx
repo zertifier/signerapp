@@ -92,7 +92,7 @@ export default function SigningKeyCard() {
   };
 
   return (
-    <div className="glass-panel" style={styles.card}>
+    <div className="glass-panel max-sm:!p-4" style={styles.card}>
       <h2 style={styles.title}>
         <KeyRound size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
         Signing key (the certificate&apos;s private key)
@@ -108,10 +108,10 @@ export default function SigningKeyCard() {
       {signingKey ? (
         <div style={styles.ok}>
           <CheckCircle2 size={18} style={{ color: '#10b981', flexShrink: 0 }} />
-          <span style={{ flex: 1 }}>
+          <span className="max-lg:min-w-[11rem]" style={{ flex: 1 }}>
             {signingKey.alg} key loaded. It matches the certificate&apos;s public key.
           </span>
-          <button type="button" className="btn-secondary" onClick={clearSigningKey} style={styles.smallBtn}>
+          <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={clearSigningKey} style={styles.smallBtn}>
             <Trash2 size={13} />
             <span>Forget key</span>
           </button>
@@ -129,11 +129,11 @@ export default function SigningKeyCard() {
             style={{ fontSize: '0.75rem', resize: 'vertical' }}
           />
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-primary" disabled={!pasted.trim()} onClick={() => load(pasted)} style={styles.smallBtn}>
+            <button type="button" className="btn-primary max-lg:min-h-[40px]" disabled={!pasted.trim()} onClick={() => load(pasted)} style={styles.smallBtn}>
               <KeyRound size={13} />
               <span>Use pasted key</span>
             </button>
-            <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()} style={styles.smallBtn}>
+            <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={() => fileRef.current?.click()} style={styles.smallBtn}>
               <Upload size={13} />
               <span>Load key file (.pem, .key)</span>
             </button>
@@ -152,13 +152,13 @@ export default function SigningKeyCard() {
       {usingVault && (
         <div style={styles.ok}>
           <Unlock size={18} style={{ color: '#10b981', flexShrink: 0 }} />
-          <span style={{ flex: 1 }}>
+          <span className="max-lg:min-w-[11rem]" style={{ flex: 1 }}>
             {vaultSharesTabKey
               ? `The ${activeSigningKey.alg} key loaded in this tab is the one used for signing (memory only). Lock forgets it.`
               : `The ${activeSigningKey.alg} key from the vault (${vault?.protectionLabel || 'unlocked for this session'}) is the one used for signing.`}
           </span>
           {typeof vault?.clearKey === 'function' && (
-            <button type="button" className="btn-secondary" onClick={lock} style={styles.smallBtn}>
+            <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={lock} style={styles.smallBtn}>
               <Lock size={13} />
               <span>Lock</span>
             </button>
@@ -177,24 +177,24 @@ export default function SigningKeyCard() {
           ) : (
             entries.map(entry => (
               <div key={entry.id} style={styles.vaultRow}>
-                <span style={{ flex: 1, minWidth: '180px' }}>
+                <span className="max-sm:!min-w-full" style={{ flex: 1, minWidth: '180px' }}>
                   <strong>{entry.alg}</strong> · {entry.protection === 'passkey' ? 'passkey' : entry.protection === 'device' ? 'this device' : 'passphrase'}
                   {entry.createdAt ? ` · kept ${String(entry.createdAt).slice(0, 10)}` : ''}
                 </span>
                 {entry.protection === 'passphrase' && (
                   <input
                     type="password"
-                    className="form-input"
                     value={unlockPass[entry.id] || ''}
                     onChange={(e) => setUnlockPass(prev => ({ ...prev, [entry.id]: e.target.value }))}
                     placeholder="Vault passphrase"
                     autoComplete="current-password"
+                    className="form-input max-sm:!max-w-full max-sm:basis-full"
                     style={{ maxWidth: '220px', fontSize: '0.78rem' }}
                   />
                 )}
                 <button
                   type="button"
-                  className="btn-secondary"
+                  className="btn-secondary max-lg:min-h-[40px]"
                   disabled={Boolean(vaultBusy) || (entry.protection === 'passphrase' && !unlockPass[entry.id])}
                   onClick={() => unlock(entry)}
                   style={styles.smallBtn}
@@ -214,19 +214,19 @@ export default function SigningKeyCard() {
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 <input
                   type="password"
-                  className="form-input"
                   value={storePass}
                   onChange={(e) => setStorePass(e.target.value)}
                   placeholder="New vault passphrase"
                   autoComplete="new-password"
+                  className="form-input max-sm:!max-w-full max-sm:basis-full"
                   style={{ maxWidth: '260px', fontSize: '0.78rem' }}
                 />
-                <button type="button" className="btn-secondary" disabled={Boolean(vaultBusy) || !strength?.acceptable} onClick={() => store()} style={styles.smallBtn}>
+                <button type="button" className="btn-secondary max-lg:min-h-[40px]" disabled={Boolean(vaultBusy) || !strength?.acceptable} onClick={() => store()} style={styles.smallBtn}>
                   <Lock size={13} />
                   <span>{vaultBusy === 'store' ? 'Encrypting...' : 'Encrypt and keep in the vault'}</span>
                 </button>
                 {vault.prfAvailable && (
-                  <button type="button" className="btn-secondary" disabled={Boolean(vaultBusy)} onClick={() => store({ passkey: true })} style={styles.smallBtn}>
+                  <button type="button" className="btn-secondary max-lg:min-h-[40px]" disabled={Boolean(vaultBusy)} onClick={() => store({ passkey: true })} style={styles.smallBtn}>
                     <KeyRound size={13} />
                     <span>Use a passkey instead</span>
                   </button>

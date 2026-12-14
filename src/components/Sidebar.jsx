@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, ChevronDown, ChevronRight, Award, HelpCircle, SearchCheck, Vote, Coins, FileCode, Server } from 'lucide-react';
+import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, ChevronDown, ChevronRight, Award, HelpCircle, SearchCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// Josep's sidebar (b4290ec) with the D29 additions of docs/RESTORE-SPEC.md: DAO, TOKENS, SMART
-// CONTRACT and DATA PROVIDER after DATA SPACES (they were unreachable in b4), no "SOON" badges, and
-// a "Forget this browser" link under Disconnect. The logo path follows Vite's base (/signerapp/app/).
-export default function Sidebar({ currentView, setCurrentView }) {
+// Josep's sidebar (b4290ec): no "SOON" badges and a "Forget this browser" link under Disconnect.
+// DAO, TOKENS, SMART CONTRACT and DATA PROVIDER are not in the menu (Josep, 2026-12-14), as in b4;
+// their views stay in App.jsx for links from other screens. The logo is Zertifier's Z (Paco). The logo path follows Vite's base (/signerapp/app/).
+// On screens under 1024 px it is a drawer (index.css .app-sidebar): App opens it from the header's
+// menu button and closes it on navigation, on the backdrop, on Escape or with the X here.
+export default function Sidebar({ currentView, setCurrentView, isNarrow = false, isOpen = false, onClose }) {
   const { logout, forgetBrowserData, theme, toggleTheme } = useApp();
 
   const [isDataSpacesExpanded, setIsDataSpacesExpanded] = useState(() => {
@@ -24,10 +26,6 @@ export default function Sidebar({ currentView, setCurrentView }) {
     { id: 'verifier',    label: 'DID VERIFIER',           icon: SearchCheck },
     { id: 'service',     label: 'SERVICE OFFERING',       icon: Briefcase },
     { id: 'adhesion',    label: 'DATA SPACES',            icon: FileSignature },
-    { id: 'dao',         label: 'DAO',                    icon: Vote },
-    { id: 'tokens',      label: 'TOKENS',                 icon: Coins },
-    { id: 'contract',    label: 'SMART CONTRACT',         icon: FileCode },
-    { id: 'dataprovider', label: 'DATA PROVIDER',         icon: Server },
   ];
 
   // Disconnects and removes this browser's saved public data (certificate chain, published
@@ -39,18 +37,33 @@ export default function Sidebar({ currentView, setCurrentView }) {
   };
 
   return (
-    <aside style={styles.sidebar}>
+    <aside
+      id="app-sidebar"
+      className={`app-sidebar${isOpen ? ' is-open' : ''}`}
+      style={styles.sidebar}
+      inert={isNarrow && !isOpen ? true : undefined}
+      aria-label="Main menu"
+    >
       {/* Brand Header */}
       <div style={styles.brand}>
         <img 
-          src={`${import.meta.env.BASE_URL}gaia-x-logo.png`} 
-          alt="Gaia-X Logo" 
+          src={`${import.meta.env.BASE_URL}zertifier-z.png`} 
+          alt="Zertifier" 
           style={{ width: '40px', height: '40px', objectFit: 'contain', display: 'block' }} 
         />
         <div>
           <h2 style={styles.brandTitle}>Gaia-X DANUBE</h2>
           <span style={styles.brandSubtitle}>Verifiable credentials generator</span>
         </div>
+        <button
+          type="button"
+          className="sidebar-close"
+          onClick={onClose}
+          aria-label="Close menu"
+          title="Close menu"
+        >
+          <X size={18} />
+        </button>
       </div>
 
       {/* Navigation Menu */}

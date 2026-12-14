@@ -1,11 +1,14 @@
 // Login steps used by the session slice, kept free of React so they can be tested with a mock
-// provider (N-L1, N-L4). A login never asks for a signature: an extension login is
-// eth_requestAccounts + eth_chainId only; a keystore login decrypts the file in the page (I1, D2).
-// Owner: F2 (§3.3 of docs/RESTORE-SPEC.md).
+// provider (N-L1, N-L4). An extension login is eth_requestAccounts + eth_chainId (connectExtension),
+// then, as in Josep's login (b4290ec AppContext connectWallet), one signature of his session message
+// that unlocks the wallet's AES key for his CredentialsStorage records (unlockVaultKey, owner's
+// decision 2026-12-14, D7). A keystore or passkey login decrypts the wallet in the page and asks
+// nothing (its key signs "aes256" itself). Owner: F2 (§3.3 of docs/RESTORE-SPEC.md).
 import { discoverProviders, pickProvider } from './eip6963.js';
 import { requestAccounts, getChainId } from './eip1193.js';
 import * as softWallet from './softWallet.js';
 import { withPending } from './pending.js';
+import { unlockBrowserSession, unlockSoftwareSession } from '../vault/chainKey.js';
 
 /** Login methods of his landing page (D2); 'eudi' stays his disabled "Coming soon" tile. */
 export const WALLET_KINDS = Object.freeze(['metamask', 'trezor', 'passkey', 'tpm', 'keystore']);
@@ -45,6 +48,33 @@ export async function connectExtension(kind, { provider = null, uuid = null, tim
   const address = await withPending('connect your wallet', () => requestAccounts(entry.provider), { abortOnCancel: true });
   const chainId = await getChainId(entry.provider);
   return { address, chainId, provider: entry.provider, info: { ...entry.info } };
+}
+
+/** What the overlay names while the wallet shows his session-message request (his "Pending signature acceptance"). */
+export const SESSION_SIGNATURE_ACTION = 'the signature request to unlock your identity';
+
+/**
+ * The second step of a login that opens an identity (not "+ MetaMask" next to a software login):
+ * the AES key of his CredentialsStorage records for `address`, held in src/vault/chainKey.js only.
+ *  - 'metamask' | 'trezor': exactly one signature of his session message (src/vault/chainKey.js
+ *    SESSION_MESSAGE, EIP-191) while the overlay shows his
+ *    "Pending signature acceptance"; a rejection (or Cancel on the overlay) throws and the login fails,
+ *    as in his app.
+ *  - 'keystore' | 'passkey' | 'tpm': the unlocked software wallet signs "aes256"; nothing is asked.
+ */
+export async function unlockVaultKey(kind, { provider = null, address } = {}) {
+  if (EXTENSION_KINDS.includes(kind)) {
+    let abandoned = false;
+    try {
+      return await withPending(SESSION_SIGNATURE_ACTION,
+        () => unlockBrowserSession(provider, address, { cancelled: () => abandoned }), { abortOnCancel: true });
+    } catch (err) {
+      abandoned = true; // a late answer of the wallet must not unlock anything
+      throw err;
+    }
+  }
+  if (SOFTWARE_KINDS.includes(kind)) return unlockSoftwareSession(address);
+  throw new Error(`Unknown login method: ${String(kind)}`);
 }
 
 /** Opens his keystore file. Wrong password → throws, nothing held (N-L4). @returns {Promise<{address}>} */

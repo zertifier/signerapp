@@ -738,7 +738,7 @@ export default function SmartContractView({ initialContract = 'credential', init
 
   const deploymentSteps = (
     <div style={{ marginTop: '0.75rem' }}>
-      <button type="button" className="btn-secondary" onClick={() => setShowDeploySteps((v) => !v)} style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem' }}>
+      <button type="button" className="btn-secondary max-lg:!min-h-[40px]" onClick={() => setShowDeploySteps((v) => !v)} style={{ fontSize: '0.78rem', padding: '0.4rem 0.8rem' }}>
         <Terminal size={14} />
         <span>{showDeploySteps ? 'Hide deployment steps' : 'Deployment steps'}</span>
       </button>
@@ -747,7 +747,7 @@ export default function SmartContractView({ initialContract = 'credential', init
           <p style={{ margin: '0 0 0.5rem' }}>
             The contracts are deployed by the operator from a hardware wallet, never from this page. From <span className="mono-display">signerapp/contracts</span>:
           </p>
-          <pre style={{ ...styles.codePre, maxHeight: 'none', padding: '1rem', whiteSpace: 'pre-wrap' }} className="mono-display">
+          <pre style={{ ...styles.codePre, maxHeight: 'none', padding: '1rem', whiteSpace: 'pre-wrap' }} className="mono-display max-lg:!max-w-full max-lg:![overflow-wrap:anywhere] max-sm:!p-3">
             {`# 1. build and test (Foundry)
 forge build && forge test
 
@@ -771,7 +771,7 @@ node script/gen-allowlist.mjs`}
   );
 
   const contractStatus = configured ? (
-    <div style={styles.addressLine}>
+    <div style={styles.addressLine} className="max-lg:![overflow-wrap:anywhere] max-lg:!min-w-0">
       <span>{contractName} on {chainName} (chain {chainId}):</span>
       <ExplorerLink chainId={chainId} address={contractAddress} />
     </div>
@@ -787,7 +787,7 @@ node script/gen-allowlist.mjs`}
     <div style={styles.container}>
       {/* Header */}
       <div>
-        <h1 style={styles.title}>Smart Contract & IPFS Registry</h1>
+        <h1 style={styles.title} className="max-md:!text-[1.6rem] max-md:!leading-tight">Smart Contract & IPFS Registry</h1>
         <p style={styles.subtitle}>
           View the Solidity code and register the SHA-256 hashes of your published Gaia-X credentials on {chainName}, referenced to IPFS or to your /.well-known/ files.
         </p>
@@ -796,6 +796,7 @@ node script/gen-allowlist.mjs`}
       {/* Contract Switcher */}
       <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
         <button
+          className="max-lg:!min-h-[40px] max-sm:!text-left"
           onClick={() => {
             setSelectedContract('credential');
             setQueryResults(null);
@@ -824,6 +825,7 @@ node script/gen-allowlist.mjs`}
           <span>GaiaXCredentialRegistry (IPFS / VCs)</span>
         </button>
         <button
+          className="max-lg:!min-h-[40px] max-sm:!text-left"
           onClick={() => {
             setSelectedContract('data');
             setQueryResults(null);
@@ -854,9 +856,10 @@ node script/gen-allowlist.mjs`}
       </div>
 
       {/* Tabs */}
-      <div style={styles.tabContainer}>
+      <div style={styles.tabContainer} className="max-lg:!overflow-x-auto max-lg:!max-w-full max-lg:!gap-1 max-sm:!flex-wrap max-sm:!overflow-x-visible">
         <button
           onClick={() => setActiveTab('contract')}
+          className="max-lg:!shrink-0 max-lg:!whitespace-nowrap max-lg:!min-h-[40px] max-sm:!px-3"
           style={{ ...styles.tabBtn, ...(activeTab === 'contract' ? styles.tabBtnActive : {}) }}
         >
           <FileCode size={16} />
@@ -864,6 +867,7 @@ node script/gen-allowlist.mjs`}
         </button>
         <button
           onClick={() => setActiveTab('registry')}
+          className="max-lg:!shrink-0 max-lg:!whitespace-nowrap max-lg:!min-h-[40px] max-sm:!px-3"
           style={{ ...styles.tabBtn, ...(activeTab === 'registry' ? styles.tabBtnActive : {}) }}
         >
           <Database size={16} />
@@ -871,6 +875,7 @@ node script/gen-allowlist.mjs`}
         </button>
         <button
           onClick={() => setActiveTab('query')}
+          className="max-lg:!shrink-0 max-lg:!whitespace-nowrap max-lg:!min-h-[40px] max-sm:!px-3"
           style={{ ...styles.tabBtn, ...(activeTab === 'query' ? styles.tabBtnActive : {}) }}
         >
           <Search size={16} />
@@ -878,6 +883,7 @@ node script/gen-allowlist.mjs`}
         </button>
         <button
           onClick={() => setActiveTab('ontologies')}
+          className="max-lg:!shrink-0 max-lg:!whitespace-nowrap max-lg:!min-h-[40px] max-sm:!px-3"
           style={{ ...styles.tabBtn, ...(activeTab === 'ontologies' ? styles.tabBtnActive : {}) }}
         >
           <BookOpen size={16} />
@@ -893,20 +899,20 @@ node script/gen-allowlist.mjs`}
       )}
 
       {activeTab === 'contract' ? (
-        <div className="glass-panel" style={styles.codePanel}>
-          <div style={styles.panelHeader}>
+        <div className="glass-panel max-sm:!p-4" style={styles.codePanel}>
+          <div style={styles.panelHeader} className="max-sm:!flex-wrap max-sm:!gap-2">
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Server size={18} style={{ color: isCredential ? '#a78bfa' : '#06b6d4' }} />
               <span style={{ fontWeight: '600', fontSize: '0.9rem', color: 'hsl(var(--color-text-primary))' }}>
                 {isCredential ? 'GaiaXCredentialRegistry.sol' : 'GaiaXDataRegistry.sol'}
               </span>
             </div>
-            <button onClick={copyCode} className="btn-secondary" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}>
+            <button onClick={copyCode} className="btn-secondary max-lg:!min-h-[40px]" style={{ padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}>
               {copiedCode ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
               <span>{copiedCode ? 'Copied' : 'Copy'}</span>
             </button>
           </div>
-          <div style={styles.addressLine}>
+          <div style={styles.addressLine} className="max-lg:![overflow-wrap:anywhere] max-lg:!min-w-0">
             {configured ? (
               <>
                 <span>Deployed on {chainName} (chain {chainId}) at</span>
@@ -916,16 +922,16 @@ node script/gen-allowlist.mjs`}
               <span>Not deployed on {chainName} yet: contract not configured. Lines marked <span className="mono-display">// cap</span> are the size limits added to the original source.</span>
             )}
           </div>
-          <pre style={styles.codePre} className="mono-display">
+          <pre style={styles.codePre} className="mono-display max-lg:!max-w-full max-sm:!p-3 max-sm:!text-[0.75rem]">
             {isCredential ? solidityCode : dataRegistryCode}
           </pre>
         </div>
       ) : activeTab === 'registry' ? (
-        <div style={styles.registryLayout}>
+        <div style={styles.registryLayout} className="max-lg:!flex-col max-lg:!items-stretch max-lg:!gap-6">
           {/* Controls Panel */}
-          <div className="glass-panel" style={{ flex: '1.2' }}>
+          <div className="glass-panel max-lg:!flex-none max-lg:!w-full max-lg:!min-w-0 max-sm:!p-4" style={{ flex: '1.2' }}>
             {/* Toggle Modes */}
-            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', backgroundColor: 'var(--bg-card-subtle)', padding: '0.25rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+            <div className="max-lg:[&>button]:!min-h-[40px]" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', backgroundColor: 'var(--bg-card-subtle)', padding: '0.25rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
               <button
                 type="button"
                 onClick={() => setActiveWriteMode('batch')}
@@ -983,7 +989,7 @@ node script/gen-allowlist.mjs`}
                     <button
                       type="button"
                       onClick={autofillBatchWithVCs}
-                      className="btn-primary"
+                      className="btn-primary max-lg:!min-h-[40px] max-lg:!text-xs"
                       style={{ fontSize: '0.72rem', padding: '0.3rem 0.6rem', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', border: 'none', boxShadow: 'none' }}
                     >
                       {isCredential ? 'Auto-load LP & TC VCs' : 'Auto-load VCs as Base64'}
@@ -991,7 +997,7 @@ node script/gen-allowlist.mjs`}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '280px', overflowY: 'auto', paddingRight: '0.25rem', marginBottom: '0.5rem' }}>
+                <div className="max-lg:!max-h-none max-lg:!overflow-y-visible" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', maxHeight: '280px', overflowY: 'auto', paddingRight: '0.25rem', marginBottom: '0.5rem' }}>
                   {isCredential ? (
                     batchRows.map((row, index) => {
                       const state = batchRowStates[index];
@@ -1003,6 +1009,7 @@ node script/gen-allowlist.mjs`}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveBatchRow(index)}
+                                className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!inline-flex max-lg:!items-center max-lg:!justify-center"
                                 style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer', padding: '0.2rem' }}
                               >
                                 <X size={14} />
@@ -1010,7 +1017,7 @@ node script/gen-allowlist.mjs`}
                             )}
                           </div>
 
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                          <div className="max-sm:!grid-cols-1 max-lg:[&>div]:!min-w-0" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
                             <div>
                               {jwtSelect(row.jwtId, (v) => handleBatchRowChange(index, 'jwtId', v), true)}
                             </div>
@@ -1025,10 +1032,10 @@ node script/gen-allowlist.mjs`}
                               />
                             </div>
                           </div>
-                          <div className="mono-display" style={styles.rowHash}>
+                          <div className="mono-display max-lg:!text-xs" style={styles.rowHash}>
                             {state.option ? `hashKey ${state.option.hashKey}` : 'hashKey: choose a JWT'}
                           </div>
-                          {state.option && <span style={styles.hint}>{publicationLine(state.option)}</span>}
+                          {state.option && <span style={styles.hint} className="max-lg:![overflow-wrap:anywhere]">{publicationLine(state.option)}</span>}
                           <div>
                             <select
                               className="form-select"
@@ -1041,7 +1048,7 @@ node script/gen-allowlist.mjs`}
                               <option value="2">SHA-512 (hash marking)</option>
                             </select>
                           </div>
-                          {state.option && state.problem && <span style={styles.rowProblem}>{state.problem}</span>}
+                          {state.option && state.problem && <span style={styles.rowProblem} className="max-lg:![overflow-wrap:anywhere] max-lg:!text-xs">{state.problem}</span>}
                         </div>
                       );
                     })
@@ -1056,6 +1063,7 @@ node script/gen-allowlist.mjs`}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveBatchRow(index)}
+                                className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!inline-flex max-lg:!items-center max-lg:!justify-center"
                                 style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer', padding: '0.2rem' }}
                               >
                                 <X size={14} />
@@ -1066,10 +1074,10 @@ node script/gen-allowlist.mjs`}
                           <div>
                             {jwtSelect(row.jwtId, (v) => handleBatchRowChange(index, 'jwtId', v), true)}
                           </div>
-                          <div className="mono-display" style={styles.rowHash}>
+                          <div className="mono-display max-lg:!text-xs" style={styles.rowHash}>
                             {state.option ? `hashKey ${state.option.hashKey} · ${state.option.jwt.slice(0, 40)}…` : 'hashKey: choose a JWT'}
                           </div>
-                          {state.option && <span style={styles.hint}>{publicationLine(state.option)}</span>}
+                          {state.option && <span style={styles.hint} className="max-lg:![overflow-wrap:anywhere]">{publicationLine(state.option)}</span>}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.25rem' }}>
                             <input
                               type="checkbox"
@@ -1083,17 +1091,17 @@ node script/gen-allowlist.mjs`}
                               Encrypt Data (isEncrypted) — false: a published JWT is plain text
                             </label>
                           </div>
-                          {state.option && state.problem && <span style={styles.rowProblem}>{state.problem}</span>}
+                          {state.option && state.problem && <span style={styles.rowProblem} className="max-lg:![overflow-wrap:anywhere] max-lg:!text-xs">{state.problem}</span>}
                         </div>
                       );
                     })
                   )}
                 </div>
 
-                {batchDuplicate && <span style={styles.rowProblem}>The same JWT is in two rows.</span>}
+                {batchDuplicate && <span style={styles.rowProblem} className="max-lg:!text-xs">The same JWT is in two rows.</span>}
                 {publicNotice(batchTicked, setBatchTicked, 'public-batch')}
 
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <div className="max-lg:[&>button]:!min-h-[40px]" style={{ display: 'flex', gap: '0.5rem' }}>
                   <button
                     type="button"
                     onClick={handleAddBatchRow}
@@ -1124,7 +1132,7 @@ node script/gen-allowlist.mjs`}
 
                 <div style={styles.quickUploadContainer}>
                   <span style={styles.helperLabel}>Quick Upload of Generated Credentials:</span>
-                  <div style={styles.helperBtns}>
+                  <div style={styles.helperBtns} className="max-sm:!flex-wrap max-lg:[&>button]:!min-h-[40px]">
                     {[['lp', 'LP VC'], ['tc', 'T&C VC'], ['vp', 'VP']].map(([id, label]) => {
                       const available = Boolean(optionById(id));
                       return (
@@ -1147,7 +1155,7 @@ node script/gen-allowlist.mjs`}
                 <div style={styles.formGroup}>
                   <label className="form-label">Credential (a JWT of your set)</label>
                   {jwtSelect(singleJwtId, handleSingleJwtChange)}
-                  {singleOption && <span style={{ ...styles.hint, marginTop: '0.35rem' }}>{publicationLine(singleOption)}</span>}
+                  {singleOption && <span style={{ ...styles.hint, marginTop: '0.35rem' }} className="max-lg:![overflow-wrap:anywhere]">{publicationLine(singleOption)}</span>}
                 </div>
 
                 <div style={styles.formGroup}>
@@ -1219,7 +1227,7 @@ node script/gen-allowlist.mjs`}
                   </>
                 )}
 
-                {singleRow.option && singleRow.problem && <span style={styles.rowProblem}>{singleRow.problem}</span>}
+                {singleRow.option && singleRow.problem && <span style={styles.rowProblem} className="max-lg:![overflow-wrap:anywhere] max-lg:!text-xs">{singleRow.problem}</span>}
                 {publicNotice(singleTicked, setSingleTicked, 'public-single')}
 
                 <button
@@ -1258,7 +1266,7 @@ node script/gen-allowlist.mjs`}
 
               <button
                 type="submit"
-                className="btn-secondary"
+                className="btn-secondary max-lg:!min-h-[40px]"
                 disabled={!configured || !hasWallet || Boolean(busy)}
                 style={{ width: '100%', justifyContent: 'center', borderColor: '#f87171', color: '#f87171', backgroundColor: 'rgba(239, 68, 68, 0.05)', ...((!configured || !hasWallet || busy) ? styles.disabled : {}) }}
               >
@@ -1269,7 +1277,7 @@ node script/gen-allowlist.mjs`}
           </div>
 
           {/* Mapping State Viewer */}
-          <div className="glass-panel" style={{ flex: '1.5', display: 'flex', flexDirection: 'column' }}>
+          <div className="glass-panel max-lg:!flex-none max-lg:!w-full max-lg:!min-w-0 max-sm:!p-4" style={{ flex: '1.5', display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '0.5rem', flexWrap: 'wrap' }}>
               <h3 style={{ ...styles.sectionTitle, marginBottom: 0 }}>
                 <Database size={18} style={{ color: 'hsl(var(--color-secondary))' }} />
@@ -1280,7 +1288,7 @@ node script/gen-allowlist.mjs`}
                   type="button"
                   onClick={handleBatchDeleteSelected}
                   disabled={Boolean(busy)}
-                  className="btn-secondary"
+                  className="btn-secondary max-lg:!min-h-[40px]"
                   style={{
                     fontSize: '0.75rem',
                     padding: '0.4rem 0.8rem',
@@ -1297,7 +1305,7 @@ node script/gen-allowlist.mjs`}
                 </button>
               )}
             </div>
-            <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', display: 'block', marginBottom: '1rem' }}>
+            <span className="max-lg:![overflow-wrap:anywhere]" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', display: 'block', marginBottom: '1rem' }}>
               {isCredential
                 ? 'Queries mapping: msg.sender => hashkey => (ipfsCID, encryptionVal, exists)'
                 : 'Queries mapping: msg.sender => hashkey => (base64Data, isEncrypted, exists)'}
@@ -1306,9 +1314,9 @@ node script/gen-allowlist.mjs`}
               {' events read through the relay.'}
             </span>
             {chainSlice.loading && configured && hasWallet && <span style={styles.hint}>Reading events…</span>}
-            {readError && <span style={styles.rowProblem}>Could not read the events: {readError}</span>}
+            {readError && <span style={styles.rowProblem} className="max-lg:![overflow-wrap:anywhere] max-lg:!text-xs">Could not read the events: {readError}</span>}
 
-            <div style={styles.registryTableContainer}>
+            <div style={styles.registryTableContainer} className="max-lg:!overflow-x-auto max-lg:!max-w-full">
               {isCredential ? (
                 smartContractRecords.length === 0 ? (
                   <div style={styles.emptyTable}>
@@ -1318,7 +1326,7 @@ node script/gen-allowlist.mjs`}
                     </p>
                   </div>
                 ) : (
-                  <table className="custom-table" style={{ fontSize: '0.8rem' }}>
+                  <table className="custom-table max-lg:!min-w-[600px]" style={{ fontSize: '0.8rem' }}>
                     <thead>
                       <tr>
                         <th style={{ width: '40px' }}>
@@ -1327,6 +1335,7 @@ node script/gen-allowlist.mjs`}
                             checked={selectedRecordKeys.length > 0 && selectedRecordKeys.length === smartContractRecords.length}
                             onChange={handleSelectAllRecords}
                             style={{ cursor: 'pointer' }}
+                            className="max-lg:!w-5 max-lg:!h-5"
                           />
                         </th>
                         <th>Sender</th>
@@ -1345,6 +1354,7 @@ node script/gen-allowlist.mjs`}
                               checked={selectedRecordKeys.includes(r.hashKey)}
                               onChange={() => handleSelectRecord(r.hashKey)}
                               style={{ cursor: 'pointer' }}
+                              className="max-lg:!w-5 max-lg:!h-5"
                             />
                           </td>
                           <td className="mono-display" style={{ maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1353,11 +1363,11 @@ node script/gen-allowlist.mjs`}
                           <td className="mono-display" title={r.transactionHash ? `registered in ${r.transactionHash}` : undefined} style={{ maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {r.hashKey}
                           </td>
-                          <td className="mono-display" title={r.ipfsCID} style={{ color: '#06b6d4' }}>
+                          <td className="mono-display max-lg:!whitespace-nowrap" title={r.ipfsCID} style={{ color: '#06b6d4' }}>
                             {r.ipfsCID.length > 15 ? r.ipfsCID.slice(0, 12) + '...' : r.ipfsCID}
                           </td>
                           <td>
-                            <span className={`badge ${r.encryption === 0 ? 'badge-primary' : 'badge-warning'}`} style={{ fontSize: '0.65rem' }}>
+                            <span className={`badge ${r.encryption === 0 ? 'badge-primary' : 'badge-warning'} max-lg:!text-xs`} style={{ fontSize: '0.65rem' }}>
                               {r.encryption === 0 ? 'NONE (0)' : r.encryption === 1 ? 'SHA256 (1)' : 'SHA512 (2)'}
                             </span>
                           </td>
@@ -1365,6 +1375,7 @@ node script/gen-allowlist.mjs`}
                             <button
                               disabled={Boolean(busy)}
                               onClick={() => deleteOne(r.hashKey)}
+                              className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!inline-flex max-lg:!items-center max-lg:!justify-center"
                               style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer' }}
                               title="Delete record"
                             >
@@ -1385,7 +1396,7 @@ node script/gen-allowlist.mjs`}
                     </p>
                   </div>
                 ) : (
-                  <table className="custom-table" style={{ fontSize: '0.8rem' }}>
+                  <table className="custom-table max-lg:!min-w-[600px]" style={{ fontSize: '0.8rem' }}>
                     <thead>
                       <tr>
                         <th style={{ width: '40px' }}>
@@ -1394,6 +1405,7 @@ node script/gen-allowlist.mjs`}
                             checked={selectedDataRecordKeys.length > 0 && selectedDataRecordKeys.length === smartContractDataRecords.length}
                             onChange={handleSelectAllRecords}
                             style={{ cursor: 'pointer' }}
+                            className="max-lg:!w-5 max-lg:!h-5"
                           />
                         </th>
                         <th>Sender</th>
@@ -1412,6 +1424,7 @@ node script/gen-allowlist.mjs`}
                               checked={selectedDataRecordKeys.includes(r.hashKey)}
                               onChange={() => handleSelectRecord(r.hashKey)}
                               style={{ cursor: 'pointer' }}
+                              className="max-lg:!w-5 max-lg:!h-5"
                             />
                           </td>
                           <td className="mono-display" style={{ maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -1420,11 +1433,11 @@ node script/gen-allowlist.mjs`}
                           <td className="mono-display" title={r.transactionHash ? `registered in ${r.transactionHash}` : undefined} style={{ maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {r.hashKey}
                           </td>
-                          <td className="mono-display" style={{ color: '#06b6d4' }}>
+                          <td className="mono-display max-lg:!whitespace-nowrap" style={{ color: '#06b6d4' }}>
                             {r.data.length > 15 ? r.data.slice(0, 12) + '...' : r.data}
                           </td>
                           <td>
-                            <span className={`badge ${r.isEncrypted ? 'badge-warning' : 'badge-primary'}`} style={{ fontSize: '0.65rem' }}>
+                            <span className={`badge ${r.isEncrypted ? 'badge-warning' : 'badge-primary'} max-lg:!text-xs`} style={{ fontSize: '0.65rem' }}>
                               {r.isEncrypted ? 'TRUE' : 'FALSE'}
                             </span>
                           </td>
@@ -1432,6 +1445,7 @@ node script/gen-allowlist.mjs`}
                             <button
                               disabled={Boolean(busy)}
                               onClick={() => deleteOne(r.hashKey)}
+                              className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!inline-flex max-lg:!items-center max-lg:!justify-center"
                               style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer' }}
                               title="Delete record"
                             >
@@ -1448,9 +1462,9 @@ node script/gen-allowlist.mjs`}
           </div>
         </div>
       ) : activeTab === 'query' ? (
-        <div style={styles.registryLayout}>
+        <div style={styles.registryLayout} className="max-lg:!flex-col max-lg:!items-stretch max-lg:!gap-6">
           {/* Query Inputs Panel */}
-          <div className="glass-panel" style={{ flex: '1.2' }}>
+          <div className="glass-panel max-lg:!flex-none max-lg:!w-full max-lg:!min-w-0 max-sm:!p-4" style={{ flex: '1.2' }}>
             <h3 style={styles.sectionTitle}>
               <Search size={18} style={{ color: 'hsl(var(--color-secondary))' }} />
               Query {isCredential ? 'Credentials (getCredentials)' : 'Data Records (getDatas)'}
@@ -1492,26 +1506,26 @@ node script/gen-allowlist.mjs`}
           </div>
 
           {/* Query Results Panel */}
-          <div className="glass-panel" style={{ flex: '1.5', display: 'flex', flexDirection: 'column' }}>
+          <div className="glass-panel max-lg:!flex-none max-lg:!w-full max-lg:!min-w-0 max-sm:!p-4" style={{ flex: '1.5', display: 'flex', flexDirection: 'column' }}>
             <h3 style={styles.sectionTitle}>
               <ShieldCheck size={18} style={{ color: '#10b981' }} />
               Query Results (Blockchain Output)
             </h3>
             {querySource && (
-              <div style={{ ...styles.addressLine, marginBottom: '0.75rem' }}>
+              <div style={{ ...styles.addressLine, marginBottom: '0.75rem' }} className="max-lg:![overflow-wrap:anywhere] max-lg:!min-w-0">
                 <span>{`${querySource.fn}(${querySource.owner}, …) by eth_call on ${chainName} at ${querySource.at}, contract`}</span>
                 <ExplorerLink chainId={chainId} address={querySource.address} />
               </div>
             )}
 
-            <div style={styles.registryTableContainer}>
+            <div style={styles.registryTableContainer} className="max-lg:!overflow-x-auto max-lg:!max-w-full">
               {!queryResults ? (
                 <div style={styles.emptyTable}>
                   <Search size={32} style={{ color: 'var(--border-color)', marginBottom: '0.5rem' }} />
                   <p style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.85rem' }}>Enter hash keys and execute query to view blockchain states.</p>
                 </div>
               ) : (
-                <table className="custom-table" style={{ fontSize: '0.8rem' }}>
+                <table className="custom-table max-lg:!min-w-[480px]" style={{ fontSize: '0.8rem' }}>
                   <thead>
                     <tr>
                       <th>Hash Key</th>
@@ -1527,34 +1541,34 @@ node script/gen-allowlist.mjs`}
                           {r.hashKey}
                         </td>
                         {isCredential ? (
-                          <td className="mono-display" title={r.exists ? r.ipfsCID : undefined} style={{ color: r.exists ? '#06b6d4' : 'hsl(var(--color-text-muted))' }}>
+                          <td className="mono-display max-lg:!whitespace-nowrap" title={r.exists ? r.ipfsCID : undefined} style={{ color: r.exists ? '#06b6d4' : 'hsl(var(--color-text-muted))' }}>
                             {r.exists ? (r.ipfsCID.length > 20 ? r.ipfsCID.slice(0, 15) + '...' : r.ipfsCID) : 'N/A'}
                           </td>
                         ) : (
-                          <td className="mono-display" style={{ color: r.exists ? '#06b6d4' : 'hsl(var(--color-text-muted))' }}>
+                          <td className="mono-display max-lg:!whitespace-nowrap" style={{ color: r.exists ? '#06b6d4' : 'hsl(var(--color-text-muted))' }}>
                             {r.exists ? (r.base64Data.length > 20 ? r.base64Data.slice(0, 15) + '...' : r.base64Data) : 'N/A'}
                           </td>
                         )}
                         <td>
                           {r.exists ? (
                             isCredential ? (
-                              <span className={`badge ${r.encryption === 0 ? 'badge-primary' : 'badge-warning'}`} style={{ fontSize: '0.65rem' }}>
+                              <span className={`badge ${r.encryption === 0 ? 'badge-primary' : 'badge-warning'} max-lg:!text-xs`} style={{ fontSize: '0.65rem' }}>
                                 {r.encryption === 0 ? 'NONE (0)' : r.encryption === 1 ? 'SHA256 (1)' : 'SHA512 (2)'}
                               </span>
                             ) : (
-                              <span className={`badge ${r.isEncrypted ? 'badge-warning' : 'badge-primary'}`} style={{ fontSize: '0.65rem' }}>
+                              <span className={`badge ${r.isEncrypted ? 'badge-warning' : 'badge-primary'} max-lg:!text-xs`} style={{ fontSize: '0.65rem' }}>
                                 {r.isEncrypted ? 'TRUE' : 'FALSE'}
                               </span>
                             )
                           ) : (
-                            <span className="badge badge-danger" style={{ fontSize: '0.65rem', backgroundColor: 'rgba(239, 68, 68, 0.05)', color: '#f87171' }}>
+                            <span className="badge badge-danger max-lg:!text-xs" style={{ fontSize: '0.65rem', backgroundColor: 'rgba(239, 68, 68, 0.05)', color: '#f87171' }}>
                               N/A
                             </span>
                           )}
                         </td>
                         <td>
                           <span
-                            className="badge"
+                            className="badge max-lg:!text-xs"
                             style={{
                               fontSize: '0.65rem',
                               backgroundColor: r.exists ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
@@ -1574,7 +1588,7 @@ node script/gen-allowlist.mjs`}
           </div>
         </div>
       ) : (
-        <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div>
             <h3 style={styles.sectionTitle}>
               <BookOpen size={18} style={{ color: 'hsl(var(--color-primary))' }} />
@@ -1585,8 +1599,8 @@ node script/gen-allowlist.mjs`}
             </p>
           </div>
 
-          <div style={styles.registryTableContainer}>
-            <table className="custom-table" style={{ fontSize: '0.8rem' }}>
+          <div style={styles.registryTableContainer} className="max-lg:!overflow-x-auto max-lg:!max-w-full">
+            <table className="custom-table max-lg:!min-w-[900px]" style={{ fontSize: '0.8rem' }}>
               <thead>
                 <tr>
                   <th style={{ width: '40px', textAlign: 'center' }}>No.</th>
@@ -1602,7 +1616,7 @@ node script/gen-allowlist.mjs`}
                     <td style={{ fontWeight: '700', textAlign: 'center' }}>{item.no}</td>
                     <td style={{ fontWeight: '600', color: 'hsl(var(--color-text-primary))' }}>{item.name}</td>
                     <td>
-                      <span className="mono-display" style={{ color: 'hsl(var(--color-secondary))', display: 'inline-block' }}>
+                      <span className="mono-display max-lg:!whitespace-nowrap" style={{ color: 'hsl(var(--color-secondary))', display: 'inline-block' }}>
                         {item.type}
                       </span>
                     </td>
@@ -1614,6 +1628,7 @@ node script/gen-allowlist.mjs`}
                         </span>
                         <button
                           type="button"
+                          className="max-lg:!min-w-[40px] max-lg:!min-h-[40px]"
                           onClick={() => {
                             navigator.clipboard.writeText(item.hash);
                             setCopiedHashId(item.no);
@@ -1639,11 +1654,11 @@ node script/gen-allowlist.mjs`}
                         </button>
                       </div>
                       {item.matches ? (
-                        <span className="badge badge-primary" style={{ fontSize: '0.62rem', marginTop: '0.3rem', display: 'inline-flex', gap: '0.25rem', alignItems: 'center' }}>
+                        <span className="badge badge-primary max-lg:!text-xs" style={{ fontSize: '0.62rem', marginTop: '0.3rem', display: 'inline-flex', gap: '0.25rem', alignItems: 'center' }}>
                           <Check size={10} /> SHA-256 of the name: matches
                         </span>
                       ) : (
-                        <span className="badge badge-warning" title={`SHA-256 of "${item.name}" is ${item.recomputed}`} style={{ fontSize: '0.62rem', marginTop: '0.3rem', display: 'inline-flex', gap: '0.25rem', alignItems: 'center' }}>
+                        <span className="badge badge-warning max-lg:!text-xs" title={`SHA-256 of "${item.name}" is ${item.recomputed}`} style={{ fontSize: '0.62rem', marginTop: '0.3rem', display: 'inline-flex', gap: '0.25rem', alignItems: 'center' }}>
                           <AlertTriangle size={10} /> Mismatch: SHA-256 of the name is {item.recomputed.slice(0, 18)}…
                         </span>
                       )}
@@ -1658,7 +1673,7 @@ node script/gen-allowlist.mjs`}
 
       {/* Custom React Modal */}
       {modalConfig.isOpen && (
-        <div style={{
+        <div className="max-lg:!p-4" style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -1671,7 +1686,7 @@ node script/gen-allowlist.mjs`}
           justifyContent: 'center',
           zIndex: 9999
         }}>
-          <div className="glass-panel" style={{
+          <div className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-lg:!overflow-y-auto max-sm:!p-5" style={{
             width: '90%',
             maxWidth: '450px',
             padding: '1.75rem',
@@ -1685,11 +1700,11 @@ node script/gen-allowlist.mjs`}
               <h3 style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
                 {modalConfig.title}
               </h3>
-              <p style={{ fontSize: '0.9rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.75rem', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
+              <p className="max-lg:![overflow-wrap:anywhere]" style={{ fontSize: '0.9rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.75rem', lineHeight: '1.5', whiteSpace: 'pre-wrap' }}>
                 {modalConfig.message}
               </p>
               {modalConfig.tx && (
-                <div style={{ ...styles.addressLine, marginTop: '0.5rem' }}>
+                <div style={{ ...styles.addressLine, marginTop: '0.5rem' }} className="max-lg:![overflow-wrap:anywhere] max-lg:!min-w-0">
                   <span>Transaction:</span>
                   <ExplorerLink chainId={chainId} tx={modalConfig.tx} />
                 </div>
@@ -1699,7 +1714,7 @@ node script/gen-allowlist.mjs`}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
               <button
                 type="button"
-                className="btn-primary"
+                className="btn-primary max-lg:!min-h-[40px]"
                 onClick={() => {
                   setModalConfig(prev => ({ ...prev, isOpen: false }));
                   if (modalConfig.onConfirm) modalConfig.onConfirm();

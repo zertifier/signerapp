@@ -18,7 +18,7 @@ const details = {
   contractName: 'CredentialsStorage',
   to: '0x0289b43Ca55247BE0DB4205F0dF20EE628357617',
   fn: 'setKey',
-  args: [{ name: 'encType', value: 'ZX-RC-SCRYPT-A256GCM-v2' }, { name: 'payload', value: '{"v":"signerapp-envelope-2"}' }],
+  args: [{ name: 'keyData', value: '<encrypted private key, 412 characters>' }, { name: 'encType', value: 'AES-256-GCM' }, { name: 'keyType', value: 'secp384r1' }],
   value: '0',
   valueEther: '0.0',
   gasLimit: '120000',
@@ -37,8 +37,9 @@ test('TxConfirmModal shows chain, from, contract name and address, function, arg
   assert.match(text, /CredentialsStorage/);
   assert.match(text, new RegExp(details.to));
   assert.match(text, /setKey/);
-  assert.match(text, /encType ZX-RC-SCRYPT-A256GCM-v2/);
-  assert.match(text, /payload \{"v":"signerapp-envelope-2"\}/);
+  assert.match(text, /keyData <encrypted private key, 412 characters>/);
+  assert.match(text, /encType AES-256-GCM/);
+  assert.match(text, /keyType secp384r1/);
   assert.match(text, /Value 0/);
   assert.match(text, /≈ 0\.00036 xDAI/);
   assert.match(text, /at most 0\.00048 xDAI, gas limit 120000/);
@@ -47,7 +48,9 @@ test('TxConfirmModal shows chain, from, contract name and address, function, arg
 });
 
 test('data written → "public and permanent" notice; a plain transfer has none and shows its xDAI value', () => {
-  assert.match(render(details), /It is public and permanent/);
+  // A data-writing call (a registry request); his CredentialsStorage writes are sent with writesData: false (OD1).
+  assert.match(render({ ...details, contractName: 'DataSpaceRegistry', fn: 'requestAdhesion' }), /It is public and permanent/);
+  assert.doesNotMatch(render({ ...details, writesData: false }), /public and permanent/);
   const transfer = render({ ...details, contractName: 'xDAI transfer', fn: 'transfer', args: [], value: '1500000000000000000', valueEther: '1.5', writesData: false });
   assert.doesNotMatch(transfer, /public and permanent/);
   assert.match(transfer, /Value 1\.5 xDAI/);

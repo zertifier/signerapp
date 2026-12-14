@@ -233,15 +233,16 @@ export default function DidCredentialsView({ setCurrentView }) {
   };
 
   // ---------------------------------------------------------------- fullchain.pem & DID on Gnosis (C6, D9)
-  // His "Save fullchain.pem & DID to Blockchain" buttons, on CredentialsStorage.setPem with public data:
-  // the certificate chain and did:web:<domain>, "PLAIN" (nothing to encrypt). The record of the logged-in
-  // wallet is read (getPem) to show whether one is stored; writing needs a click and the wallet's
-  // confirmation (TxConfirmModal, I9).
+  // His "Update fullchain.pem & DID on Blockchain" / "Delete fullchain.pem from Blockchain" buttons, on
+  // CredentialsStorage.setPem exactly as his signer wrote it (owner's decision 2026-12-14, D9):
+  // setPem(encrypt(fullchain.pem), "AES-256-GCM", encrypt(did)) with the wallet's AES key unlocked at
+  // login. The record of the logged-in wallet is read and decrypted (readPem) to show whether one is
+  // stored; writing needs a click and the wallet's confirmation (TxConfirmModal, I9).
   const storageAddress = chainSlice?.contracts?.credentialsStorage ?? null;
   const pemKey = storageAddress && walletAddress ? `${chainId}|${storageAddress}|${walletAddress.toLowerCase()}` : null;
   const [pemRead, setPemRead] = useState({ key: null, record: null, error: null });
   const [pemGeneration, setPemGeneration] = useState(0);
-  const getPem = chainSlice?.storage?.getPem;
+  const getPem = chainSlice?.storage?.readPem;
   useEffect(() => {
     if (!pemKey || typeof getPem !== 'function') return undefined;
     let live = true;
@@ -260,7 +261,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     setPemAction('save');
     try {
       await chainSlice.storage.setPem(x509Cert.content, didWeb);
-      showTempStatus(`fullchain.pem and ${didWeb} stored on Gnosis Chain (CredentialsStorage.setPem, public data).`);
+      showTempStatus(`fullchain.pem and ${didWeb} encrypted (AES-256-GCM) and stored on Gnosis Chain (CredentialsStorage.setPem).`);
       setPemGeneration(g => g + 1);
     } catch (err) {
       showTempStatus(`Not stored on-chain: ${err.message}`);
@@ -269,7 +270,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     }
   };
   const handleDeletePem = async () => {
-    if (!window.confirm('Write empty values over your fullchain.pem & DID record on Gnosis Chain? The earlier values stay readable in the chain\'s history.')) return;
+    if (!window.confirm('Are you sure you want to delete fullchain.pem and DID from the smart contract?\n\nThis will send a transaction executing setPem("", "", "") on Gnosis Chain. The earlier (encrypted) values stay in the chain\'s history.')) return;
     setPemAction('delete');
     try {
       await chainSlice.storage.deletePem();
@@ -674,11 +675,12 @@ export default function DidCredentialsView({ setCurrentView }) {
   const validityNote = credentialSetInfo?.published ? 'published set; the expiry setting applies only when you sign a new set' : null;
 
   return (
-    <div style={styles.container}>
+    <div className={`cred-view ${NARROW}`} style={styles.container}>
+      <style>{NARROW_FONTS}</style>
       {/* Header */}
       <div>
-        <h1 style={styles.title}>Credentials Management</h1>
-        <p style={styles.subtitle}>
+        <h1 className="max-sm:!text-[1.55rem] max-sm:!leading-tight" style={styles.title}>Credentials Management</h1>
+        <p className="max-sm:!text-[0.9rem]" style={styles.subtitle}>
           Configure the identity of the participant, sign the Gaia-X terms and conditions, and generate or manage your signed Verifiable Credentials.
           {' '}The set is signed with your certificate&apos;s key, published at <code>https://&lt;domain&gt;/.well-known/</code> (DID <code>did:web:&lt;domain&gt;</code>)
           and its published presentation is submitted to a Clearing House.
@@ -704,7 +706,7 @@ export default function DidCredentialsView({ setCurrentView }) {
         {location?.legacy && (
           <div style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
               This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported, submitted,
               stored on-chain or signed again (no did:pkh copies).
               Signing creates the set of <code>did:web:{location.domain}</code> at <code>https://{location.domain}/.well-known/</code>.
@@ -723,13 +725,19 @@ export default function DidCredentialsView({ setCurrentView }) {
         {credentialError && (
           <div style={styles.errorLine}>
             <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>Credentials not signed: {credentialError}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">Credentials not signed: {credentialError}</span>
           </div>
         )}
         {pemRecord && !pemRecord.empty && pemRecord.did && pemRecord.did !== didWeb && (
           <div style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-            <span>Your record on Gnosis Chain names {pemRecord.did}, not {didWeb || 'this certificate'}: update it if this is now your set.</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">Your record on Gnosis Chain names {pemRecord.did}, not {didWeb || 'this certificate'}: update it if this is now your set.</span>
+          </div>
+        )}
+        {pemRecord && !pemRecord.empty && pemRecord.readable === false && (
+          <div style={styles.noticeLine}>
+            <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">Your fullchain.pem &amp; DID record on Gnosis Chain was encrypted by another wallet: it cannot be read with this login.</span>
           </div>
         )}
         <HostedFilesRow
@@ -767,10 +775,10 @@ export default function DidCredentialsView({ setCurrentView }) {
 
       <div style={styles.workspace}>
         {/* Left Form Panel */}
-        <div className="glass-panel" style={styles.formPanel}>
+        <div className="glass-panel max-sm:!p-4" style={styles.formPanel}>
           <div>
             <h2 style={styles.sectionTitle}>
-              <KeyRound size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
+              <KeyRound size={20} className="shrink-0" style={{ color: 'hsl(var(--color-secondary))' }} />
               Certificate and signing key
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.75rem' }}>
@@ -790,7 +798,7 @@ export default function DidCredentialsView({ setCurrentView }) {
               <p style={{ fontSize: '0.82rem', lineHeight: 1.5, margin: '0 0 0.6rem', color: 'hsl(var(--color-text-secondary))' }}>
                 The issuer of Gaia-X credentials agrees to keep them up to date with any technical, organisational or legal change,
                 and accepts that its certificate or key is marked untrusted if Gaia-X finds inaccurate statements in them.
-                {' '}<a href={TERMS_URL} target="_blank" rel="noopener noreferrer" style={styles.link}>Official text</a>
+                {' '}<a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="max-lg:relative max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-2.5 max-lg:after:content-['']" style={styles.link}>Official text</a>
               </p>
               <label style={styles.checkboxRow}>
                 <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} />
@@ -804,13 +812,13 @@ export default function DidCredentialsView({ setCurrentView }) {
 
           <div>
             <div onClick={() => setIsOrgDataExpanded(!isOrgDataExpanded)} style={{ ...styles.sectionTitle, cursor: 'pointer' }}>
-              <Building size={20} style={{ color: '#0284c7' }} />
+              <Building size={20} className="shrink-0" style={{ color: '#0284c7' }} />
               <span style={{ flex: 1 }}>Organisation data (from the certificate)</span>
               {isOrgDataExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </div>
             {isOrgDataExpanded && (
-              <div style={{ ...styles.formGrid, marginTop: '1rem' }}>
-                <div style={styles.formGroupFull}>
+              <div className="max-sm:!grid-cols-1" style={{ ...styles.formGrid, marginTop: '1rem' }}>
+                <div className="max-sm:!col-span-1" style={styles.formGroupFull}>
                   <label className="form-label">Legal name</label>
                   <input className="form-input" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
                 </div>
@@ -827,7 +835,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                   <label className="form-label">Registration number</label>
                   <input className="form-input mono-display" value={lrnValue} onChange={(e) => setLrnValue(e.target.value)} placeholder="ESB05303755" />
                 </div>
-                <div style={styles.formGroupFull}>
+                <div className="max-sm:!col-span-1" style={styles.formGroupFull}>
                   <label className="form-label">Country (headquarters and legal address)</label>
                   <select
                     className="form-select"
@@ -851,11 +859,11 @@ export default function DidCredentialsView({ setCurrentView }) {
               type="button"
               onClick={handleSign}
               disabled={isSigning || missing.length > 0}
-              className="btn-primary"
+              className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
               style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
               title="Asks the notary for the registration number credential, then signs legal person, terms and presentation with the certificate's key"
             >
-              {isSigning ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} />}
+              {isSigning ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} className="shrink-0" />}
               <span>{isSigning ? 'Asking the notary and signing...' : 'Ask the notary and sign the credential set'}</span>
             </button>
             {missing.length > 0 && (
@@ -896,11 +904,11 @@ export default function DidCredentialsView({ setCurrentView }) {
               type="button"
               onClick={submitPublishedPresentation}
               disabled={isSubmittingCH || !location || location.legacy}
-              className="btn-primary"
+              className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
               style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)', opacity: (isSubmittingCH || !location || location.legacy) ? 0.55 : 1 }}
               title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
             >
-              {isSubmittingCH ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCheck size={16} />}
+              {isSubmittingCH ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCheck size={16} className="shrink-0" />}
               <span>{isSubmittingCH ? 'Connecting to Clearing House...' : 'Submit the published presentation to a GXDCH for compliance checking'}</span>
             </button>
             <p style={styles.hint}>
@@ -916,7 +924,7 @@ export default function DidCredentialsView({ setCurrentView }) {
             )}
             {complianceVC && (
               <div style={styles.complianceAlert}>
-                <CheckCircle2 size={16} style={{ color: 'var(--color-success-text)' }} />
+                <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--color-success-text)' }} />
                 <span style={{ fontSize: '0.8rem', color: 'var(--color-success-text)', fontWeight: '600' }}>
                   Compliance credential for {location?.complianceVcId}: it is in the ZIP as compliance.jwt.
                 </span>
@@ -925,7 +933,7 @@ export default function DidCredentialsView({ setCurrentView }) {
           </ClearingHouseCard>
 
           {/* Credentials Visualization */}
-          <div className="glass-panel" style={{ flex: 1 }}>
+          <div className="glass-panel max-sm:!p-4" style={{ flex: 1 }}>
             <CredentialsToolbar
               signed={isCredentialsSigned}
               readyCount={readyCount}
@@ -940,9 +948,10 @@ export default function DidCredentialsView({ setCurrentView }) {
                   type="button"
                   onClick={() => setShowPublish(true)}
                   title={`Uploads the set to https://${location.domain}/.well-known/ on your server over FTPS or SFTP, authorised with your certificate's key`}
+                  className="max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
                   style={styles.publishBtn}
                 >
-                  <Server size={15} />
+                  <Server size={15} className="shrink-0" />
                   <span>Publish to your server (FTPS / SFTP)</span>
                 </button>
               </div>
@@ -1001,7 +1010,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOnChain(v => !v); } }}
                 style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, cursor: 'pointer', fontSize: '0.95rem' }}
               >
-                <Blocks size={17} style={{ color: '#8b5cf6' }} />
+                <Blocks size={17} className="shrink-0" style={{ color: '#8b5cf6' }} />
                 <span style={{ flex: 1 }}>On-chain registration (GaiaXCredentialRegistry)</span>
                 {showOnChain ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
               </div>
@@ -1161,11 +1170,27 @@ export default function DidCredentialsView({ setCurrentView }) {
 function StatusLine({ ok, text }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.84rem', fontWeight: '600', color: ok ? 'var(--color-success-text)' : '#b45309' }}>
-      {ok ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
+      {ok ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
       <span>{text}</span>
     </div>
   );
 }
+
+// Below 1024 px only (phone and tablet). The panels and modals of this page (all rendered inside
+// this root) set dozens of 22-28 px button heights and small inline font sizes for the desktop
+// layout. These variants give about 40 px tap targets on narrow screens and keep icons from
+// shrinking beside wrapped text; NARROW_FONTS raises the inline 0.59-0.74rem texts to 12 px (an
+// attribute selector on the inline style, which Tailwind cannot express). Desktop is untouched.
+const NARROW = [
+  'max-lg:[&_button]:min-h-10 max-lg:[&_select]:min-h-10 max-lg:[&_input.form-input]:min-h-10 max-lg:[&_[role=button]]:min-h-10',
+  'max-lg:[&_a.btn-cyan]:min-h-10 max-lg:[&_a.btn-secondary]:min-h-10 max-lg:[&_a[download]]:min-h-10',
+  'max-lg:[&_button[aria-label]]:min-w-10 max-lg:[&_[data-credential]_a[download]]:min-w-10',
+  'max-lg:[&_svg]:shrink-0'
+].join(' ');
+const NARROW_FONTS = `@media (max-width: 1023.98px) {
+  ${['0.59rem', '0.65rem', '0.66rem', '0.68rem', '0.7rem', '0.71rem', '0.72rem', '0.74rem']
+    .map(v => `.cred-view [style*="font-size: ${v}"]`).join(', ')} { font-size: 0.75rem !important; }
+}`;
 
 const styles = {
   noticeLine: {

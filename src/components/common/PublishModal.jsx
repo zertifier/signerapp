@@ -147,23 +147,27 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
 
   return (
     <div style={styles.modalOverlay} role="dialog" aria-modal="true" aria-labelledby="publish-modal-title">
-      <div style={{ ...styles.modalContent, width: '640px', maxWidth: '95%', maxHeight: '90vh' }}>
-        <div style={styles.modalHeader}>
+      <div
+        // Phones and tablets: fits the screen, scrolls inside, about 40 px tap targets and 12 px text.
+        className="max-sm:!w-[calc(100vw-2rem)] max-sm:!max-w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-lg:[&_button]:min-h-10 max-lg:[&_select]:min-h-10 max-lg:[&_input]:min-h-10"
+        style={{ ...styles.modalContent, width: '640px', maxWidth: '95%', maxHeight: '90vh' }}
+      >
+        <div className="max-sm:!px-4 max-sm:!py-3" style={styles.modalHeader}>
           <h3 id="publish-modal-title" style={styles.modalTitle}>
             <Server size={20} style={{ color: '#06b6d4', animation: running ? 'spin 2s linear infinite' : 'none' }} />
             {title}
           </h3>
-          {!running && <button type="button" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
+          {!running && <button type="button" className="max-lg:min-w-10" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
         </div>
 
-        <div style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
+        <div className="max-lg:min-h-0 max-lg:flex-1 max-sm:!p-4" style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
           {!enabled ? (
             <NotEnabled feature="Publishing to your server">
               Download the ZIP and upload its files to <code>https://&lt;your domain&gt;/.well-known/</code> yourself.
             </NotEnabled>
           ) : (
             <>
-              <div style={styles.grid}>
+              <div className="max-sm:!grid-cols-1" style={styles.grid}>
                 <label style={styles.label}>Protocol
                   <select style={styles.input} value={protocol} disabled={running} onChange={(e) => choose(e.target.value)}>
                     <option value="ftps-explicit">FTPS, explicit TLS (port 21)</option>
@@ -225,7 +229,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
             <div style={styles.log} aria-live="polite">
               <div style={styles.logHeader}>
                 <span style={{ color: '#06b6d4', fontWeight: '700' }}>FTP LOGS & PROGRESS</span>
-                <span style={styles.logBadge}><ShieldCheck size={12} /> {PROTOCOL_LABELS[protocol]}</span>
+                <span className="max-lg:!text-[0.75rem]" style={styles.logBadge}><ShieldCheck size={12} /> {PROTOCOL_LABELS[protocol]}</span>
               </div>
               {logs.map((log, idx) => (
                 <div key={idx} style={{ ...styles.logLine, color: LOG_COLORS[log.type] || '#1e293b' }}>{log.text}</div>
@@ -234,8 +238,8 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
           )}
         </div>
 
-        <div style={styles.modalFooter}>
-          {enabled && missing && !running && <span style={styles.missing}>{missing}</span>}
+        <div className="max-sm:flex-wrap max-sm:!px-4 max-sm:!py-3" style={styles.modalFooter}>
+          {enabled && missing && !running && <span className="max-sm:basis-full" style={styles.missing}>{missing}</span>}
           {/* His Close button: primary when it is the only action, secondary while running or beside the upload button. */}
           <button type="button" onClick={close} disabled={running} className={running || enabled ? 'btn-secondary' : 'btn-primary'}
             style={{ ...styles.footerBtn, opacity: running ? 0.5 : 1, cursor: running ? 'not-allowed' : 'pointer' }}>

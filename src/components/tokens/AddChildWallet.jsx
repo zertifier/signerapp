@@ -89,9 +89,9 @@ export default function AddChildWallet() {
     return (
       <div>
         <span style={styles.label}>Child Wallet Address</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.3rem' }}>
+        <div className="max-sm:!flex-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.3rem' }}>
           <span style={styles.muted}>No child wallet open in this session</span>
-          <button id="btn-add-child-wallet" type="button" onClick={() => { setError(''); setOpen(true); }} style={styles.addBtn}>
+          <button id="btn-add-child-wallet" type="button" onClick={() => { setError(''); setOpen(true); }} style={styles.addBtn} className="max-lg:!min-h-[40px]">
             <Plus size={14} />
             <span>Add child wallet</span>
           </button>
@@ -104,7 +104,7 @@ export default function AddChildWallet() {
     <div style={styles.panel}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
         <span style={styles.label}>Add child wallet</span>
-        <button id="btn-close-child-wallet" type="button" onClick={() => setOpen(false)} style={styles.iconBtn} title="Close">
+        <button id="btn-close-child-wallet" type="button" onClick={() => setOpen(false)} style={styles.iconBtn} title="Close" className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!justify-center max-lg:!shrink-0">
           <X size={14} />
         </button>
       </div>
@@ -115,7 +115,7 @@ export default function AddChildWallet() {
 
       <form onSubmit={handleKeystore} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
         <span style={styles.subLabel}><KeyRound size={13} /> Keystore file</span>
-        <input id="child-keystore-file" type="file" accept=".json,application/json" onChange={handleFile} style={styles.input} />
+        <input id="child-keystore-file" type="file" accept=".json,application/json" onChange={handleFile} style={styles.input} className="max-lg:!min-h-[40px] max-lg:!max-w-full max-lg:!min-w-0" />
         {keystoreFileName && <span style={styles.muted}>{keystoreFileName}</span>}
         <input
           id="child-keystore-password"
@@ -125,8 +125,9 @@ export default function AddChildWallet() {
           value={password}
           onChange={(e) => { setPassword(e.target.value); setError(''); }}
           style={styles.input}
+          className="max-lg:!min-h-[40px] max-lg:!text-base max-lg:!max-w-full max-lg:!min-w-0"
         />
-        <button id="btn-child-keystore" type="submit" disabled={busy} style={styles.actionBtn}>
+        <button id="btn-child-keystore" type="submit" disabled={busy} style={styles.actionBtn} className="max-lg:!min-h-[40px]">
           {busy ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={14} />}
           <span>Unlock keystore as child wallet</span>
         </button>
@@ -137,11 +138,11 @@ export default function AddChildWallet() {
           <span style={styles.subLabel}><Wallet size={13} /> Passkey wallet of this browser</span>
           {!hasPasskeyWallet && (
             <label style={{ ...styles.muted, display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
-              <input id="child-passkey-notice" type="checkbox" checked={noticeAccepted} onChange={(e) => { setNoticeAccepted(e.target.checked); setError(''); }} />
+              <input id="child-passkey-notice" className="max-lg:!w-5 max-lg:!h-5 max-lg:!shrink-0" type="checkbox" checked={noticeAccepted} onChange={(e) => { setNoticeAccepted(e.target.checked); setError(''); }} />
               <span>{notice}</span>
             </label>
           )}
-          <button id="btn-child-passkey" type="button" onClick={handlePasskey} disabled={busy} style={styles.actionBtn}>
+          <button id="btn-child-passkey" type="button" onClick={handlePasskey} disabled={busy} style={styles.actionBtn} className="max-lg:!min-h-[40px]">
             <Wallet size={14} />
             <span>{hasPasskeyWallet ? 'Unlock passkey wallet as child wallet' : 'Create passkey wallet as child wallet'}</span>
           </button>
@@ -149,7 +150,7 @@ export default function AddChildWallet() {
       )}
 
       {error && (
-        <div role="alert" style={styles.error}>
+        <div role="alert" style={styles.error} className="max-lg:![overflow-wrap:anywhere]">
           <AlertCircle size={14} style={{ flexShrink: 0 }} />
           <span>{error}</span>
         </div>

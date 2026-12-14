@@ -9,7 +9,11 @@
 //   FORBIDDEN_IN_BUNDLE    every chunk, stylesheet and index.html
 //   FORBIDDEN_IN_APP_CODE  the app's own chunks: everything except vendor-* (vite.config.js puts
 //                          node_modules there; ethers' provider code contains "personal_sign" even
-//                          when unused, the app's code must never)
+//                          when unused)
+//   ONCE_IN_APP_CODE       Josep's login signature (owner's decision 2026-12-14, D7): "Hello Gaia-x"
+//                          and "personal_sign" may each appear once in the whole bundle, both in the
+//                          same app chunk (src/vault/chainKey.js); never in vendor-*, stylesheets or
+//                          index.html, never twice
 //   STORAGE_KEYS           localStorage names of removed features, banned as string literals only:
 //                          the /^…/ patterns that delete them (removeLegacyStorage) stay allowed
 //   dynamic bans           every URL origin and e-mail address in the server configuration
@@ -31,7 +35,6 @@ export const DEFAULT_ENDPOINTS_FILE = path.resolve(HERE, '../endpoints.json');
 
 // Strings that only appear if a removed, unsafe feature or a false claim came back.
 export const FORBIDDEN_IN_BUNDLE = [
-  'Hello Gaia-x',              // keys derived from a replayable wallet signature
   'WalletSignature(',          // the vault that kept private keys in localStorage
   'rpc.gnosischain.com',       // chain access goes through /signerapp/api/rpc only
   'https://mydid.info',        // certificates sent to a third party without asking; the opt-in
@@ -70,13 +73,20 @@ export const FORBIDDEN_IN_BUNDLE = [
 
 // Never in the app's own chunks (vendor-* excluded).
 export const FORBIDDEN_IN_APP_CODE = [
-  'personal_sign', '"eth_sign"', "'eth_sign'", 'signMessage(',
+  '"eth_sign"', "'eth_sign'", 'signMessage(',
   // Second line of defence only: app chunks import ethers' exports from vendor-* under minified
   // aliases, so these names rarely survive the build. The guard is the source check in
   // test/forgery-paths.test.mjs (D13).
   'BrowserProvider', 'JsonRpcProvider', 'getDefaultProvider', 'JsonRpcSigner',
   'Math.random', 'keccak256(sig'
 ];
+
+// Josep's login signature (src/vault/chainKey.js only): at most one occurrence each, in one app chunk.
+// "Hello Gaia-x" is counted in every file (bundle, stylesheets, index.html); "personal_sign" in the
+// app chunks only (ethers' vendor code names it too).
+export const ONCE_IN_APP_CODE = ['Hello Gaia-x', 'personal_sign'];
+
+const occurrences = (text, s) => text.split(s).length - 1;
 
 // localStorage keys of removed features, as [key, scope]: banned when they open a string literal.
 export const STORAGE_KEYS = [
@@ -219,8 +229,13 @@ export function checkDist(distDir, options = {}) {
     files.push([file, fs.readFileSync(path.join(assets, file), 'utf8'), /\.js$/.test(file) && !file.startsWith('vendor-')]);
   }
   let all = '';
+  const onceSeen = new Map(ONCE_IN_APP_CODE.map((s) => [s, []])); // string → [file, ...] (one per occurrence)
   for (const [file, text, appCode] of files) {
     all += text;
+    for (const s of ONCE_IN_APP_CODE) {
+      if (s === 'personal_sign' && !appCode) continue;
+      for (let k = occurrences(text, s); k > 0; k--) onceSeen.get(s).push({ file, appCode });
+    }
     for (const s of FORBIDDEN_IN_BUNDLE) if (text.includes(s)) problems.push(`${file} contains "${s}"`);
     for (const s of dynamic) if (text.includes(s)) problems.push(`${file} contains "${s}" (named in the server configuration: relay it)`);
     for (const h of hosts) if (namesHost(text, h)) problems.push(`${file} names the host "${h}" (named in the server configuration: relay it)`);
@@ -229,6 +244,12 @@ export function checkDist(distDir, options = {}) {
     }
     if (appCode) for (const s of FORBIDDEN_IN_APP_CODE) if (text.includes(s)) problems.push(`${file} (app code) contains "${s}"`);
   }
+  for (const [s, seen] of onceSeen) {
+    if (seen.length > 1) problems.push(`"${s}" appears ${seen.length} times (${[...new Set(seen.map((x) => x.file))].join(', ')}): only src/vault/chainKey.js may name it, once`);
+    for (const x of seen) if (!x.appCode) problems.push(`${x.file} contains "${s}" (only the app chunk of src/vault/chainKey.js may)`);
+  }
+  const homes = ONCE_IN_APP_CODE.map((s) => onceSeen.get(s)[0]?.file).filter(Boolean);
+  if (homes.length === 2 && homes[0] !== homes[1]) problems.push(`"Hello Gaia-x" and "personal_sign" are in different chunks (${homes.join(', ')}): both belong to src/vault/chainKey.js`);
   if (requireStrings) {
     for (const s of REQUIRED_IN_BUNDLE) if (!all.includes(s)) problems.push(`the bundle lacks "${s}"`);
   }

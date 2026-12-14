@@ -9,11 +9,11 @@ import {
 } from '../services/crypto';
 import { resolveDidDocument } from '../services/api';
 import { createDid, matchMydidDid } from '../api/mydid';
-import NotEnabled from './common/NotEnabled';
-import SigningKeyCard from './SigningKeyCard';
 
 // Josep's Certificate Management page (b4290ec), as HEAD keeps it: only public certificates are
-// read here, the key goes in the Signing key card, and nothing is signed on this page (F6, N-S3).
+// read here, the private key is loaded on the Keys page, and nothing is signed on this page (F6, N-S3).
+// As in his page there is no key card here (Josep, 2026-12-14: the "Signing key" card and its vault
+// box were invented), and the mydid card shows only when the server enables it (nothing otherwise).
 // Restored: his "Generate Credentials" button (it opens the Credentials page; signing happens there
 // after the terms are accepted), his on-chain certificate record (C3: offered as "Load it?", never
 // loaded or signed by itself, accepted only if its DID is did:web:<one of the certificate's domains>,
@@ -23,7 +23,10 @@ import SigningKeyCard from './SigningKeyCard';
 function onChainCertificateOffer(record, loadedFingerprint) {
   if (!record || record.empty || !record.pemData) return null;
   if (!/-----BEGIN CERTIFICATE-----/.test(record.pemData)) {
-    return { usable: false, reason: `The record is not a readable PEM certificate (encType ${record.encType || 'none'}); records written by the old app were encrypted and cannot be read here.` };
+    // His encrypted record (encType AES-256-GCM, as his signer writes it): decrypted and loaded at
+    // login with the session key, as in his app, so nothing is offered or reported here.
+    if (record.encType) return null;
+    return { usable: false, reason: 'The record is not a readable PEM certificate.' };
   }
   if (/PRIVATE KEY/.test(record.pemData)) return { usable: false, reason: 'The record holds a private key: it is not loaded.' };
   let domains;
@@ -105,7 +108,7 @@ export default function CertificateManagementView({ setCurrentView }) {
     if (!file) return;
     setLoadError('');
     if (/\.(pfx|p12|key)$/i.test(file.name || '')) {
-      setLoadError(`"${file.name}" is a key file, not a certificate. Load the public certificate (.pem, .crt, .cer, .der) here, and the private key in the "Signing key" card.`);
+      setLoadError(`"${file.name}" is a key file, not a certificate. Load the public certificate (.pem, .crt, .cer, .der) here, and the private key on the Keys page.`);
       return;
     }
 
@@ -249,51 +252,51 @@ export default function CertificateManagementView({ setCurrentView }) {
     <div style={styles.container}>
       {/* Page Header */}
       <div>
-        <h1 style={styles.title}>Certificate Management</h1>
+        <h1 className="max-sm:!text-[1.5rem] max-sm:!leading-tight" style={styles.title}>Certificate Management</h1>
         <p style={styles.subtitle}>
-          Upload your X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>), export its public chain as <code>fullchain.pem</code> and check your organization data. Files holding a private key are refused here: the key goes in the Signing key card.
+          Upload your X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>), generate your public <code>fullchain.pem</code> without private keys, and verify your organization data.
         </p>
       </div>
 
       {statusBanner && (
-        <div style={styles.successBanner}>
-          <CheckCircle2 size={18} style={{ color: '#10b981', flexShrink: 0 }} />
-          <span>{statusBanner}</span>
+        <div className="max-lg:!items-start" style={styles.successBanner}>
+          <CheckCircle2 size={18} className="max-lg:mt-px" style={{ color: '#10b981', flexShrink: 0 }} />
+          <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">{statusBanner}</span>
         </div>
       )}
       {loadError && (
-        <div role="alert" style={{ ...styles.successBanner, backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
-          <AlertTriangle size={18} style={{ color: '#dc2626', flexShrink: 0 }} />
-          <span>{loadError}</span>
+        <div role="alert" className="max-lg:!items-start" style={{ ...styles.successBanner, backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
+          <AlertTriangle size={18} className="max-lg:mt-px" style={{ color: '#dc2626', flexShrink: 0 }} />
+          <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">{loadError}</span>
         </div>
       )}
 
       {/* His on-chain certificate record (C3): a suggestion only */}
       {showOffer && (
-        <div role="status" style={{ ...styles.successBanner, backgroundColor: offer.usable ? 'rgba(2, 132, 199, 0.06)' : 'rgba(245, 158, 11, 0.08)', border: offer.usable ? '1px solid rgba(2, 132, 199, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)', flexWrap: 'wrap' }}>
-          <Database size={18} style={{ color: offer.usable ? '#0284c7' : '#d97706', flexShrink: 0 }} />
-          <span style={{ flex: 1, minWidth: '240px' }}>
+        <div role="status" className="max-sm:!items-start" style={{ ...styles.successBanner, backgroundColor: offer.usable ? 'rgba(2, 132, 199, 0.06)' : 'rgba(245, 158, 11, 0.08)', border: offer.usable ? '1px solid rgba(2, 132, 199, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)', flexWrap: 'wrap' }}>
+          <Database size={18} className="max-sm:mt-px" style={{ color: offer.usable ? '#0284c7' : '#d97706', flexShrink: 0 }} />
+          <span className="max-sm:!min-w-0 max-sm:!basis-[calc(100%-2rem)] max-sm:[overflow-wrap:anywhere]" style={{ flex: 1, minWidth: '240px' }}>
             {offer.usable
               ? <>A certificate (fullchain.pem) and the DID <code>{offer.did}</code> are stored on Gnosis Chain for your wallet (CredentialsStorage). Load it?</>
               : <>A certificate record is stored on Gnosis Chain for your wallet, but it is not offered: {offer.reason}</>}
           </span>
           {offer.usable && (
-            <button type="button" className="btn-primary" onClick={handleLoadOnChain} style={styles.smallBtn}>
+            <button type="button" className="btn-primary max-lg:min-h-10" onClick={handleLoadOnChain} style={styles.smallBtn}>
               <Download size={13} />
               <span>Load it</span>
             </button>
           )}
-          <button type="button" className="btn-secondary" onClick={() => setDismissedOffer(pemKey)} style={styles.smallBtn}>
+          <button type="button" className="btn-secondary max-lg:min-h-10" onClick={() => setDismissedOffer(pemKey)} style={styles.smallBtn}>
             Dismiss
           </button>
         </div>
       )}
 
       {/* X.509 / EV SSL Certificate Upload & fullchain.pem Generator Card */}
-      <div className="glass-panel" style={styles.card}>
+      <div className="glass-panel max-sm:!p-4" style={styles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
-          <h2 style={{ ...styles.sectionTitle, margin: 0 }}>
-            <Upload size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
+          <h2 className="max-lg:!block max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ ...styles.sectionTitle, margin: 0 }}>
+            <Upload size={20} className="max-lg:!inline-block max-lg:mr-2 max-lg:align-[-3px]" style={{ color: 'hsl(var(--color-secondary))' }} />
             X.509 / EV SSL Certificate Upload & <code>fullchain.pem</code> Generator
           </h2>
         </div>
@@ -308,6 +311,7 @@ export default function CertificateManagementView({ setCurrentView }) {
 
         {!x509Cert ? (
           <div
+            className="max-sm:!px-4 max-sm:!py-6"
             style={{
               ...styles.dropzone,
               ...(isDragging
@@ -348,7 +352,7 @@ export default function CertificateManagementView({ setCurrentView }) {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-secondary"
+                className="btn-secondary max-lg:min-h-10"
                 style={{ padding: '0.65rem 1.35rem', fontSize: '0.85rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
               >
                 <Upload size={15} />
@@ -359,7 +363,7 @@ export default function CertificateManagementView({ setCurrentView }) {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
             {/* Top Status & Quick Actions Bar */}
-            <div style={{
+            <div className="max-sm:!p-3" style={{
               padding: '1.1rem 1.25rem',
               borderRadius: '14px',
               background: x509Cert.isEvSsl
@@ -372,23 +376,23 @@ export default function CertificateManagementView({ setCurrentView }) {
               gap: '1rem'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
+                <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
                   <CheckCircle2 size={20} style={{ color: x509Cert.isEvSsl ? '#10b981' : '#f59e0b', flexShrink: 0 }} />
-                  <span style={{ fontWeight: '800', fontSize: '0.96rem', color: 'hsl(var(--color-text-primary))' }}>
+                  <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ fontWeight: '800', fontSize: '0.96rem', color: 'hsl(var(--color-text-primary))' }}>
                     {x509Cert.filename}
                   </span>
                   {x509Cert.isEvSsl ? (
-                    <span style={styles.evValidBadge}>
+                    <span className="max-sm:!ml-0 max-lg:!text-xs" style={styles.evValidBadge}>
                       <Shield size={12} />
                       ✓ EV-SSL Validated (OID 2.23.140.1.1)
                     </span>
                   ) : (
-                    <span style={styles.evWarnBadge}>
+                    <span className="max-sm:!ml-0 max-lg:!text-xs" style={styles.evWarnBadge}>
                       <AlertTriangle size={12} />
                       No EV-SSL OID (Sandbox Only)
                     </span>
                   )}
-                  <span className="badge badge-cyan" style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.22rem 0.65rem', borderRadius: '12px' }}>
+                  <span className="badge badge-cyan max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.22rem 0.65rem', borderRadius: '12px' }}>
                     {(() => {
                       if (!x509Cert) return 'Unknown';
                       if (x509Cert.keyType === 'EC') {
@@ -402,7 +406,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                     })()}
                   </span>
                   {parsedChain.items.length > 0 && (
-                    <span className="badge" style={{ fontSize: '0.72rem', fontWeight: '700', background: 'rgba(99, 102, 241, 0.1)', color: '#4338ca', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
+                    <span className="badge max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', background: 'rgba(99, 102, 241, 0.1)', color: '#4338ca', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
                       {parsedChain.items.length} Certs in Chain
                     </span>
                   )}
@@ -412,7 +416,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                   <button
                     type="button"
                     onClick={handleDownloadFullchainPem}
-                    className="btn-primary"
+                    className="btn-primary max-lg:min-h-10"
                     style={{
                       ...styles.smallBtn,
                       background: 'linear-gradient(98deg, #2563eb 0%, #7c3aed 100%)',
@@ -432,7 +436,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                   <button
                     type="button"
                     onClick={handleDownloadFullchainJson}
-                    className="btn-secondary"
+                    className="btn-secondary max-lg:min-h-10"
                     style={{ ...styles.smallBtn, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
                     title="Download public fullchain.json"
                   >
@@ -443,7 +447,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="btn-secondary"
+                    className="btn-secondary max-lg:min-h-10"
                     style={{ ...styles.smallBtn }}
                   >
                     Change
@@ -456,6 +460,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                         clearCredentials();
                       }
                     }}
+                    className="max-lg:min-h-10 max-lg:!text-xs"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -494,6 +499,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                 ].map(row => (
                   <div
                     key={row.label}
+                    className="max-sm:!px-2.5"
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
@@ -507,11 +513,11 @@ export default function CertificateManagementView({ setCurrentView }) {
                       fontSize: '0.8rem'
                     }}
                   >
-                    <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                       {row.label}
                     </span>
                     <span
-                      className={row.mono ? 'mono-display' : undefined}
+                      className={`${row.mono ? 'mono-display ' : ''}max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]`}
                       style={{
                         fontWeight: row.bold || row.mono ? '700' : '600',
                         color: row.accent || (row.muted ? '#64748b' : 'hsl(var(--color-text-primary))'),
@@ -542,6 +548,7 @@ export default function CertificateManagementView({ setCurrentView }) {
               <button
                 type="button"
                 onClick={() => setIsChainInspectorOpen(prev => !prev)}
+                className="max-sm:!px-3 max-lg:gap-2 max-lg:min-h-11"
                 style={{
                   width: '100%',
                   display: 'flex',
@@ -560,7 +567,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <FileText size={16} style={{ color: '#2563eb' }} />
                   <span>Inspect Public Certificate Chain (PEM / JSON)</span>
-                  <span style={{ fontSize: '0.7rem', fontWeight: '600', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 7px', borderRadius: '999px' }}>
+                  <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', fontWeight: '600', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 7px', borderRadius: '999px' }}>
                     Public certificates only
                   </span>
                 </span>
@@ -568,7 +575,7 @@ export default function CertificateManagementView({ setCurrentView }) {
               </button>
 
               {isChainInspectorOpen && (
-                <div style={{ padding: '0 1.15rem 1.15rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.9rem' }}>
+                <div className="max-sm:!px-3 max-sm:!pb-3" style={{ padding: '0 1.15rem 1.15rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.9rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.65rem' }}>
                     {/* Certificate Chain Tabs */}
                     {parsedChain.items.length > 0 && (
@@ -578,6 +585,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                             key={idx}
                             type="button"
                             onClick={() => setSelectedCertTab(idx)}
+                            className="max-lg:min-h-10 max-lg:text-left max-lg:!text-xs"
                             style={activeCertTab === idx ? styles.certTabBtnActive : styles.certTabBtn}
                           >
                             <span>{`Cert ${idx + 1}: ${item.type}`}</span>
@@ -587,6 +595,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                           <button
                             type="button"
                             onClick={() => setSelectedCertTab('all')}
+                            className="max-lg:min-h-10 max-lg:!text-xs"
                             style={activeCertTab === 'all' ? styles.certTabBtnActive : styles.certTabBtn}
                           >
                             <span>Full Chain ({parsedChain.items.length})</span>
@@ -595,11 +604,12 @@ export default function CertificateManagementView({ setCurrentView }) {
                       </div>
                     )}
 
-                    <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                    <div className="max-lg:flex-wrap" style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
                       <div style={styles.formatToggleGroup}>
                         <button
                           type="button"
                           onClick={() => setCertViewFormat('pem')}
+                          className="max-lg:min-h-9 max-lg:!text-xs"
                           style={certViewFormat === 'pem' ? styles.formatToggleBtnActive : styles.formatToggleBtn}
                         >
                           PEM
@@ -607,12 +617,13 @@ export default function CertificateManagementView({ setCurrentView }) {
                         <button
                           type="button"
                           onClick={() => setCertViewFormat('json')}
+                          className="max-lg:min-h-9 max-lg:!text-xs"
                           style={certViewFormat === 'json' ? styles.formatToggleBtnActive : styles.formatToggleBtn}
                         >
                           JSON
                         </button>
                       </div>
-                      <button type="button" onClick={handleCopyFullchainPem} className="btn-secondary" style={styles.smallBtn}>
+                      <button type="button" onClick={handleCopyFullchainPem} className="btn-secondary max-lg:min-h-10" style={styles.smallBtn}>
                         {copiedPem ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
                         <span>{copiedPem ? 'Copied!' : `Copy ${certViewFormat.toUpperCase()}`}</span>
                       </button>
@@ -623,7 +634,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                     readOnly
                     value={displayedContent}
                     style={styles.pemTextarea}
-                    className="mono-display"
+                    className="mono-display max-lg:!text-xs max-lg:max-w-full"
                   />
                 </div>
               )}
@@ -632,11 +643,9 @@ export default function CertificateManagementView({ setCurrentView }) {
         )}
       </div>
 
-      {x509Cert && <SigningKeyCard />}
-
-      {/* mydid DID creation (C4, D23): opt-in, public certificates only */}
-      {x509Cert && (mydidEnabled ? (
-        <div className="glass-panel" style={styles.card}>
+      {/* mydid DID creation (C4, D23): opt-in, public certificates only; nothing when not enabled */}
+      {x509Cert && mydidEnabled && (
+        <div className="glass-panel max-sm:!p-4" style={styles.card}>
           <h2 style={{ ...styles.sectionTitle, marginBottom: '0.75rem' }}>
             <Fingerprint size={20} style={{ color: '#7c3aed' }} />
             Create a DID with mydid (optional, third-party service)
@@ -646,14 +655,14 @@ export default function CertificateManagementView({ setCurrentView }) {
             which creates a DID for it. That DID is an <strong>alternative DID (not usable for Gaia-X signing)</strong>: your Gaia-X credentials are
             always issued as <code>did:web:&lt;your domain&gt;</code>. Nothing is uploaded until you tick the box and press the button.
           </p>
-          <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.82rem', cursor: 'pointer' }}>
+          <label className="max-lg:min-h-10" style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.82rem', cursor: 'pointer' }}>
             <input type="checkbox" checked={mydidConsent} onChange={(e) => setMydidConsent(e.target.checked)} />
             <span>I agree to upload my public certificate chain to the mydid service.</span>
           </label>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.75rem' }}>
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-secondary max-lg:min-h-10 max-lg:text-left"
               onClick={handleCreateMydid}
               disabled={!mydidConsent || mydidResult.running}
               style={{ ...styles.smallBtn, opacity: (!mydidConsent || mydidResult.running) ? 0.55 : 1 }}
@@ -663,9 +672,9 @@ export default function CertificateManagementView({ setCurrentView }) {
             </button>
           </div>
           {mydidResult.error && (
-            <div role="alert" style={{ ...styles.successBanner, marginTop: '0.75rem', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
-              <XCircle size={16} style={{ color: '#dc2626', flexShrink: 0 }} />
-              <span>No DID created: {mydidResult.error}</span>
+            <div role="alert" className="max-lg:!items-start" style={{ ...styles.successBanner, marginTop: '0.75rem', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
+              <XCircle size={16} className="max-lg:mt-0.5" style={{ color: '#dc2626', flexShrink: 0 }} />
+              <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">No DID created: {mydidResult.error}</span>
             </div>
           )}
           {mydidResult.result && (
@@ -679,11 +688,7 @@ export default function CertificateManagementView({ setCurrentView }) {
             </div>
           )}
         </div>
-      ) : (
-        <NotEnabled feature="DID creation with mydid">
-          Creating an alternative DID with the mydid service (it receives your public certificate chain) is switched off on this server.
-        </NotEnabled>
-      ))}
+      )}
 
       {/* Centered Action Button: Generate Credentials -> Credentials Management */}
       <div style={{ display: 'flex', justifyContent: 'center', margin: '0.25rem 0 1rem' }}>
@@ -691,6 +696,7 @@ export default function CertificateManagementView({ setCurrentView }) {
           type="button"
           onClick={handleGoToGenerateCredentials}
           title="Opens Credentials Management: the set is signed there, with your certificate's key, after you accept the Gaia-X Terms and Conditions"
+          className="max-sm:!w-full max-sm:justify-center max-sm:!px-4 max-sm:text-center"
           style={styles.generateCredsBtn}
         >
           <Sparkles size={17} />

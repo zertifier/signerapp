@@ -219,8 +219,9 @@ test('software wallet: random key, type-2 transaction for chain 100, typed data;
   assert.equal(mnemonic, null);
   assert.equal(getAddress(address), address);
   // The module's whole API: nothing that hands the key out.
-  assert.deepEqual(Object.keys(softWallet).sort(), ['KEYSTORE_SCRYPT', 'createEncryptedRandom', 'createRandom', 'current', 'encryptKeystore', 'keystoreFileName',
-    'lock', 'openKeystore', 'signTransaction', 'signTypedData', 'subscribe', 'unlockFromSecret']);
+  // signVaultSeed signs only the literal "aes256" (Josep's vault seed, D7 2026-12-14; test/chain-key.test.mjs).
+  assert.deepEqual(Object.keys(softWallet).sort(), ['KEYSTORE_SCRYPT', 'VAULT_SEED_MESSAGE', 'createEncryptedRandom', 'createRandom', 'current', 'encryptKeystore', 'keystoreFileName',
+    'lock', 'openKeystore', 'signTransaction', 'signTypedData', 'signVaultSeed', 'subscribe', 'unlockFromSecret']);
   assert.doesNotMatch(JSON.stringify(softWallet.current()), /[0-9a-f]{64}/i);
 
   const raw = await softWallet.signTransaction({
@@ -579,14 +580,20 @@ test('I9: only src/wallet/txFlow.js calls .sendTransaction( (every send goes thr
   assert.deepEqual(found, ['wallet/txFlow.js']);
 });
 
-test('no message signing anywhere in src/: no personal_sign, eth_sign, signMessage (I1)', () => {
+test('message signing: personal_sign only in src/vault/chainKey.js (his login, D7 2026-12-14); no eth_sign or signMessage anywhere', () => {
   const src = path.join(ROOT, 'src');
-  const found = [];
+  const personal = [];
+  const other = [];
   for (const f of fs.readdirSync(src, { recursive: true }).filter(f => /\.(js|jsx|mjs)$/.test(f))) {
     const text = fs.readFileSync(path.join(src, f), 'utf8');
-    if (/personal_sign|\beth_sign\b(?!Typed)|signMessage/.test(text)) found.push(f);
+    const name = f.split(path.sep).join('/');
+    if (text.includes('personal_sign')) personal.push(name);
+    if (/\beth_sign\b(?!Typed)|signMessage/.test(text)) other.push(name);
   }
-  assert.deepEqual(found, []);
+  assert.deepEqual(personal, ['vault/chainKey.js']);
+  const chainKey = fs.readFileSync(path.join(src, 'vault', 'chainKey.js'), 'utf8');
+  assert.equal(chainKey.split("'personal_sign'").length - 1, 1, 'one personal_sign request in chainKey.js');
+  assert.deepEqual(other, []);
 });
 
 test('the wallet layer imports ethers through subpaths only and never uses Math.random (D13)', () => {

@@ -35,8 +35,7 @@ export const ROWS = [
   {
     view: 'Sidebar', pkg: 'INT-A', files: ['Sidebar.jsx'],
     labels: ['Gaia-X DANUBE', 'Verifiable credentials generator', 'HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER',
-      'SERVICE OFFERING', 'DATA SPACES', 'EMPOWER-X', 'REGENAG-X', 'Adhesion', 'Governance', 'DAO', 'TOKENS', 'SMART CONTRACT',
-      'DATA PROVIDER', 'Light Mode', 'Dark Mode', 'Disconnect', 'Forget this browser']
+      'SERVICE OFFERING', 'DATA SPACES', 'EMPOWER-X', 'REGENAG-X', 'Adhesion', 'Governance', 'Light Mode', 'Dark Mode', 'Disconnect', 'Forget this browser']
   },
   {
     view: 'LandingPage', pkg: 'P1', files: ['LandingPage.jsx'],
@@ -66,7 +65,7 @@ export const ROWS = [
       '2. Paste Private Key (PEM / JWK / Hex)', 'Load .pem / .key File', 'Apply Key & Derive Public Key']
   },
   {
-    view: 'CertificateManagementView', pkg: 'P3b', files: ['CertificateManagementView.jsx', 'SigningKeyCard.jsx'],
+    view: 'CertificateManagementView', pkg: 'P3b', files: ['CertificateManagementView.jsx'],
     labels: ['Certificate Management', 'X.509 / EV SSL Certificate Upload & fullchain.pem Generator', 'Upload Certificate',
       'fullchain.pem', 'Full Chain', 'Change', 'Remove', 'Inspect Public Certificate Chain',
       'Generate Credentials (Go to Credentials Management) →']

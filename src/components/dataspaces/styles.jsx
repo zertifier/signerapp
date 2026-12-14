@@ -319,3 +319,8 @@ export const styles = {
     margin: 0,
   }
 };
+
+// Phone layout (< 1024 px): the explorer links inside these texts get a ~40 px tap area from a
+// transparent top/bottom border, which neither moves the text nor shows (the background of the
+// mono hash stays inside its padding, with the same 4 px corners). Desktop is untouched.
+export const linkTap = 'max-lg:[&_a]:border-y-[11px] max-lg:[&_a]:border-solid max-lg:[&_a]:border-transparent max-lg:[&_a]:[background-clip:padding-box] max-lg:[&_a]:[border-radius:4px/15px]';

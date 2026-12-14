@@ -5,7 +5,7 @@
 import { SigningKey } from 'ethers/crypto';
 import { computeAddress, Transaction } from 'ethers/transaction';
 import { encryptKeystoreJson, decryptKeystoreJson, isKeystoreJson } from 'ethers/wallet';
-import { TypedDataEncoder } from 'ethers/hash';
+import { TypedDataEncoder, hashMessage } from 'ethers/hash';
 import { getAddress } from 'ethers/address';
 import { hexlify } from 'ethers/utils';
 
@@ -163,6 +163,18 @@ export async function signTypedData(domain, types, value) {
   const plainTypes = { ...types };
   delete plainTypes.EIP712Domain; // ethers derives it from `domain`
   return key.sign(TypedDataEncoder.hash(domain, plainTypes, value)).serialized;
+}
+
+/** The literal Josep's signer signs to derive the on-chain encryption key (src/vault/chainKey.js). */
+export const VAULT_SEED_MESSAGE = 'aes256';
+
+/**
+ * The wallet's EIP-191 signature of the literal "aes256", nothing else: the seed of the AES key of
+ * his CredentialsStorage records (his b4290ec AES-256 key derivation with a keystore key). The key never leaves
+ * this module. @returns {string} 0x-prefixed 65-byte signature
+ */
+export function signVaultSeed() {
+  return requireKey().sign(hashMessage(VAULT_SEED_MESSAGE)).serialized;
 }
 
 /** Forgets the key (logout). */

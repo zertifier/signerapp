@@ -7,19 +7,20 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
+  Menu,
   ChevronDown, Check, Usb, Cpu, Fingerprint, Key, Fuel, KeyRound, ShieldCheck, X, LogOut, Download, AlertTriangle
 } from 'lucide-react';
 import GasRequestModal from './GasRequestModal';
 
 // Conic-gradient web3 avatar blockie
-const ConicAvatar = ({ address }) => {
+const ConicAvatar = ({ address, className }) => {
   const hash = address || "0x0000000000000000000000000000000000000000";
   const c1 = `#${hash.slice(2, 8)}`;
   const c2 = `#${hash.slice(8, 14)}`;
   const c3 = `#${hash.slice(14, 20)}`;
 
   return (
-    <div style={{
+    <div className={className} style={{
       width: '26px',
       height: '26px',
       borderRadius: '50%',
@@ -78,6 +79,12 @@ function gasFigure(balance) {
   return Number.isFinite(n) ? n.toFixed(4) : '—';
 }
 
+// Narrow screens (< 1024 px, the drawer layout): tighter chips, about 38 px high, text at 12 px.
+// The inline styles stay the desktop look; these utilities only apply below lg.
+const CHIP = 'max-lg:min-h-[38px] max-lg:!py-0 max-lg:!px-3 max-lg:!text-xs';
+const ICON_CHIP = 'max-lg:min-h-[38px] max-lg:min-w-[38px] max-lg:justify-center max-lg:!py-0';
+const SAFETY_PILL = 'max-lg:!shrink-0 max-lg:min-h-[34px] max-lg:!py-0 max-lg:!px-3 max-lg:!text-xs max-lg:!max-w-[min(340px,100%)]';
+
 function download(fileName, text) {
   const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -90,7 +97,7 @@ function download(fileName, text) {
   URL.revokeObjectURL(url);
 }
 
-export default function Header() {
+export default function Header({ onOpenNav, isNavOpen = false } = {}) {
   const app = useApp();
   const {
     walletAddress, walletType, chainId, connectWallet, switchToGnosis, logout, disconnectWallet, theme,
@@ -180,8 +187,13 @@ export default function Header() {
   // The key signing uses (.cr/F1.md): the vault's, else the SigningKeyCard's tab-only key.
   const key = activeSigningKey ?? signingKey ?? null;
   const keyFromVault = key?.source === 'vault';
+  // A key loaded on the Keys page (his "Smart Contract" key at login, an imported one...) that does not
+  // sign because no certificate, or another certificate, is loaded: shown as such, not as "no key".
+  const keyOnlyInVault = !key && Boolean(vaultSlice.hasGaiaKey);
   const keyLabel = !key
-    ? 'No signing key loaded'
+    ? (keyOnlyInVault
+      ? `${vaultSlice.alg || 'A'} key loaded${vaultSlice.keySource === 'chain' ? ' (Smart Contract)' : ''}, ${app.x509Cert?.content ? 'not this certificate\'s key' : 'no matching certificate'}`
+      : 'No signing key loaded')
     : keyFromVault
       ? `${key.alg} key from the vault${vaultSlice.protectionLabel ? ` (${vaultSlice.protectionLabel})` : ''}`
       : `${key.alg} signing key loaded (this tab only)`;
@@ -241,24 +253,38 @@ export default function Header() {
   const dropdownChains = headerChainIds(chains, defaultChainId);
 
   return (
-    <header style={styles.header}>
-      <div style={styles.row}>
+    <header className="max-lg:!mb-4 max-lg:!gap-2 max-lg:!pt-0" style={styles.header}>
+      <div className="max-lg:!gap-2" style={styles.row}>
         {/* Left Brand and logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span style={{ fontSize: '1.2rem', fontWeight: '800', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: 'hsl(var(--color-text-primary))' }}>
+        <div className="max-lg:!gap-2.5" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          {onOpenNav && (
+            <button
+              type="button"
+              className="nav-toggle"
+              onClick={onOpenNav}
+              aria-label="Open menu"
+              aria-controls="app-sidebar"
+              aria-expanded={isNavOpen}
+              title="Menu"
+            >
+              <Menu size={20} />
+            </button>
+          )}
+          <span className="max-lg:!text-[1.05rem]" style={{ fontSize: '1.2rem', fontWeight: '800', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: 'hsl(var(--color-text-primary))' }}>
             Gaia-X DANUBE
           </span>
         </div>
 
         {/* Network Selector & Wallet Box flex container */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div className="max-lg:!w-full max-lg:!justify-start max-lg:!gap-1.5" style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
 
           {/* Network indicator + dropdown (chains of /signerapp/api/config) + Add to MetaMask Button */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <div ref={dropdownRef} style={styles.networkSelectorContainer}>
+          <div className="max-lg:!gap-1.5 max-lg:flex-wrap max-lg:max-w-full max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+            <div ref={dropdownRef} className="max-lg:max-w-full max-lg:min-w-0" style={styles.networkSelectorContainer}>
               <button
                 type="button"
                 id="header-network"
+                className={`${CHIP} max-lg:!gap-2 max-lg:max-w-full max-lg:min-w-0`}
                 onClick={() => setIsDropdownOpen((open) => !open)}
                 title={walletAddress && chainId ? `Wallet on chain ${chainId}; this app uses chain ${defaultChainId}` : `This app uses chain ${defaultChainId}`}
                 style={{
@@ -277,14 +303,14 @@ export default function Header() {
                   backgroundColor: isNetworkMismatch ? '#ef4444' : '#10b981',
                   boxShadow: isNetworkMismatch ? '0 0 8px rgba(239, 68, 68, 0.6)' : '0 0 8px rgba(16, 185, 129, 0.6)',
                 }} />
-                <span style={{ ...styles.networkLabel, color: isNetworkMismatch ? '#ef4444' : pillTextColor }}>
+                <span className="max-lg:min-w-0 max-lg:overflow-hidden max-lg:text-ellipsis" style={{ ...styles.networkLabel, color: isNetworkMismatch ? '#ef4444' : pillTextColor }}>
                   {networkLabel}
                 </span>
-                <ChevronDown size={14} />
+                <ChevronDown size={14} className="shrink-0" />
               </button>
 
               {isDropdownOpen && (
-                <div style={styles.dropdownMenu} role="menu">
+                <div className="max-lg:max-w-[calc(100vw-2rem)]" style={styles.dropdownMenu} role="menu">
                   {dropdownChains.map((id) => {
                     const usable = id === defaultChainId;
                     const active = walletAddress ? chainId === id : usable;
@@ -306,7 +332,7 @@ export default function Header() {
                           {active && <Check size={12} />}
                           {chainName(chains, id)}
                         </span>
-                        <span style={styles.networkInfoText}>
+                        <span className="max-lg:!text-xs" style={styles.networkInfoText}>
                           Chain ID {id}
                           {usable
                             ? (hasExtension && chainId !== id ? ' · click to switch your wallet' : ' · used by this app')
@@ -316,7 +342,7 @@ export default function Header() {
                     );
                   })}
                   {!hasExtension && walletAddress && (
-                    <span style={{ ...styles.networkInfoText, padding: '0.4rem 0.85rem' }}>
+                    <span className="max-lg:!text-xs" style={{ ...styles.networkInfoText, padding: '0.4rem 0.85rem' }}>
                       Your software wallet always signs for chain {defaultChainId}.
                     </span>
                   )}
@@ -327,6 +353,7 @@ export default function Header() {
             <button
               type="button"
               id="header-add-metamask"
+              className={CHIP}
               onClick={handleAddMetaMask}
               title={hasExtension
                 ? 'Canviar o afegir la xarxa Gnosis Chain a MetaMask (EIP-3085)'
@@ -366,6 +393,7 @@ export default function Header() {
             <button
               type="button"
               id="header-gas-pill"
+              className={`${CHIP} max-lg:!gap-1.5`}
               onClick={() => setIsFaucetModalOpen(true)}
               title={`Available Gas Balance: ${gasUnits} ${gasSymbol}${usdc !== null && usdc !== undefined ? ` · USDC ${usdc}` : ''} — click to request xDAI`}
               style={{
@@ -385,13 +413,13 @@ export default function Header() {
               }}
             >
               <Fuel size={14} style={{ color: '#10b981' }} />
-              <span style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '700' }}>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '700' }}>
                 Gas:
               </span>
               <span style={{ fontFamily: 'var(--font-mono)', fontWeight: '800', letterSpacing: '-0.01em', color: '#10b981' }}>
                 {gasUnits}
               </span>
-              <span style={{ fontSize: '0.72rem', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '600' }}>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '600' }}>
                 {gasSymbol}
               </span>
             </button>
@@ -400,6 +428,7 @@ export default function Header() {
           {/* Wallet Box */}
           {walletAddress && (
             <div
+              className="max-lg:min-h-[38px] max-lg:!py-0 max-lg:!pl-1.5 max-lg:!pr-1 max-lg:!gap-2 max-lg:max-w-full max-lg:min-w-0"
               style={{
                 ...styles.walletBox,
                 backgroundColor: pillBg,
@@ -413,8 +442,8 @@ export default function Header() {
               onClick={handleCopy}
               title="Copy the address"
             >
-              <ConicAvatar address={walletAddress} />
-              <span style={{
+              <ConicAvatar address={walletAddress} className="max-lg:!w-[22px] max-lg:!h-[22px]" />
+              <span className="max-lg:!text-xs max-lg:min-w-0" style={{
                 fontSize: '0.85rem',
                 fontWeight: '700',
                 color: pillTextColor,
@@ -424,7 +453,7 @@ export default function Header() {
                 gap: '0.4rem'
               }} title={method.title}>
                 {method.Icon && <method.Icon size={14} style={{ color: method.color }} />}
-                {method.label}
+                <span className="max-lg:min-w-0 max-lg:overflow-hidden max-lg:text-ellipsis">{method.label}</span>
               </span>
 
               <div style={{
@@ -438,7 +467,7 @@ export default function Header() {
                 alignItems: 'center',
                 justifyContent: 'center',
                 whiteSpace: 'nowrap',
-              }}>
+              }} className="shrink-0 max-lg:!text-xs">
                 {truncateAddress(walletAddress)}
               </div>
 
@@ -458,12 +487,13 @@ export default function Header() {
             <button
               type="button"
               id="header-passkey-backup"
+              className={ICON_CHIP}
               onClick={() => { setIsBackupOpen((open) => !open); setBackupMessage(''); }}
               title="Download keystore backup of this passkey wallet"
               style={{ ...styles.iconBtn, borderColor: pillBorder, backgroundColor: pillBg, color: pillTextColor }}
             >
               <Download size={14} />
-              <span style={{ fontSize: '0.75rem', fontWeight: '700' }}>Backup</span>
+              <span style={{ fontSize: '0.75rem', fontWeight: '700' }} className="max-lg:!text-xs">Backup</span>
             </button>
           )}
 
@@ -473,6 +503,7 @@ export default function Header() {
               onClick={logout || disconnectWallet}
               title="Disconnect"
               aria-label="Disconnect"
+              className={ICON_CHIP}
               style={{ ...styles.iconBtn, borderColor: pillBorder, backgroundColor: pillBg, color: pillTextColor }}
             >
               <LogOut size={14} />
@@ -482,13 +513,14 @@ export default function Header() {
       </div>
 
       {/* HEAD's safety pills: the DID signed for, and the key that signs */}
-      <div style={{ ...styles.row, justifyContent: 'flex-start' }}>
-        <div style={smallPill} title="The DID the credentials are signed for">
+      <div className="max-lg:!gap-1.5 max-lg:max-w-full" style={{ ...styles.row, justifyContent: 'flex-start' }}>
+        <div className={SAFETY_PILL} style={smallPill} title="The DID the credentials are signed for">
           <ShieldCheck size={15} style={{ color: 'hsl(var(--color-primary))', flexShrink: 0 }} />
           <span className="mono-display" style={styles.text}>{didWeb || 'No certificate loaded'}</span>
         </div>
 
         <div
+          className={SAFETY_PILL}
           style={{ ...smallPill, borderColor: key ? 'rgba(16, 185, 129, 0.45)' : pillBorder }}
           title={keyFromVault
             ? 'The certificate key from the key vault signs the credentials.'
@@ -497,22 +529,22 @@ export default function Header() {
           <KeyRound size={15} style={{ color: key ? '#10b981' : 'hsl(var(--color-text-muted))', flexShrink: 0 }} />
           <span style={styles.text}>{keyLabel}</span>
           {key && typeof forgetKey === 'function' && (
-            <button type="button" onClick={forgetKey} style={styles.forget} title="Forget the private key now">
+            <button type="button" onClick={forgetKey} className="max-lg:min-w-[36px] max-lg:min-h-[34px] max-lg:justify-center max-lg:!-my-2 max-lg:!-mr-3" style={styles.forget} title="Forget the private key now">
               <X size={13} />
             </button>
           )}
         </div>
 
         {networkMessage && (
-          <span style={{ ...smallPill, color: '#d97706', borderColor: 'rgba(245, 158, 11, 0.45)' }}>
+          <span className={`${SAFETY_PILL} max-lg:!py-1.5 max-lg:!rounded-2xl`} style={{ ...smallPill, color: '#d97706', borderColor: 'rgba(245, 158, 11, 0.45)' }}>
             <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-            <span style={styles.text}>{networkText}</span>
+            <span className="max-lg:!whitespace-normal max-lg:[overflow-wrap:anywhere]" style={styles.text}>{networkText}</span>
           </span>
         )}
       </div>
 
       {isBackupOpen && isPasskeyLogin && (
-        <form onSubmit={handleBackup} style={{ ...styles.backupPanel, borderColor: pillBorder }}>
+        <form onSubmit={handleBackup} className="max-lg:!p-3" style={{ ...styles.backupPanel, borderColor: pillBorder }}>
           <strong style={{ fontSize: '0.82rem' }}>Download keystore backup</strong>
           <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))' }}>
             This passkey wallet exists only in this browser. The backup is a keystore file (scrypt + AES-128-CTR, Web3 Secret Storage), opened with the
@@ -523,7 +555,7 @@ export default function Header() {
               onChange={(e) => setBackupPassword(e.target.value)} style={{ flex: '1 1 160px', fontSize: '0.8rem' }} />
             <input type="password" className="form-input" placeholder="Repeat password" value={backupConfirm}
               onChange={(e) => setBackupConfirm(e.target.value)} style={{ flex: '1 1 160px', fontSize: '0.8rem' }} />
-            <button type="submit" className="btn-primary" disabled={isBackingUp || !backupPassword}
+            <button type="submit" className="btn-primary max-lg:min-h-[40px] max-sm:!w-full max-sm:justify-center" disabled={isBackingUp || !backupPassword}
               style={{ fontSize: '0.8rem', padding: '0.45rem 1rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
               <Download size={14} /> {isBackingUp ? 'Encrypting...' : 'Download'}
             </button>

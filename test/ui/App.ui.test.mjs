@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import React from 'react';
 import * as ui from './.out/entry.js';
+import { SESSION_SIGNATURE_ACTION } from '../../src/wallet/login.js';
 
 const { App, AppContext, components, renderWithApp, textOf, withCompat } = ui;
 const h = React.createElement;
@@ -31,6 +32,13 @@ test('pending request: the dashboard behind his overlay, with the action named',
   assert.match(text, /HOW TO/);
 });
 
+test('his login signature: his own overlay sentence (b4290ec App.jsx, OD1)', () => {
+  const text = textOf(renderWithApp(h(App), { isWalletConnected: false, isPendingSignature: true, pendingAction: SESSION_SIGNATURE_ACTION }));
+  assert.match(text, /Pending signature acceptance/);
+  assert.match(text, /Please check your MetaMask wallet and accept the signature request to unlock your identity\./);
+  assert.doesNotMatch(text, /accept the request: the signature request/);
+});
+
 test('connected: the dashboard opens on HOW TO, no overlay', () => {
   const text = textOf(renderWithApp(h(App), { isWalletConnected: true }));
   assert.doesNotMatch(text, /Pending signature acceptance/);
@@ -38,10 +46,10 @@ test('connected: the dashboard opens on HOW TO, no overlay', () => {
   assert.match(text, /Gaia-X DANUBE/);
 });
 
-test('the sidebar has his items in his order, then DAO, TOKENS, SMART CONTRACT, DATA PROVIDER; no SOON badge (D29)', () => {
+test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or DATA PROVIDER entry (Josep, 2026-12-14); no SOON badge', () => {
   const text = textOf(renderWithApp(h(C('Sidebar.jsx'), { currentView: 'empower-x-adhesion', setCurrentView: () => {} })));
   const order = ['HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER', 'SERVICE OFFERING', 'DATA SPACES',
-    'EMPOWER-X', 'Adhesion', 'Governance', 'REGENAG-X', 'DAO', 'TOKENS', 'SMART CONTRACT', 'DATA PROVIDER',
+    'EMPOWER-X', 'Adhesion', 'Governance', 'REGENAG-X',
     'Dark Mode', 'Disconnect', 'Forget this browser'];
   let at = -1;
   for (const label of order) {
@@ -50,6 +58,8 @@ test('the sidebar has his items in his order, then DAO, TOKENS, SMART CONTRACT, 
     at = i;
   }
   assert.doesNotMatch(text, /SOON/);
+  for (const gone of ['TOKENS', 'SMART CONTRACT', 'DATA PROVIDER']) assert.ok(!text.includes(gone), `${gone} is not in the menu`);
+  assert.doesNotMatch(text, /\bDAO\b/);
 });
 
 // Every view App.jsx switches to, with the props App passes (b4 ids).
@@ -200,18 +210,15 @@ test('compat.js: certificate-bound vault functions get the loaded certificate; a
   assert.equal(v.certPem, 'CERT-PEM');
   v.exportVault('pass');
   v.exportVault('pass', { org: 'Other', certPem: 'X' });
-  v.saveKeyToChain({ acknowledged: true });
-  v.recoverKeyFromChain('code');
-  v.recoverKeyFromChain('code', { certPem: 'Y', owner: '0xabc' });
   v.storeInVault({ passphrase: 'p' });
   v.storeDeviceKey();
   assert.equal(v.importVault, vault.importVault);
+  // His setKey / getKey are not bound to a certificate (owner 2026-12-14): passed through unchanged.
+  assert.equal(v.saveKeyToChain, vault.saveKeyToChain);
+  assert.equal(v.recoverKeyFromChain, vault.recoverKeyFromChain);
   assert.deepEqual(calls, [
     ['exportVault', 'pass', { org: 'Org', certPem: 'CERT-PEM' }],
     ['exportVault', 'pass', { org: 'Other', certPem: 'X' }],
-    ['saveKeyToChain', { certPem: 'CERT-PEM', acknowledged: true }],
-    ['recoverKeyFromChain', 'code', { certPem: 'CERT-PEM' }],
-    ['recoverKeyFromChain', 'code', { certPem: 'Y', owner: '0xabc' }],
     ['storeInVault', { certPem: 'CERT-PEM', passphrase: 'p' }],
     ['storeDeviceKey', { certPem: 'CERT-PEM' }]
   ]);
@@ -229,8 +236,9 @@ test('compat.js: his session, vault, DAO and service-offering names map to the s
   };
   const VAULT_NAMES = ['passkeyLogin', 'passkeyWallets', 'passkeyWalletNotice', 'prfAvailable', 'platformAuthenticatorAvailable',
     'passphraseStrength', 'exportPasskeyWallet', 'jwkThumbprint', 'keySource', 'extractable', 'protectionLabel',
-    'revealConfirmation', 'deviceVaultAvailable', 'entriesFor', 'unlockFromVault', 'removeFromVault', 'newRecoveryCode',
-    'recoveryConfirmationGroups', 'checkRecoveryConfirmation', 'chainBackupOwner', 'readChainBackup', 'loadSigner', 'clearKey'];
+    'revealConfirmation', 'deviceVaultAvailable', 'entriesFor', 'unlockFromVault', 'removeFromVault',
+    'chainBackupOwner', 'vaultKeyReady', 'exportKeyFile', 'openKeyFile', 'keyFileKind', 'chainNotice', 'dismissChainNotice',
+    'loadSigner', 'clearKey'];
   const vault = Object.fromEntries(VAULT_NAMES.map((n) => [n, Symbol(n)]));
   const so = { addServiceOffering: () => {}, updateServiceOffering: () => {}, deleteServiceOffering: () => {} };
   const v = withCompat(stubSlices({ session, vault, so }));
@@ -242,6 +250,7 @@ test('compat.js: his session, vault, DAO and service-offering names map to the s
   assert.equal(v.getWalletAccounts, session.getAccounts);
   assert.equal(v.defaultChainId, 100);
   for (const n of VAULT_NAMES) assert.equal(v[n], vault[n], n);
+  for (const n of ['newRecoveryCode', 'recoveryConfirmationGroups', 'checkRecoveryConfirmation', 'readChainBackup']) assert.equal(n in v, false, n);
   assert.equal(v.daoContractAddress, '0x' + '11'.repeat(20));
   assert.equal(withCompat(stubSlices({ chain: { balances: {}, dao: {}, registry: {}, gaiax: {} } })).daoContractAddress, null);
   for (const n of Object.keys(so)) assert.equal(v[n], so[n], n);

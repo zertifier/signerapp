@@ -30,7 +30,8 @@
 //              deleteCredentialsOnChain(hashKeys), registerDatasOnChain(hashKeys, texts, encrypted),
 //              deleteDatasOnChain(hashKeys), getCredentials(owner, hashKeys), getDatas(owner, hashKeys),
 //              getCredential(owner, h), getData(owner, h) },
-//     storage: { storageConfigured, storageAddress, getKey(owner), getPem(owner), setPem(pem, did), deletePem() } }
+//     storage: { storageConfigured, storageAddress, getKey(owner), getPem(owner) (as stored, encrypted),
+//                readPem(owner) (decrypted with the login's AES key), setPem(pem, did) (his encrypted record), deletePem() } }
 //   `from` is his transfer source: 'metamask' (the extension wallet) or 'child' (the software wallet).
 //   submitAdhesionRequest(space, { adhesionJwt, agreementSha256? }): the VC-JWT is built and signed by
 //   P8 with the certificate key; agreementSha256 defaults to /config spaces.<space>.agreementSha256.
@@ -51,6 +52,7 @@ import {
   admissionPayload, removalPayload, validateProposal, safeBatchOf
 } from '../../contracts/index.js';
 import { checkAddress } from '../../contracts/common.js';
+import { ENC_TYPE, isRecord, sealForSession, openForSession } from '../../vault/chainKey.js';
 
 export const CONTRACT_KEYS = Object.freeze(['credentialsStorage', 'dataSpaceRegistry', 'dataSpaceDao', 'credentialRegistry', 'dataRegistry', 'usdc']);
 export const DEFAULT_SPACES = Object.freeze(['empower-x', 'regenag-x']);
@@ -73,6 +75,26 @@ export function configErrorsOf(config, chainId) {
 export function spacesOf(config) {
   const names = Object.keys(config?.spaces ?? {});
   return names.length ? names : [...DEFAULT_SPACES];
+}
+
+/**
+ * His getPem record of `owner`, decrypted with the login's AES key (src/vault/chainKey.js):
+ * { pemData, did, encType, empty, encrypted, readable, error? }. A record of another wallet stays
+ * unreadable (readable: false, pemData/did empty); his PLAIN records are returned as they are.
+ */
+export async function readPemRecord(record, owner, { open = openForSession } = {}) {
+  const base = { encType: record?.encType ?? '', empty: !record?.pemData, encrypted: false, readable: true, pemData: '', did: '' };
+  if (base.empty) return base;
+  if (record.encType === ENC_TYPE || isRecord(record.pemData)) {
+    try {
+      const pemData = await open(owner, record.pemData);
+      const did = isRecord(record.did) ? await open(owner, record.did) : (record.did || '');
+      return { ...base, encrypted: true, pemData, did };
+    } catch (err) {
+      return { ...base, encrypted: true, readable: false, error: err.message };
+    }
+  }
+  return { ...base, pemData: record.pemData, did: record.did || '' };
 }
 
 /** The addresses of a session: main = extension account, child = software wallet, identity = login. */
@@ -410,10 +432,28 @@ export function chainSliceValue({ config, chainId, session, data = EMPTY_DATA, l
     storageAddress: contracts.credentialsStorage,
     getKey: async (owner) => { need('credentialsStorage', 'CredentialsStorage'); return b.credentialsStorage.getKey(owner); },
     getPem: async (owner) => { need('credentialsStorage', 'CredentialsStorage'); return b.credentialsStorage.getPem(owner); },
-    /** setPem(fullchainPem, "PLAIN", did) — public data (D9). */
+    /** getPem(owner) decrypted with the login's AES key (his records); see readPemRecord. */
+    readPem: async (owner) => {
+      need('credentialsStorage', 'CredentialsStorage');
+      return readPemRecord(await b.credentialsStorage.getPem(owner), owner);
+    },
+    /**
+     * His setPem(encrypt(fullchain.pem), "AES-256-GCM", encrypt(did)) with the login's AES key (owner's
+     * decision 2026-12-14, D9): the PEM as his signer wrote it (trimmed, one final newline).
+     */
     setPem: async (pem, did) => {
       need('credentialsStorage', 'CredentialsStorage');
-      return after(send(b.credentialsStorage.setPemTx(pem, 'PLAIN', did)));
+      const owner = session?.walletAddress;
+      if (!owner) throw new Error('Connect a wallet first.');
+      // Checked in plaintext, before encryption hides it: only a certificate chain and a did:web,
+      // never a private key, go to the public chain (setPemTx only sees the ciphertext).
+      const text = String(pem || '');
+      if (/PRIVATE KEY/.test(text) || /PRIVATE KEY/.test(String(did || ''))) throw new Error('setPem: refusing a private key');
+      if (!/-----BEGIN CERTIFICATE-----/.test(text)) throw new Error('setPem: not a certificate chain (fullchain.pem)');
+      if (did && !/^did:web:[^\s]+$/.test(String(did))) throw new Error('setPem: the DID must be did:web:<domain>');
+      const pemData = await sealForSession(owner, `${text.trim()}\n`);
+      const encDid = did ? await sealForSession(owner, String(did)) : '';
+      return after(send(b.credentialsStorage.setPemTx(pemData, ENC_TYPE, encDid)));
     },
     /** His "Delete from Blockchain" (C6): setPem('', '', '') overwrites the PEM record with empty values. */
     deletePem: async () => {

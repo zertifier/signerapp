@@ -1,6 +1,7 @@
 // F4: the vault slice (controller + hook): key in the tab only, N-K7 (no key material in the slice
-// value), N-K8 (reveal needs the exact typed text), file and IndexedDB vault, CredentialsStorage
-// backup through runTx (mocked), passkey login, PRF unavailable → prfAvailable false (N-L3).
+// value), N-K8 (reveal needs the exact typed text), file and IndexedDB vault, Josep's CredentialsStorage
+// records and .vault.json (owner's decision 2026-12-14, D7) through runTx (mocked) with the login's
+// AES key, the login auto-load, passkey login, PRF unavailable → prfAvailable false (N-L3).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -11,6 +12,9 @@ import { createVaultController, useVaultSlice } from '../src/context/slices/vaul
 import * as keyVault from '../src/vault/keyVault.js';
 import * as walletVault from '../src/vault/walletVault.js';
 import * as passkey from '../src/vault/passkey.js';
+import { Wallet } from 'ethers/wallet';
+import * as chainKey from '../src/vault/chainKey.js';
+import * as b4 from './fixtures/b4/crypto-b4-vault.mjs';
 import { memoryStore } from './mocks/kvstore.mjs';
 import { fakeWebAuthn } from './mocks/webauthn.mjs';
 import { CONTRACT, OTHER, OWNER, certAndKey, mockSigners } from './f4-helpers.mjs';
@@ -22,24 +26,30 @@ test.after(() => [p256, other].forEach((c) => c.cleanup()));
 
 const refused = (code) => (err) => err?.code === code;
 
-/** A recovery code from the slice and the confirmation the UI would collect for it. */
-function confirmedCode(api) {
-  const code = api.newRecoveryCode();
-  const indices = api.recoveryConfirmationGroups();
-  const groups = code.split('-');
-  return { code, confirmation: { indices, answers: indices.map((i) => groups[i]) }, acknowledged: true };
+/** A browser wallet's login: its "Hello Gaia-x" signature unlocks the AES key for `owner` (chainKey). */
+async function loginBrowserWallet(owner, wallet = Wallet.createRandom()) {
+  const signature = wallet.signMessageSync(chainKey.SESSION_MESSAGE);
+  await chainKey.unlockBrowserSession({ request: async () => signature }, owner);
+  return signature;
 }
+test.afterEach(() => chainKey.clearSessionKey());
 const CONFIG = { defaultChainId: 100, dedicatedOrigin: null, chains: { 100: { contracts: { credentialsStorage: CONTRACT } } } };
 
-/** A CredentialsStorage stand-in: setKey/getKey over a map, written only by the fake runTx. */
+/** A CredentialsStorage stand-in: setKey/getKey (and getPem) over maps, written only by the fake runTx. */
 function fakeChain() {
   const records = new Map();
+  const pems = new Map();
   const txs = [];
+  const asRecord = (r) => ({ keyData: r[0], encType: r[1], keyType: r[2], empty: !r[0] });
   const credentialsStorage = {
     configured: (cfg, chainId) => Boolean(cfg?.chains?.[chainId]?.contracts?.credentialsStorage),
-    setKeyTx: (encType, payloadJson, keyType) => ({ to: CONTRACT, data: '0x01', value: 0n, describe: { contractName: 'CredentialsStorage', fn: 'setKey', args: [payloadJson, encType, keyType] }, _record: [payloadJson, encType, keyType] }),
+    setKeyTx: (keyData, encType, keyType) => ({ to: CONTRACT, data: '0x01', value: 0n, describe: { contractName: 'CredentialsStorage', fn: 'setKey', args: [keyData, encType, keyType] }, _record: [keyData, encType, keyType] }),
     deleteKeyTx: () => ({ to: CONTRACT, data: '0x02', value: 0n, describe: { contractName: 'CredentialsStorage', fn: 'setKey', args: ['', '', ''] }, _record: ['', '', ''] }),
-    getKey: async (owner) => records.get(owner.toLowerCase()) ?? ['', '', '']
+    getKey: async (owner) => asRecord(records.get(owner.toLowerCase()) ?? ['', '', '']),
+    getPem: async (owner) => {
+      const [pemData, encType, did] = pems.get(owner.toLowerCase()) ?? ['', '', ''];
+      return { pemData, encType, did, empty: !pemData };
+    }
   };
   let lastTx = null;
   const contexts = [];
@@ -57,7 +67,7 @@ function fakeChain() {
     records.set(req.account.address.toLowerCase(), lastTx._record);
     return { hash: `0x${'ab'.repeat(32)}`, receipt: { status: 1 } };
   };
-  return { records, txs, contexts, credentialsStorage: wrapped, runTx };
+  return { records, pems, txs, contexts, credentialsStorage: wrapped, runTx };
 }
 
 function controller(overrides = {}) {
@@ -224,15 +234,15 @@ test('IndexedDB vault: store under a passphrase or a passkey, offered only for t
   await assert.rejects(api.storeDeviceKey({ certPem: p256.certPem }), refused('deviceOffOrigin'));
 });
 
-test('chain backup: save through runTx (TxConfirmModal), recover in a fresh tab with the code; N-K3 other owner refused', async () => {
+test('his setKey: one click through runTx (TxConfirmModal), recovered in a fresh tab with the same wallet; another wallet cannot open it', async () => {
   const chain = fakeChain();
   const { api } = controller({ chain });
-  await api.importGaiaKey(p256.keyPem);
-  const { code, confirmation, acknowledged } = confirmedCode(api);
-  assert.deepEqual(api.recoveryConfirmationGroups(), confirmation.indices); // stable for the code shown
-  assert.equal(api.checkRecoveryConfirmation(code, confirmation.indices, confirmation.answers), true);
+  const wallet = Wallet.createRandom();
+  const signature = await loginBrowserWallet(OWNER, wallet);
+  assert.equal(api.vaultKeyReady(), true);
+  const imported = await api.importGaiaKey(p256.keyPem);
   assert.equal(api.chainBackupOwner(), OWNER);
-  const res = await api.saveKeyToChain({ code, certPem: p256.certPem, confirmation, acknowledged });
+  const res = await api.saveKeyToChain();
   assert.equal(res.receipt.status, 1);
   assert.equal(chain.txs.length, 1);
   const tx = chain.txs[0];
@@ -240,82 +250,58 @@ test('chain backup: save through runTx (TxConfirmModal), recover in a fresh tab 
   assert.equal(tx.to, CONTRACT);
   assert.equal(tx.account.address, OWNER);
   assert.equal(tx.describe.contractName, 'CredentialsStorage');
-  assert.equal(tx.describe.writesData, true);
+  assert.equal(tx.describe.writesData, false, 'his save shows no "public and permanent" notice');
+  assert.doesNotMatch(JSON.stringify(tx.describe), /PRIVATE KEY/);
   assert.equal(chain.contexts[0].chainId, 100);
   assert.equal(chain.contexts[0].config, CONFIG);
-  const stored = chain.records.get(OWNER.toLowerCase());
-  assert.equal(stored[1], 'ZX-RC-SCRYPT-A256GCM-v2');
-  assert.doesNotMatch(stored[0], /PRIVATE KEY/);
+  const [keyData, encType, keyType] = chain.records.get(OWNER.toLowerCase());
+  assert.equal(encType, 'AES-256-GCM');
+  assert.equal(keyType, 'secp256r1');
+  assert.match(keyData, chainKey.RECORD_RE);
+  assert.doesNotMatch(keyData, /PRIVATE KEY/);
+  // His own code opens what this app wrote: the PKCS#8 PEM of the key.
+  assert.match(b4.decryptAes256(keyData, signature, null), /^-----BEGIN PRIVATE KEY-----/);
 
+  // A fresh tab, same wallet: "Recover from Smart Contract" loads it (his "Smart Contract" badge).
+  chainKey.clearSessionKey();
   const fresh = controller({ chain, keepStores: true });
-  assert.deepEqual(await fresh.api.readChainBackup(), { owner: OWNER, status: 'v2', encType: 'ZX-RC-SCRYPT-A256GCM-v2', keyType: 'secp256r1' });
-  await assert.rejects(fresh.api.recoverKeyFromChain(api.newRecoveryCode(), { certPem: p256.certPem }), refused('wrongSecret'));
-  await fresh.api.recoverKeyFromChain(code, { certPem: p256.certPem });
+  await assert.rejects(fresh.api.recoverKeyFromChain(), /not unlocked/);
+  await loginBrowserWallet(OWNER, wallet);
+  await fresh.api.recoverKeyFromChain();
   assert.equal(fresh.snap().keySource, 'chain');
-  assert.equal(fresh.snap().hasGaiaKey, true);
-  // The same ciphertext published under another owner does not open (AAD binds the owner).
-  chain.records.set(OTHER.toLowerCase(), stored);
-  await assert.rejects(fresh.api.recoverKeyFromChain(code, { certPem: p256.certPem, owner: OTHER }), refused('aadMismatch'));
-  await assert.rejects(fresh.api.recoverKeyFromChain(code, { certPem: other.certPem }), refused('aadMismatch'));
+  assert.equal(fresh.snap().jwkThumbprint, imported.jwkThumbprint);
 
-  await fresh.api.deleteKeyFromChain();
+  // Another wallet cannot open it, and nothing is loaded.
+  chainKey.clearSessionKey();
+  const third = controller({ chain, keepStores: true });
+  await loginBrowserWallet(OWNER);
+  await assert.rejects(third.api.recoverKeyFromChain(), /different wallet/);
+  assert.equal(third.snap().hasGaiaKey, false);
+
+  // Delete = setKey("", "", "").
+  await third.api.deleteKeyFromChain();
+  assert.deepEqual(chain.records.get(OWNER.toLowerCase()), ['', '', '']);
   assert.equal(chain.txs.at(-1).describe.writesData, false);
-  assert.equal((await fresh.api.readChainBackup()).status, 'none');
+  await assert.rejects(third.api.recoverKeyFromChain(), refused('noRecord'));
 });
 
-test('chain backup: "contract not configured" before anything is sealed or sent; legacy record reported', async () => {
+test('his setKey: "contract not configured" before anything is encrypted or sent; other encTypes refused', async () => {
   const chain = fakeChain();
+  await loginBrowserWallet(OWNER);
   const { api } = controller({ chain, config: { defaultChainId: 100, chains: { 100: { contracts: { credentialsStorage: null } } } } });
   await api.importGaiaKey(p256.keyPem);
-  await assert.rejects(api.saveKeyToChain({ certPem: p256.certPem, ...confirmedCode(api) }), (e) => e.code === 'notConfigured' && e.message === 'contract not configured');
-  await assert.rejects(api.recoverKeyFromChain(api.newRecoveryCode(), { certPem: p256.certPem }), refused('notConfigured'));
+  await assert.rejects(api.saveKeyToChain(), (e) => e.code === 'notConfigured' && e.message === 'contract not configured');
+  await assert.rejects(api.recoverKeyFromChain(), refused('notConfigured'));
   assert.equal(chain.txs.length, 0);
 
-  const legacyChain = fakeChain();
-  legacyChain.records.set(OWNER.toLowerCase(), ['aXY=.dGFn.Y3Q=', 'AES-256-GCM', 'secp256r1']);
-  const l = controller({ chain: legacyChain, keepStores: true });
-  assert.equal((await l.api.readChainBackup()).status, 'legacy');
-  await assert.rejects(l.api.recoverKeyFromChain(l.api.newRecoveryCode(), { certPem: p256.certPem }), (e) => e.code === 'legacyRecord' && /exposed/.test(e.message));
+  const v2Chain = fakeChain();
+  v2Chain.records.set(OWNER.toLowerCase(), ['{"v":"signerapp-envelope-2"}', 'ZX-RC-SCRYPT-A256GCM-v2', 'secp256r1']);
+  const l = controller({ chain: v2Chain, keepStores: true });
+  await assert.rejects(l.api.recoverKeyFromChain(), refused('unsupportedRecord'));
   assert.equal(l.snap().hasGaiaKey, false);
 });
 
-test('chain backup: only the code this slice generated, re-typed and acknowledged, is used (D7)', async () => {
-  const chain = fakeChain();
-  const { api } = controller({ chain });
-  await api.importGaiaKey(p256.keyPem);
-  const certPem = p256.certPem;
-  await assert.rejects(api.saveKeyToChain({ certPem, code: 'x', confirmation: { indices: [0, 1], answers: ['', ''] }, acknowledged: true }), refused('noRecoveryCode'));
-  const ok = confirmedCode(api);
-  // A hand-made low-entropy code with a valid checksum (all zeros) is not the generated one.
-  const zeros = `${'0'.repeat(32)}${checksumOfZeros()}`;
-  assert.equal(api.normalizeRecoveryCode(zeros), zeros); // checksum-valid
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem, code: zeros }), refused('unknownRecoveryCode'));
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem, code: api.formatRecoveryCode(zeros) }), refused('unknownRecoveryCode'));
-  await assert.rejects(api.saveKeyToChain({ certPem, code: ok.code, acknowledged: true }), refused('confirmationMismatch'));
-  const [i, j] = ok.confirmation.indices;
-  const groups = ok.code.split('-');
-  const k = [0, 1, 2, 3, 4, 5, 6, 7].find((x) => x !== i && x !== j);
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem, confirmation: { indices: [i, k], answers: [groups[i], groups[k]] } }), refused('confirmationMismatch'));
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem, confirmation: { indices: [i, j], answers: [groups[i], 'ZZZZ'] } }), refused('confirmationMismatch'));
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem, acknowledged: undefined }), refused('notAcknowledged'));
-  assert.equal(chain.txs.length, 0);
-  // Without `code` the held one is used; typed in any form it is accepted.
-  await api.saveKeyToChain({ certPem, confirmation: ok.confirmation, acknowledged: true });
-  assert.equal(chain.txs.length, 1);
-  // Shown once: after a successful save it cannot be reused.
-  await assert.rejects(api.saveKeyToChain({ ...ok, certPem }), refused('noRecoveryCode'));
-  const fresh = controller({ chain, keepStores: true });
-  await fresh.api.recoverKeyFromChain(ok.code.toLowerCase().replace(/-/g, ' '), { certPem });
-  assert.equal(fresh.snap().keySource, 'chain');
-});
-
-function checksumOfZeros() {
-  const digest = crypto.createHash('sha256').update(Buffer.alloc(20)).digest();
-  const bits = [...digest.subarray(0, 3)].map((x) => x.toString(2).padStart(8, '0')).join('').slice(0, 20);
-  return bits.match(/.{5}/g).map((x) => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[parseInt(x, 2)]).join('');
-}
-
-test('chain backup owner: the session identity, not a second connected account', async () => {
+test('his setKey owner: the session identity, not a second connected account', async () => {
   const chain = fakeChain();
   const child = { kind: 'software', address: OTHER };
   const main = { kind: 'extension', address: OWNER };
@@ -323,15 +309,146 @@ test('chain backup owner: the session identity, not a second connected account',
   // Passkey login (child = identity) followed by '+ MetaMask' (main).
   c.setSession({ walletAddress: OTHER.toUpperCase().replace('0X', '0x') });
   assert.equal(api.chainBackupOwner(), OTHER);
+  await loginBrowserWallet(OTHER);
   await api.importGaiaKey(p256.keyPem);
-  await api.saveKeyToChain({ certPem: p256.certPem, ...confirmedCode(api) });
+  await api.saveKeyToChain();
   assert.equal(chain.txs[0].account, child);
-  assert.equal((await api.readChainBackup()).owner, OTHER);
   assert.equal(chain.records.has(OTHER.toLowerCase()), true);
   c.setSession({ walletAddress: OWNER });
   assert.equal(api.chainBackupOwner(), OWNER);
+  assert.equal(api.vaultKeyReady(), false, 'the key unlocked for OTHER is not OWNER\'s');
   c.setSession(null);
   assert.equal(api.chainBackupOwner(), null);
+});
+
+test('his .vault.json: saved and loaded with the Vault Encryption Key; a file written by his signer opens; another wallet\'s does not', async () => {
+  const { api } = controller();
+  const wallet = Wallet.createRandom();
+  const signature = await loginBrowserWallet(OWNER, wallet);
+  const p384 = certAndKey('P-384');
+  try {
+    await api.importGaiaKey(p384.keyPem);
+    const { fileName, text } = await api.exportKeyFile();
+    assert.equal(fileName, 'signerapp-encrypted-secp384r1.vault.json');
+    const file = JSON.parse(text);
+    assert.deepEqual(Object.keys(file), ['contract', 'owner', 'keyData', 'encType', 'keyType', 'publicKeyPem', 'savedAt']);
+    assert.equal(file.contract, 'KeyStorage');
+    assert.equal(file.owner, OWNER);
+    assert.equal(file.encType, 'AES-256-GCM');
+    assert.match(file.publicKeyPem, /BEGIN PUBLIC KEY/);
+    assert.doesNotMatch(text, /PRIVATE KEY/);
+    assert.equal(api.keyFileKind(text), 'his');
+    // His own code opens it.
+    assert.match(b4.decryptAes256(file.keyData, signature, null), /BEGIN PRIVATE KEY/);
+
+    api.clearKey();
+    await api.openKeyFile(text);
+    assert.equal(api.getSigner().publicJwk.crv, 'P-384');
+    // A file his signer wrote (same wallet) opens too.
+    const his = b4.encryptSingleKeyForStorage(p256.keyPem, 'P-256', signature, null);
+    const hisFile = JSON.stringify({ contract: 'KeyStorage', owner: OWNER, ...his, publicKeyPem: '', savedAt: 'x' }, null, 2);
+    await api.openKeyFile(hisFile);
+    assert.equal(api.getSigner().publicJwk.crv, 'P-256');
+    // Another wallet's file is refused and the key in the tab stays.
+    const foreign = b4.encryptSingleKeyForStorage(p384.keyPem, 'P-384', Wallet.createRandom().signMessageSync('Hello Gaia-x'), null);
+    await assert.rejects(api.openKeyFile(JSON.stringify({ contract: 'KeyStorage', ...foreign })), /different wallet/);
+    assert.equal(api.getSigner().publicJwk.crv, 'P-256');
+    assert.equal(api.keyFileKind('{"v":"x"}'), 'unknown');
+  } finally {
+    p384.cleanup();
+  }
+});
+
+test('login auto-load: a record written by his signer is decrypted and loaded as the Smart Contract key, with his certificate', async () => {
+  const chain = fakeChain();
+  const wallet = Wallet.createRandom();
+  const signature = wallet.signMessageSync('Hello Gaia-x');
+  // What his signer wrote: setKey(encryptSingleKeyForStorage(pem)), setPem(encryptAes256(fullchain), encryptAes256(did)).
+  const his = b4.encryptSingleKeyForStorage(p256.keyPem, 'P-256', signature, null);
+  chain.records.set(OWNER.toLowerCase(), [his.keyData, his.encType, his.keyType]);
+  const did = 'did:web:zertifier.com:docs:danube:zertifier:main';
+  chain.pems.set(OWNER.toLowerCase(), [b4.encryptAes256(p256.certPem, signature, null), 'AES-256-GCM', b4.encryptAes256(did, signature, null)]);
+
+  const { c, api } = controller({ chain });
+  // Before the login unlocked the key: nothing is read.
+  assert.deepEqual(await api.autoLoadFromChain(OWNER), { key: 'locked', certificate: null });
+  await chainKey.unlockBrowserSession({ request: async () => signature }, OWNER);
+  c.onWalletChange(OWNER);
+  const r = await api.autoLoadFromChain(OWNER);
+  assert.equal(r.key, 'loaded');
+  assert.deepEqual(r.certificate, { pemData: p256.certPem, did });
+  assert.equal(c.getSnapshot().keySource, 'chain');
+  assert.equal(c.getSnapshot().hasGaiaKey, true);
+  assert.equal(c.getSnapshot().chainNotice, null);
+  assertNoKeyMaterial(sliceJson(c), p256.keyPem, { allowHex: [c.getSnapshot().jwkThumbprint] });
+  assertNoCryptoKey({ ...c.getSnapshot(), ...api });
+});
+
+test('login auto-load: another wallet\'s records → a short notice, nothing loaded; other formats → notice; empty records → nothing', async () => {
+  const chain = fakeChain();
+  const foreignSig = Wallet.createRandom().signMessageSync('Hello Gaia-x');
+  const his = b4.encryptSingleKeyForStorage(p256.keyPem, 'P-256', foreignSig, null);
+  chain.records.set(OWNER.toLowerCase(), [his.keyData, his.encType, his.keyType]);
+  chain.pems.set(OWNER.toLowerCase(), [b4.encryptAes256(p256.certPem, foreignSig, null), 'AES-256-GCM', '']);
+  const { c, api } = controller({ chain });
+  await loginBrowserWallet(OWNER);
+  c.onWalletChange(OWNER);
+  const r = await api.autoLoadFromChain(OWNER);
+  assert.equal(r.key, 'other-wallet');
+  assert.equal(r.certificate, null);
+  assert.equal(c.getSnapshot().hasGaiaKey, false);
+  assert.match(c.getSnapshot().chainNotice, /another wallet: it was not loaded/);
+  assert.ok(c.getSnapshot().chainNotice.length < 300, 'short');
+  api.dismissChainNotice();
+  assert.equal(c.getSnapshot().chainNotice, null);
+
+  // A record in another format (the old recovery-code envelope): notice, nothing loaded.
+  chain.records.set(OWNER.toLowerCase(), ['{"v":"signerapp-envelope-2"}', 'ZX-RC-SCRYPT-A256GCM-v2', 'secp256r1']);
+  chain.pems.delete(OWNER.toLowerCase());
+  assert.equal((await api.autoLoadFromChain(OWNER)).key, 'unknown-format');
+  assert.match(c.getSnapshot().chainNotice, /another format/);
+  assert.equal(c.getSnapshot().hasGaiaKey, false);
+
+  // Empty records (never saved, or deleted): nothing at all.
+  chain.records.delete(OWNER.toLowerCase());
+  const empty = controller({ chain, keepStores: true });
+  empty.c.onWalletChange(OWNER);
+  assert.deepEqual(await empty.api.autoLoadFromChain(OWNER), { key: 'none', certificate: null });
+  assert.equal(empty.snap().chainNotice, null);
+  assert.equal(empty.snap().hasGaiaKey, false);
+});
+
+test('login auto-load: his keyType is checked against the key (as Recover does); a failed read and an account never logged in each leave a notice', async () => {
+  // A P-256 key stored as "secp384r1": refused at login as Recover refuses it, nothing loaded.
+  const chain = fakeChain();
+  const signature = await loginBrowserWallet(OWNER);
+  const his = b4.encryptSingleKeyForStorage(p256.keyPem, 'P-256', signature, null);
+  chain.records.set(OWNER.toLowerCase(), [his.keyData, his.encType, 'secp384r1']);
+  const { c, api } = controller({ chain });
+  c.onWalletChange(OWNER);
+  const r = await api.autoLoadFromChain(OWNER);
+  assert.equal(r.key, 'unknown-format');
+  assert.equal(c.getSnapshot().hasGaiaKey, false);
+  assert.match(c.getSnapshot().chainNotice, /P-256, not secp384r1/);
+  await assert.rejects(api.recoverKeyFromChain(), refused('badKey'));
+
+  // The read fails (relay budget, network): a short notice, nothing loaded.
+  const failing = fakeChain();
+  failing.credentialsStorage.getKey = async () => { throw new Error('HTTP 429'); };
+  failing.credentialsStorage.getPem = async () => { throw new Error('HTTP 429'); };
+  const busy = controller({ chain: failing, keepStores: true });
+  busy.c.onWalletChange(OWNER);
+  assert.equal((await busy.api.autoLoadFromChain(OWNER)).key, 'error');
+  assert.match(busy.snap().chainNotice, /could not be read now/);
+  assert.ok(busy.snap().chainNotice.length < 300, 'short');
+  assert.equal(busy.snap().hasGaiaKey, false);
+
+  // The account was switched in the wallet (no login, no Vault Encryption Key): said, nothing read.
+  chainKey.clearSessionKey();
+  const switched = controller({ chain, keepStores: true });
+  switched.c.onWalletChange(OWNER);
+  assert.deepEqual(await switched.api.autoLoadFromChain(OWNER), { key: 'locked', certificate: null });
+  assert.match(switched.snap().chainNotice, /log in again with this account/);
 });
 
 test('the tab key is dropped and wiped when the wallet logs out or changes', async () => {

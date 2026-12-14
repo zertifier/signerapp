@@ -128,51 +128,54 @@ test('a key the device keeps is never revealed (D10)', () => {
 });
 
 const backupProps = (over = {}) => ({
-  viewMode: 'basic', chainId: 100, chainName: 'Gnosis', contractAddress: CONTRACT, configured: true, owner: OWNER,
-  keyType: 'secp256r1', certLoaded: true, keyMatchesCert: true,
+  viewMode: 'basic', chainId: 100, chainName: 'Gnosis Chain Mainnet', contractAddress: CONTRACT, configured: true, owner: OWNER,
+  keyType: 'secp384r1', vaultKeyReady: true,
   gas: { isCheckingGas: false, hasNoGas: false, formattedGas: '1.00000', gasCheckError: '', onRefresh: () => {} },
   canSwitchChain: false, onSwitchChain: null, canRequestGas: true, onRequestGas: () => {}, isSaving: false,
-  onCreateCode: () => ({ code: 'X', indices: [0, 1] }), checkConfirmation: () => true, onSave: () => { throw new Error('sent'); },
+  onSave: () => { throw new Error('sent'); },
   ...over
 });
 const saveButton = (html) => html.match(/<button[^>]*data-action="chain-save"[^>]*>/)?.[0] ?? '';
 
-test('N-K3/N-K4 (UI): the chain backup refuses without the ticks and the recovery code (D7)', () => {
-  const html = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps()));
+test('his "Save to CredentialsStorage Smart Contract (Gnosis Chain)" option: badge, short address, Saldo de Gas, one green button (D7, 2026-12-14)', () => {
+  const html = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps()));
   const text = textOf(html);
-  assert.match(text, /Public and permanent/);
-  assert.match(text, /only the recovery code protects it/);
-  assert.match(text, /does not remove it from the chain's history/);
-  assert.match(html, /type="checkbox"/);
-  assert.doesNotMatch(html, /type="checkbox"[^>]*checked/, 'the warning tick starts unticked');
-  assert.match(saveButton(html), /disabled/);
-  assert.match(html.match(/<button[^>]*>(?:(?!<\/button>).)*Create recovery code/)?.[0] ?? '', /disabled/);
-  assert.match(text, /Save to Gnosis Smart Contract/);
+  assert.match(text, /Save to CredentialsStorage Smart Contract \(Gnosis Chain\)/);
+  assert.match(text, /Contract: CredentialsStorage/);
+  assert.match(text, /0x0289b43C\.\.\.357617/);
+  assert.match(text, /Saldo de Gas \(Gnosis Chain Mainnet\): 1\.00000 xDAI/);
+  assert.match(text, /Save to Gnosis Chain Mainnet Smart Contract/);
+  assert.doesNotMatch(saveButton(html), /disabled/, 'one click: no ticks, no code to re-type');
+  assert.doesNotMatch(html, /type="checkbox"/);
+  assert.doesNotMatch(text, /recovery code|Public and permanent/i);
 });
 
-test('the chain backup names what blocks it: no wallet, no certificate, key not the certificate\'s', () => {
-  assert.match(textOf(renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ owner: null })))), /Connect a wallet first/);
-  assert.match(textOf(renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ certLoaded: false })))), /Load the certificate first/);
-  assert.match(textOf(renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ keyMatchesCert: false })))), /does not match the loaded certificate/);
+test('the smart-contract save names what blocks it: no wallet, Vault Encryption Key not unlocked at login', () => {
+  const noWallet = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({ owner: null })));
+  assert.match(textOf(noWallet), /Connect a wallet first/);
+  assert.match(saveButton(noWallet), /disabled/);
+  const locked = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({ vaultKeyReady: false })));
+  assert.match(textOf(locked), /Log in again with this wallet: its Vault Encryption Key is unlocked at login/);
+  assert.match(saveButton(locked), /disabled/);
 });
 
 test('contract not configured → truthful placeholder, no save button, no address field (D8, D15)', () => {
-  const html = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ configured: false, contractAddress: null })));
+  const html = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({ configured: false, contractAddress: null })));
   assert.match(textOf(html), /CredentialsStorage: contract not configured/);
   assert.doesNotMatch(html, /data-action="chain-save"/);
   assert.doesNotMatch(html, /<input[^>]*type="text"/);
 });
 
-test('advanced mode shows the configured address read-only, never as an input (D8)', () => {
-  const html = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ viewMode: 'advanced' })));
-  assert.match(textOf(html), /Gnosis CredentialsStorage Contract Address/);
+test('advanced mode shows the configured address read-only, never as an input; his setKey call (D8)', () => {
+  const html = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({ viewMode: 'advanced' })));
+  assert.match(textOf(html), /Gnosis Chain Mainnet CredentialsStorage Contract Address/);
   assert.match(html, new RegExp(CONTRACT));
   assert.doesNotMatch(html, new RegExp(`<input[^>]*value="${CONTRACT}"`));
-  assert.match(textOf(html), /setKey\(keyData, "ZX-RC-SCRYPT-A256GCM-v2", "secp256r1"\)/);
+  assert.match(textOf(html), /setKey\(keyData, "AES-256-GCM", "secp384r1"\)/);
 });
 
 test('no gas → his Catalan block, the send button blocked, and the gas request offered (K14)', () => {
-  const html = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({
+  const html = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({
     gas: { isCheckingGas: false, hasNoGas: true, formattedGas: '0.00000', gasCheckError: '', onRefresh: () => {} },
     onSwitchChain: () => {}
   })));
@@ -184,15 +187,10 @@ test('no gas → his Catalan block, the send button blocked, and the gas request
   assert.match(saveButton(html), /disabled/);
 });
 
-test('N-K5 (UI): a legacy CredentialsStorage record is "treat the key as exposed", never opened', () => {
-  const text = textOf(renderToStaticMarkup(h(mod.ChainRecordNotice, { record: { owner: OWNER, status: 'legacy', encType: 'AES-256-GCM', keyType: 'secp256r1' } })));
-  assert.match(text, /Legacy record: treat the key as exposed/);
-  assert.match(text, /AES-256-GCM/);
-  assert.match(text, /not opened here/);
-  const v2 = textOf(renderToStaticMarkup(h(mod.ChainRecordNotice, { record: { owner: OWNER, status: 'v2', encType: 'ZX-RC-SCRYPT-A256GCM-v2', keyType: 'secp256r1' } })));
-  assert.match(v2, /opens with your recovery code/);
-  assert.doesNotMatch(v2, /exposed/);
-  assert.match(textOf(renderToStaticMarkup(h(mod.ChainRecordNotice, { record: { owner: OWNER, status: 'none' } }))), /No key is stored/);
+test('the recovery-code chain backup and its notices are gone (owner 2026-12-14)', () => {
+  for (const name of ['ChainBackupPanel', 'ChainRecordNotice', 'PassphraseFields']) assert.equal(mod[name], undefined, name);
+  const src = Object.values(mod).filter((v) => typeof v === 'function').map((f) => f.toString()).join('\n');
+  assert.doesNotMatch(src, /printRecoveryCode|ZX-RC-SCRYPT|newRecoveryCode/);
 });
 
 test('the page shows the "no gas" banner with the gas request when the owner has no xDAI (K14, D21)', () => {
@@ -213,18 +211,13 @@ test('copy keeps none of the removed claims (§11.2, I14)', () => {
 
 test('his explorer labels: "Gnosisscan" next to the short address, "View on Explorer" in advanced mode', () => {
   const app = { slices: { config: { defaultChainId: 100, chains: { 100: { name: 'Gnosis', explorer: 'https://explorer.example' } } } } };
-  const basic = renderWithApp(h(mod.ChainBackupPanel, backupProps({ hasExplorer: true })), app);
+  const basic = renderWithApp(h(mod.SmartContractSaveOption, backupProps({ hasExplorer: true })), app);
   assert.match(basic, new RegExp(`href="https://explorer.example/address/${CONTRACT}"[^>]*>Gnosisscan`));
-  const advanced = renderWithApp(h(mod.ChainBackupPanel, backupProps({ hasExplorer: true, viewMode: 'advanced' })), app);
+  const advanced = renderWithApp(h(mod.SmartContractSaveOption, backupProps({ hasExplorer: true, viewMode: 'advanced' })), app);
   assert.match(advanced, /href="https:\/\/explorer.example\/address\/[^"]+"[^>]*>View on Explorer/);
   // No explorer configured: no guessed link, the label says where the address comes from (I10)
-  const none = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps({ hasExplorer: false, viewMode: 'advanced' })));
+  const none = renderToStaticMarkup(h(mod.SmartContractSaveOption, backupProps({ hasExplorer: false, viewMode: 'advanced' })));
   assert.doesNotMatch(none, /Gnosisscan|View on Explorer|<a /);
   assert.match(textOf(none), /From the server configuration/);
 });
 
-test('the recovery code can be copied and printed (D7)', () => {
-  const html = renderToStaticMarkup(h(mod.ChainBackupPanel, backupProps()));
-  assert.doesNotMatch(html, /Print recovery code/, 'nothing to print before the code is created');
-  assert.match(mod.ChainBackupPanel.toString(), /printRecoveryCode\(backup\.code\)/);
-});

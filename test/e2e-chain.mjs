@@ -9,7 +9,8 @@
 //   BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs
 //   npm run harness -- stop
 //
-// Steps: 1 config → 2 keystore wallets funded by anvil → 3 setKey with a recovery code, getKey, open →
+// Steps: 1 config → 2 keystore wallets funded by anvil → 3 his setKey (AES-256-GCM, Vault Key), getKey,
+// recover, his code opens it, setPem/getPem, delete →
 // 4 adhesion request with a signed JWT → 5 Authority approval with the approval VC → 6 DAO token
 // minted → 7 poll create + vote + results → 8 Admission proposal in the Dao-mode space executed →
 // 9 removal + the burn rule (kept while in another space, burned on leaving the last) → 10 GaiaX
@@ -28,6 +29,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import nodeCrypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatEther } from 'ethers/utils';
@@ -85,6 +87,8 @@ before(async () => {
     config: await import('../src/api/config.js'),
     rpc: await import('../src/api/rpc.js'),
     softWallet: await import('../src/wallet/softWallet.js'),
+    chainKey: await import('../src/vault/chainKey.js'),
+    b4: await import('./fixtures/b4/crypto-b4-vault.mjs'),
     txConfirm: await import('../src/wallet/txConfirm.js'),
     txFlow: await import('../src/wallet/txFlow.js'),
     vault: await import('../src/context/slices/vault.js'),
@@ -228,48 +232,72 @@ step('2 keystore wallets (his Create flow) funded by anvil', async () => {
   assert.deepEqual(app.data.errors, {});
 });
 
-step('3 setKey with a recovery code, getKey, open (CredentialsStorage)', async () => {
+step('3 his setKey (AES-256-GCM with the Vault Key), getKey, recover; setPem/getPem; delete (CredentialsStorage)', async () => {
   const { A } = S;
   const app = await as(A);
+  assert.equal(M.chainKey.hasSessionKey(A.address), true, 'the keystore login unlocked the Vault Encryption Key');
   const vault = M.vault.createVaultController();
   vault.setSession(M.app.sessionOf(A));
   await vault.api.importGaiaKey(A.keyPem());
-  const code = vault.api.newRecoveryCode();
-  const indices = vault.api.recoveryConfirmationGroups();
-  const groups = code.split('-');
   const before = confirmations.length;
-  await assert.rejects(vault.api.saveKeyToChain({ certPem: A.certPem, confirmation: { indices, answers: indices.map(() => 'ZZZZ') }, acknowledged: true }),
-    /Re-type/, 'a wrong confirmation is refused before anything is sent');
-  const saved = await vault.api.saveKeyToChain({ certPem: A.certPem, confirmation: { indices, answers: indices.map((i) => groups[i]) }, acknowledged: true });
+  const saved = await vault.api.saveKeyToChain();
   assert.match(saved.hash, /^0x[0-9a-f]{64}$/);
   assert.equal(confirmations.length, before + 1, 'one TxConfirmModal');
   const shown = confirmations.at(-1);
   assert.equal(shown.contractName, 'CredentialsStorage');
-  assert.equal(shown.writesData, true);
+  assert.equal(shown.writesData, false, 'his save shows no "public and permanent" notice');
   assert.equal(lower(shown.to), lower(S.config.chains[100].contracts.credentialsStorage));
 
-  // getKey through the chain slice: a v2 envelope under the recovery code, no key material.
+  // getKey through the chain slice: his record "iv.tag.ciphertext", AES-256-GCM, no key material.
   const record = await app.slice.storage.getKey(A.address);
-  assert.equal(record.encType, M.contracts.credentialsStorage.ENC_TYPE_V2);
-  assert.equal(record.legacy, false);
+  assert.equal(record.encType, 'AES-256-GCM');
+  assert.match(record.keyType, /^secp(256|384)r1$/);
+  assert.equal(M.chainKey.isRecord(record.keyData), true);
   assert.doesNotMatch(record.keyData, /PRIVATE KEY|"d"\s*:/);
-  const envelope = JSON.parse(record.keyData);
-  assert.equal(envelope.v, 'signerapp-envelope-2');
-  assert.equal(envelope.kdf.type, 'scrypt');
-  assert.deepEqual((await vault.api.readChainBackup()).status, 'v2');
+  // His key derivation (deriveAes256Key with the keystore key's "aes256" signature, his
+  // software-wallet path) gives the AES key that opens it.
+  const { keyHex } = M.b4.deriveAes256Key(null, null, M.softWallet.signVaultSeed());
+  const [iv, tag, ct] = record.keyData.split('.').map((x) => Buffer.from(x, 'base64'));
+  const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', Buffer.from(keyHex, 'hex'), iv);
+  decipher.setAuthTag(tag);
+  assert.match(Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8'), /^-----BEGIN PRIVATE KEY-----/);
 
-  // A new tab opens it with the code (and only with it); the key is the certificate's.
+  // A new tab of the same login recovers it; the key is the certificate's.
   const tab = M.vault.createVaultController();
   tab.setSession(M.app.sessionOf(A));
-  const other = M.vault.createVaultController().api.newRecoveryCode();
-  await assert.rejects(tab.api.recoverKeyFromChain(other, { certPem: A.certPem }));
-  assert.equal(tab.api.getSigner(), null);
-  await tab.api.recoverKeyFromChain(code, { certPem: A.certPem });
+  await tab.api.recoverKeyFromChain();
   const opened = tab.api.getSigner();
   assert.ok(opened, 'the recovered key is loaded');
+  assert.equal(tab.getSnapshot().keySource, 'chain');
   assert.equal(M.crypto.samePublicKey(opened.publicJwk, M.crypto.extractJwkFromCertificate(A.certPem)), true);
   S.aSigner = opened; // A signs the adhesion with the key recovered from the chain
+
   vault.api.clearKey();
+
+  // B (its own visitor, so A's relay budget stays for the 30 s poll of step 7): his setPem with the
+  // fullchain and DID encrypted, read back decrypted, his delete; and his key delete, setKey("", "", "").
+  const { B } = S;
+  const appB = await as(B);
+  assert.equal(M.chainKey.hasSessionKey(B.address), true);
+  assert.equal(M.chainKey.hasSessionKey(A.address), false, 'the next login forgot A\'s key');
+  await appB.slice.storage.setPem(B.certPem, B.did);
+  const raw = await appB.slice.storage.getPem(B.address);
+  assert.equal(raw.encType, 'AES-256-GCM');
+  assert.doesNotMatch(`${raw.pemData}${raw.did}`, /CERTIFICATE|did:web/);
+  const read = await appB.slice.storage.readPem(B.address);
+  assert.equal(read.readable, true);
+  assert.equal(read.pemData.trim(), B.certPem.trim());
+  assert.equal(read.did, B.did);
+  await appB.slice.storage.deletePem();
+  assert.equal((await appB.slice.storage.getPem(B.address)).empty, true);
+  const vaultB = M.vault.createVaultController();
+  vaultB.setSession(M.app.sessionOf(B));
+  await vaultB.api.importGaiaKey(B.keyPem());
+  await vaultB.api.saveKeyToChain();
+  assert.equal((await appB.slice.storage.getKey(B.address)).encType, 'AES-256-GCM');
+  await vaultB.api.deleteKeyFromChain();
+  assert.equal((await appB.slice.storage.getKey(B.address)).empty, true);
+  vaultB.api.clearKey();
 });
 
 step('4 adhesion request to EMPOWER-X with the signed adhesion JWT', async () => {

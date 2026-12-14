@@ -30,10 +30,10 @@ test('his labels: the upload card and "Generate Credentials (Go to Credentials M
   assert.doesNotMatch(withCert, /mydid\.info/);
 });
 
-test('D23: mydid is not offered when the feature is off', () => {
+test('D23: mydid off shows nothing at all (no "not enabled" notice), as his page', () => {
   const text = textOf(renderWithApp(h(CMV, {}), loaded({ mydid: false })));
-  assert.ok(text.includes('Not enabled on this server') || text.includes('switched off on this server'));
   assert.ok(!text.includes('Upload the public chain and create a DID'));
+  assert.doesNotMatch(text, /mydid|Not enabled|switched off on this server/i);
 });
 
 test('D23: on, it is opt-in (a tick before the upload) and never a Gaia-X signing DID', () => {
@@ -46,21 +46,15 @@ test('D23: on, it is opt-in (a tick before the upload) and never a Gaia-X signin
   assert.doesNotMatch(text, /mydid\.info/);
 });
 
-test('D5/F1 SigningKeyCard: the vault key is the one used, and the vault lists only this certificate\'s keys', () => {
-  const Card = components['SigningKeyCard.jsx'].default;
-  const vault = {
-    protectionLabel: 'passphrase', prfAvailable: false,
-    entriesFor: (pem) => (pem === CERT ? [{ id: 'k1', alg: 'ES256', protection: 'passphrase', createdAt: '2026-12-14T10:00:00Z' }] : []),
-    passphraseStrength: () => ({ acceptable: false, label: 'Weak', reasons: [] })
-  };
-  const text = textOf(renderWithApp(h(Card, {}), {
-    ...loaded(), slices: { ...slicesWith(), vault },
-    activeSigningKey: { alg: 'ES256', source: 'vault' }, signingKey: null
-  }));
-  assert.ok(text.includes('The ES256 key from the vault (passphrase) is the one used for signing.'));
-  assert.ok(text.includes('Key vault (this browser, encrypted)'));
-  assert.ok(text.includes('Unlock for this session'));
-  const none = textOf(renderWithApp(h(Card, {}), { ...loaded(), slices: { ...slicesWith(), vault: { ...vault, entriesFor: () => [] } } }));
-  assert.ok(none.includes("No key of this certificate is kept in this browser's vault."));
-  assert.ok(!none.includes('is the one used for signing'));
+test('Josep 2026-12-14: no Signing key card, no vault box on this page; his subtitle', () => {
+  const vault = { protectionLabel: 'passphrase', prfAvailable: false, entriesFor: () => [], passphraseStrength: () => ({ acceptable: false, label: 'Weak', reasons: [] }) };
+  const text = textOf(renderWithApp(h(CMV, {}), { ...loaded(), slices: { ...slicesWith(), vault }, activeSigningKey: { alg: 'ES384', source: 'vault' } }));
+  assert.ok(text.includes('Generate Credentials (Go to Credentials Management) →'));
+  assert.ok(text.includes('Inspect Public Certificate Chain (PEM / JSON)'));
+  for (const gone of ['Signing key', 'Key vault (this browser, encrypted)', 'is the one used for signing', 'Unlock for this session', "this browser's vault"]) {
+    assert.ok(!text.includes(gone), `still shows ${JSON.stringify(gone)}`);
+  }
+  const empty = textOf(renderWithApp(h(CMV, {}), { slices: slicesWith() }));
+  // textOf turns the <code> tags into spaces.
+  assert.match(empty, /Upload your X\.509 \/ EV SSL certificate \(e\.g\. certificate_ssl_ev\.cer \), generate your public fullchain\.pem without private keys, and verify your organization data\./);
 });

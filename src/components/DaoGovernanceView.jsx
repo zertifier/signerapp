@@ -165,10 +165,10 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
   }
 
   return (
-    <div style={styles.proposalCard} className="glass-panel">
-      <div style={styles.propHeader}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-          <h4 style={styles.propTitle}>{proposal.title}</h4>
+    <div style={styles.proposalCard} className="glass-panel max-md:!p-4">
+      <div className="max-md:!gap-2" style={styles.propHeader}>
+        <div className="max-lg:min-w-0 max-lg:flex-1 max-lg:[overflow-wrap:anywhere]" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+          <h4 className="max-lg:[overflow-wrap:anywhere]" style={styles.propTitle}>{proposal.title}</h4>
           <span style={styles.propCreator}>
             Proposed by: <span className="mono-display" style={{ color: '#06b6d4' }}>{lower(proposal.creator) === userKey ? 'You' : proposal.creator}</span>
           </span>
@@ -194,7 +194,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
         </span>
       </div>
 
-      <div style={styles.timeSection}>
+      <div className="max-lg:[&>svg]:shrink-0" style={styles.timeSection}>
         <Clock size={14} style={{ color: isExpired ? '#ef4444' : '#10b981' }} />
         <span style={{ fontSize: '0.85rem', fontWeight: '600', color: isExpired ? '#f87171' : '#34d399' }}>
           {formatTime(timeLeft)}
@@ -214,7 +214,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
                 <button
                   onClick={() => run(() => onVote(proposal.id, idx))}
                   style={styles.voteBtn}
-                  className="btn-secondary"
+                  className="btn-secondary max-lg:min-h-[44px]"
                   disabled={busy}
                   aria-label={`Vote ${option}`}
                 >
@@ -231,11 +231,11 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
                     width: `${pct}%`,
                     background: isUserVote ? 'rgba(139, 92, 246, 0.2)' : 'rgba(6, 182, 212, 0.1)'
                   }} />
-                  <div style={styles.resultsLabelRow}>
+                  <div className="max-md:gap-2 max-md:!px-3" style={styles.resultsLabelRow}>
                     <span style={{ fontWeight: isUserVote ? '700' : '500', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                       {option} {isUserVote && <CheckCircle size={12} style={{ color: '#a78bfa' }} />}
                     </span>
-                    <span style={{ fontWeight: '600', color: 'hsl(var(--color-text-secondary))' }}>
+                    <span className="max-md:shrink-0" style={{ fontWeight: '600', color: 'hsl(var(--color-text-secondary))' }}>
                       {voteCount} vote{voteCount !== 1 && 's'} ({pct}%)
                     </span>
                   </div>
@@ -262,7 +262,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <button
             onClick={() => run(() => onExecute(proposal.id))}
-            className="btn-primary"
+            className="btn-primary max-lg:min-h-[40px]"
             disabled={busy || !userKey}
             style={{ padding: '0.5rem 1rem', fontSize: '0.82rem' }}
           >
@@ -273,7 +273,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
       )}
 
       {executedText && (
-        <div style={styles.infoRow}>
+        <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={styles.infoRow}>
           <CheckCircle size={14} style={{ color: '#10b981', marginTop: '0.15rem' }} />
           <span style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))' }}>
             {executedText}
@@ -283,7 +283,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
       )}
 
       {error && (
-        <div style={styles.warnBox} role="alert">
+        <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
           <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
           <span>{error}</span>
         </div>
@@ -295,9 +295,9 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
           <span style={styles.ledgerTitle}>Votes Cast Ledger ({totalVotes})</span>
           <div style={styles.ledgerList}>
             {Object.entries(proposal.votes).map(([addr, optIdx]) => (
-              <div key={addr} style={styles.ledgerRow}>
-                <span className="mono-display" style={styles.ledgerAddr}>{addr.substring(0, 8)}...{addr.substring(addr.length - 6)}</span>
-                <span style={styles.ledgerVote}>voted <strong>{proposal.options[optIdx]}</strong></span>
+              <div key={addr} className="max-md:gap-2 max-md:items-center" style={styles.ledgerRow}>
+                <span className="mono-display max-md:whitespace-nowrap" style={styles.ledgerAddr}>{addr.substring(0, 8)}...{addr.substring(addr.length - 6)}</span>
+                <span className="max-md:text-right" style={styles.ledgerVote}>voted <strong>{proposal.options[optIdx]}</strong></span>
               </div>
             ))}
           </div>
@@ -679,9 +679,9 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
     <div style={styles.container}>
       {/* Title block */}
       <div style={styles.titleBlock}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <Users size={32} style={{ color: 'hsl(var(--color-primary))' }} />
-          <h1 style={styles.mainTitle}>DAO Governance Portal</h1>
+          <h1 className="max-md:!text-[1.5rem]" style={styles.mainTitle}>DAO Governance Portal</h1>
         </div>
         <p style={styles.subtitle}>
           Manage data space policies, participate in decentralized decisions, and vote on system proposals.
@@ -689,7 +689,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       </div>
 
       {readErrors.length > 0 && (
-        <div style={styles.warnBox} role="alert">
+        <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
           <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
           <span>Could not read the DAO from chain {chainId}: {readErrors.join('; ')}</span>
         </div>
@@ -697,8 +697,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
       {/* DAO Contract Deploy Info */}
       {!daoContractAddress ? (
-        <div style={styles.deployPanel} className="glass-panel">
-          <div style={styles.deployHeader}>
+        <div style={styles.deployPanel} className="glass-panel max-md:!p-4">
+          <div className="max-md:!items-start max-lg:[&>svg]:shrink-0 max-md:[&>svg]:w-8 max-md:[&>svg]:h-8" style={styles.deployHeader}>
             <ShieldCheck size={40} style={{ color: 'hsl(var(--color-secondary))' }} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <h3 style={styles.sectionTitle}>DAO Smart Contract Not Active</h3>
@@ -710,7 +710,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           </div>
 
           <div style={styles.deployDetails}>
-            <div style={styles.infoRow}>
+            <div className="max-lg:[&>svg]:shrink-0" style={styles.infoRow}>
               <Info size={16} style={{ color: '#06b6d4' }} />
               <span style={{ fontSize: '0.85rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.4' }}>
                 Once the DAO smart contract is deployed, the data space registry mints Governance Tokens to each member when their adhesion is approved (1 per approval with the default deployment), and burns all of them when the member leaves their last data space. Tokens represent voting power (1 address = 1 vote, holding at least 1 Token when a proposal opens).
@@ -722,13 +722,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
             {isUserCreator ? (
               <button
                 onClick={handleDeploy}
-                className="btn-primary"
+                className="btn-primary max-lg:min-h-[44px] max-md:w-full max-md:justify-center"
                 style={{ minWidth: '180px' }}
               >
                 Deploy DAO Smart Contract
               </button>
             ) : (
-              <div style={styles.warnBox}>
+              <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={styles.warnBox}>
                 <AlertTriangle size={16} style={{ color: '#fbbf24' }} />
                 <span>
                   Waiting for Space Creator (<strong className="mono-display" style={{ color: '#fbbf24' }}>{authorities.map(a => short(a)).join(', ')}</strong>) to deploy the DAO Smart Contract.
@@ -746,18 +746,18 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5, marginBottom: '0.75rem' }}>
                 The DAO is not deployed from the browser. The operator deploys it with a hardware wallet, the governance Safe connects it to the data space registry, and its address is added to the server configuration:
               </p>
-              <ol style={styles.stepsList}>
+              <ol className="max-md:!pl-5" style={styles.stepsList}>
                 <li>
                   Deploy DataSpaceRegistry, DataSpaceDao and the two Gaia-X registries (from <span className="mono-display">signerapp/contracts</span>):
-                  <pre style={styles.codeBlock}>OWNER=&lt;Safe address&gt; forge script script/Deploy.s.sol --rpc-url gnosis --ledger --broadcast --verify</pre>
+                  <pre className="max-w-full" style={styles.codeBlock}>OWNER=&lt;Safe address&gt; forge script script/Deploy.s.sol --rpc-url gnosis --ledger --broadcast --verify</pre>
                 </li>
                 <li>
                   Build the Safe batch (setDao, configureSpace for EMPOWER-X and REGENAG-X) and execute it in the Safe&apos;s Transaction Builder:
-                  <pre style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt; node script/safe/fill-safe-batch.mjs</pre>
+                  <pre className="max-w-full" style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt; node script/safe/fill-safe-batch.mjs</pre>
                 </li>
                 <li>
                   Put the addresses and the deploy block in <span className="mono-display">website/signerapp-api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:
-                  <pre style={styles.codeBlock}>node contracts/script/gen-allowlist.mjs</pre>
+                  <pre className="max-w-full" style={styles.codeBlock}>node contracts/script/gen-allowlist.mjs</pre>
                 </li>
                 <li>Reload this page: the DAO reads its proposals and balances from chain {chainId}.</li>
               </ol>
@@ -765,11 +765,11 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           )}
         </div>
       ) : (
-        <div style={styles.deployedPanel} className="glass-panel">
+        <div style={styles.deployedPanel} className="glass-panel max-md:!px-4">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div className="max-md:min-w-0 max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <CheckCircle size={28} style={{ color: '#10b981' }} />
-              <div>
+              <div className="max-md:min-w-0">
                 <h3 style={{ fontSize: '1.1rem', fontWeight: '700' }}>DAO Smart Contract Active</h3>
                 <span className="mono-display" style={{ fontSize: '0.8rem', color: '#06b6d4' }}>
                   Contract: <ExplorerLink chainId={chainId} address={daoContractAddress} />
@@ -781,8 +781,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                 )}
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-              <div style={styles.tokenStatus}>
+            <div className="max-md:flex-wrap max-md:!gap-2" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              <div className="max-lg:[&>svg]:shrink-0" style={styles.tokenStatus}>
                 <Award size={16} style={{ color: '#fbbf24' }} />
                 <span style={{ fontSize: '0.85rem', fontWeight: '700' }}>
                   Your Balance: {balanceKnown ? tokensLabel(userTokens) : 'not read'}
@@ -791,7 +791,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               {userTokens > 0 && (
                 <button
                   onClick={() => { setTransferError(''); setShowTransferModal(true); }}
-                  className="btn-secondary"
+                  className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                   disabled={!transfersEnabled}
                   title={transfersEnabled ? undefined : 'Token transfers are disabled by the DAO owner.'}
                   style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.5rem 1rem', fontSize: '0.82rem' }}
@@ -803,7 +803,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
             </div>
           </div>
           {notice && (
-            <div style={{ ...styles.infoRow, marginTop: '1rem' }} role="status">
+            <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={{ ...styles.infoRow, marginTop: '1rem' }} role="status">
               <CheckCircle size={14} style={{ color: '#10b981', marginTop: '0.15rem' }} />
               <span style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))' }}>
                 {notice.text}{notice.hash && <> Transaction: <ExplorerLink chainId={chainId} tx={notice.hash} /></>}
@@ -817,9 +817,10 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
       {/* Tabs navigation */}
       {daoContractAddress && (
-        <div style={styles.tabContainer}>
+        <div className="max-md:!w-full max-md:!self-stretch max-md:box-border" style={styles.tabContainer}>
           <button
             onClick={() => setActiveTab('proposals')}
+            className="max-md:flex-1 max-md:justify-center max-md:text-center max-md:!px-2 max-md:!gap-1.5 max-lg:min-h-[44px] max-lg:[&>svg]:shrink-0"
             style={{
               ...styles.tabButton,
               ...(activeTab === 'proposals' ? styles.activeTabButton : {})
@@ -830,6 +831,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           </button>
           <button
             onClick={() => setActiveTab('members')}
+            className="max-md:flex-1 max-md:justify-center max-md:text-center max-md:!px-2 max-md:!gap-1.5 max-lg:min-h-[44px] max-lg:[&>svg]:shrink-0"
             style={{
               ...styles.tabButton,
               ...(activeTab === 'members' ? styles.activeTabButton : {})
@@ -845,15 +847,15 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {daoContractAddress && (
         <div style={styles.daoContentWrapper}>
           {activeTab === 'members' && (
-            <div style={styles.tabContentPanel} className="glass-panel">
+            <div style={styles.tabContentPanel} className="glass-panel max-md:!p-4 max-md:box-border">
               <h3 style={{ ...styles.sectionTitle, marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Users size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
                 DAO Token Ledger & Members
               </h3>
 
-              <div style={styles.tableWrapper}>
-                <table style={styles.table}>
-                  <thead>
+              <div className="max-w-full" style={styles.tableWrapper}>
+                <table className="max-md:block" style={styles.table}>
+                  <thead className="max-md:sr-only">
                     <tr style={styles.thRow}>
                       <th style={styles.th}>{ensOn ? 'Member / ENS' : 'Member / DID'}</th>
                       <th style={styles.th}>Role</th>
@@ -862,10 +864,10 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       {daoSpaces.length > 0 && <th style={styles.th}>DAO Vote</th>}
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-md:block">
                     {membersList.length === 0 && (
-                      <tr style={styles.tdRow}>
-                        <td style={styles.td} colSpan={daoSpaces.length > 0 ? 5 : 4}>
+                      <tr className="max-md:block" style={styles.tdRow}>
+                        <td className="max-md:block max-md:!px-0" style={styles.td} colSpan={daoSpaces.length > 0 ? 5 : 4}>
                           <span style={{ fontSize: '0.85rem', color: 'hsl(var(--color-text-secondary))' }}>
                             No members yet: tokens are minted when the data space registry approves an adhesion request.
                           </span>
@@ -879,13 +881,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       const memberBadge = member.didClaimed && member.didRequest ? claimBadge(member.didRequest) : null;
                       const claimedNote = memberBadge ? CLAIMED_CHECKED : CLAIMED;
                       return (
-                        <tr key={member.address} style={styles.tdRow}>
-                          <td style={styles.td}>
+                        <tr key={member.address} className="max-md:block max-md:py-3 max-md:border-0 max-md:border-b max-md:border-solid max-md:border-[var(--border-color)]" style={styles.tdRow}>
+                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={styles.td}>
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                               {ensCell(member.address)}
                               {member.didClaimed ? (
                                 <>
-                                  <span className="mono-display" style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
+                                  <span className="mono-display max-md:self-start" style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
                                     {member.address}
                                   </span>
                                   <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', wordBreak: 'break-all' }} title={claimedNote}>
@@ -898,22 +900,22 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                                   <span style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
                                     {member.did || member.address.substring(0, 10) + '...'}
                                   </span>
-                                  <span className="mono-display" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' }}>
+                                  <span className="mono-display max-md:break-all max-md:self-start" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' }}>
                                     {member.address}
                                   </span>
                                 </>
                               )}
                             </div>
                           </td>
-                          <td style={styles.td}>
+                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={styles.td}>
                             <span style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))' }}>
                               {member.role}{member.spaces.length > 0 && ` · ${member.spaces.join(', ')}`}
                             </span>
                           </td>
-                          <td style={{ ...styles.td, fontWeight: '700' }}>
+                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={{ ...styles.td, fontWeight: '700' }}>
                             {tokenCount === null ? '…' : `${tokenCount} DAO`}
                           </td>
-                          <td style={styles.td}>
+                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={styles.td}>
                             {tokenCount === null ? (
                               <span className="badge badge-warning" style={{ fontSize: '0.75rem' }}>NOT READ</span>
                             ) : isActive ? (
@@ -925,7 +927,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                             )}
                           </td>
                           {daoSpaces.length > 0 && (
-                            <td style={styles.td}>
+                            <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={styles.td}>
                               {removable.map(r => {
                                 const open = openRemoval.get(`${lower(r.spaceName)}|${lower(r.participantAddress)}`);
                                 return open ? (
@@ -935,7 +937,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                                     key={r.id}
                                     onClick={() => openCreateModal('Removal', `${r.spaceName}|${r.participantAddress}`,
                                       `Remove ${r.participantAddress} from ${spaceLabel(r.spaceName)}?`)}
-                                    className="btn-secondary"
+                                    className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                                     disabled={userTokens === 0}
                                     style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
                                   >
@@ -955,18 +957,19 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           )}
 
           {activeTab === 'proposals' && (
-            <div style={styles.tabContentPanel} className="glass-panel">
+            <div style={styles.tabContentPanel} className="glass-panel max-md:!p-4 max-md:box-border">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <h3 style={{ ...styles.sectionTitle, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   <FileText size={20} style={{ color: 'hsl(var(--color-primary))' }} />
                   Governance Decisions ({proposalCount})
                 </h3>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <div className="max-md:flex-wrap" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                   {chain.refresh && (
+
                     <button
                       onClick={() => chain.refresh()}
-                      className="btn-secondary"
+                      className="btn-secondary max-lg:min-h-[40px]"
                       title="Read the proposals again from the chain"
                       disabled={chain.loading}
                       style={{ padding: '0.5rem 0.75rem', fontSize: '0.85rem' }}
@@ -982,7 +985,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       }
                       openCreateModal('Poll');
                     }}
-                    className="btn-primary"
+                    className="btn-primary max-lg:min-h-[40px]"
                     disabled={userTokens === 0}
                     title={userTokens === 0
                       ? (balanceKnown ? 'You need at least 1 DAO Token to create proposals.' : 'Your DAO Token balance could not be read.')
@@ -1013,8 +1016,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       const badge = r.participantDid ? claimBadge(r) : null;
                       return (
                         <div key={r.id} style={{ ...styles.ledgerRow, alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                          <span>
-                            #{r.id} · {spaceLabel(r.spaceName)} · <span className="mono-display" style={styles.ledgerAddr}>{r.participantAddress}</span>
+                          <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">
+                            #{r.id} · {spaceLabel(r.spaceName)} · <span className="mono-display max-lg:break-all" style={styles.ledgerAddr}>{r.participantAddress}</span>
                             {r.participantDid && <> · <span title={badge ? CLAIMED_CHECKED : CLAIMED}>claimed DID {r.participantDid}{badge ? '' : ' (not verified here)'}</span> {badge}</>}
                           </span>
                           {open ? (
@@ -1023,7 +1026,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                             <button
                               onClick={() => openCreateModal('Admission', String(r.id),
                                 `Admit request #${r.id} (${r.participantAddress}) to ${spaceLabel(r.spaceName)}?`)}
-                              className="btn-secondary"
+                              className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                               disabled={userTokens === 0}
                               style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.75rem', fontSize: '0.78rem' }}
                             >
@@ -1039,7 +1042,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
               <div style={styles.proposalsList}>
                 {daoProposals.length === 0 ? (
-                  <div style={styles.noProposals}>
+                  <div className="max-md:!px-2 max-md:!py-10" style={styles.noProposals}>
                     <Info size={32} style={{ color: 'hsl(var(--color-text-muted))', marginBottom: '0.75rem' }} />
                     <p style={{ color: 'hsl(var(--color-text-secondary))', fontSize: '0.9rem' }}>
                       {proposalsKnown
@@ -1072,10 +1075,10 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {/* Create Proposal Modal */}
       {showCreateModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalContent} className="glass-panel">
+          <div style={styles.modalContent} className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
             <div style={styles.modalHeader}>
-              <h3 style={styles.modalTitle}>Create Voting Proposal</h3>
-              <button onClick={() => setShowCreateModal(false)} style={styles.modalCloseBtn}>
+              <h3 className="max-md:!text-[1.1rem]" style={styles.modalTitle}>Create Voting Proposal</h3>
+              <button onClick={() => setShowCreateModal(false)} className="shrink-0 max-lg:min-h-[40px] max-lg:min-w-[40px]" style={styles.modalCloseBtn}>
                 <X size={18} />
               </button>
             </div>
@@ -1085,7 +1088,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               {daoSpaces.length > 0 && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Proposal Type</label>
-                  <select value={newKind} onChange={(e) => changeKind(e.target.value)} style={styles.select}>
+                  <select value={newKind} onChange={(e) => changeKind(e.target.value)} className="max-md:min-w-0 max-md:max-w-full max-lg:min-h-[44px] max-md:!text-[16px]" style={styles.select}>
                     <option value="Poll">Poll (free options)</option>
                     <option value="Admission">Admission of an adhesion request (DAO-mode spaces)</option>
                     <option value="Removal">Removal of a member (DAO-mode spaces)</option>
@@ -1096,7 +1099,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               {newKind === 'Admission' && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Adhesion Request</label>
-                  <select value={newTarget} onChange={(e) => setNewTarget(e.target.value)} style={styles.select} required>
+                  <select value={newTarget} onChange={(e) => setNewTarget(e.target.value)} className="max-md:min-w-0 max-md:max-w-full max-lg:min-h-[44px] max-md:!text-[16px]" style={styles.select} required>
                     <option value="">Select a pending request...</option>
                     {pendingDaoRequests.filter(r => !openAdmission.has(Number(r.id))).map(r => (
                       <option key={r.id} value={String(r.id)}>
@@ -1110,7 +1113,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               {newKind === 'Removal' && (
                 <div style={styles.formGroup}>
                   <label style={styles.label}>Member to Remove</label>
-                  <select value={newTarget} onChange={(e) => setNewTarget(e.target.value)} style={styles.select} required>
+                  <select value={newTarget} onChange={(e) => setNewTarget(e.target.value)} className="max-md:min-w-0 max-md:max-w-full max-lg:min-h-[44px] max-md:!text-[16px]" style={styles.select} required>
                     <option value="">Select a member...</option>
                     {removableDaoMembers
                       .filter(r => !openRemoval.has(`${lower(r.spaceName)}|${lower(r.participantAddress)}`))
@@ -1164,7 +1167,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                     setNewDuration(e.target.value);
                     if (e.target.value === 'custom' && !customDuration) setCustomDuration(String(minDuration));
                   }}
-                  style={styles.select}
+                  className="max-md:min-w-0 max-md:max-w-full max-lg:min-h-[44px] max-md:!text-[16px]" style={styles.select}
                 >
                   {DURATION_CHOICES.map(([value, label]) => (
                     <option key={value} value={value} disabled={Number(value) < minDuration}>{label}</option>
@@ -1189,13 +1192,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               </div>
 
               {createError && (
-                <div style={styles.warnBox} role="alert">
+                <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
                   <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
                   <span>{createError}</span>
                 </div>
               )}
 
-              <div style={styles.modalFooter}>
+              <div className="max-md:!gap-3" style={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
@@ -1221,10 +1224,10 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {/* Transfer Tokens Modal */}
       {showTransferModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalContent} className="glass-panel">
+          <div style={styles.modalContent} className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
             <div style={styles.modalHeader}>
-              <h3 style={styles.modalTitle}>Transfer DAO Tokens</h3>
-              <button onClick={() => setShowTransferModal(false)} style={styles.modalCloseBtn}>
+              <h3 className="max-md:!text-[1.1rem]" style={styles.modalTitle}>Transfer DAO Tokens</h3>
+              <button onClick={() => setShowTransferModal(false)} className="shrink-0 max-lg:min-h-[40px] max-lg:min-w-[40px]" style={styles.modalCloseBtn}>
                 <X size={18} />
               </button>
             </div>
@@ -1236,7 +1239,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                 <select
                   value={transferRecipient}
                   onChange={(e) => setTransferRecipient(e.target.value)}
-                  style={styles.select}
+                  className="max-md:min-w-0 max-md:max-w-full max-lg:min-h-[44px] max-md:!text-[16px]" style={styles.select}
                 >
                   <option value="custom">Custom Address...</option>
                   {membersList
@@ -1284,13 +1287,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               </div>
 
               {transferError && (
-                <div style={styles.warnBox} role="alert">
+                <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
                   <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
                   <span>{transferError}</span>
                 </div>
               )}
 
-              <div style={styles.modalFooter}>
+              <div className="max-md:!gap-3" style={styles.modalFooter}>
                 <button
                   type="button"
                   onClick={() => setShowTransferModal(false)}

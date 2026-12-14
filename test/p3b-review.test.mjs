@@ -219,10 +219,12 @@ test('C21: on-chain registration offers the bytes the published set loaded with,
 });
 
 test('§3.2: getPem goes through slices.chain.storage; the mydid tick is per certificate', () => {
-  for (const f of ['components/DidCredentialsView.jsx', 'components/CertificateManagementView.jsx']) {
+  // DidCredentialsView reads his encrypted record decrypted (storage.readPem, D9 2026-12-14).
+  const reads = { 'components/DidCredentialsView.jsx': /chain(Slice)?\?\.storage\?\.readPem/, 'components/CertificateManagementView.jsx': /chain(Slice)?\?\.storage\?\.getPem/ };
+  for (const [f, re] of Object.entries(reads)) {
     const text = src(f);
     assert.doesNotMatch(text, /credentialsStorage\.forChain\([^)]*\)\.getPem/, f);
-    assert.match(text, /chain(Slice)?\?\.storage\?\.getPem/, f);
+    assert.match(text, re, f);
   }
   assert.doesNotMatch(src('components/CertificateManagementView.jsx'), /from '\.\.\/contracts'/);
   assert.match(src('components/CertificateManagementView.jsx'), /mydidConsentFor === consentKey/);

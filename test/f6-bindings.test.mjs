@@ -11,6 +11,8 @@ import { Interface, AbiCoder } from 'ethers/abi';
 import { id as keccakId } from 'ethers/hash';
 import { sha256 } from 'ethers/crypto';
 import { toUtf8Bytes } from 'ethers/utils';
+import { Wallet } from 'ethers/wallet';
+import * as chainKey from '../src/vault/chainKey.js';
 import {
   bindings, credentialsStorage, dataSpaceRegistry, dataSpaceDao, gaiaxRegistries, erc20,
   setChainContext, ContractNotConfiguredError, spaceIdOf, spaceNameOf, admissionPayload, removalPayload, hashKeyOf,
@@ -42,15 +44,10 @@ const ALICE = '0xa11ce00000000000000000000000000000000001';
 const BOB = '0xb0b0000000000000000000000000000000000002';
 const AGREEMENT = '0xb9cf2f62d40abcc779795335361b1f6ea8c4a7b9cfacf8ee91ea846190d71e72';
 const coder = AbiCoder.defaultAbiCoder();
-// A sealed v2 envelope as F4 sealForChain() returns it (fake bytes; nothing secret).
-const ENVELOPE = JSON.stringify({
-  v: 'signerapp-envelope-2',
-  kdf: { type: 'scrypt', N: 131072, r: 8, p: 1, salt: 'AAAAAAAAAAAAAAAAAAAAAA==' },
-  cipher: { type: 'A256GCM', iv: 'AAAAAAAAAAAAAAAA' },
-  aad: { chainId: 100, purpose: 'chain-backup' },
-  ct: 'SECRETCIPHERTEXTSECRETCIPHERTEXT'
-});
-const V2 = 'ZX-RC-SCRYPT-A256GCM-v2';
+// Josep's record format "iv.tag.ciphertext" (base64; fake bytes, nothing secret), as his signer and
+// src/vault/chainKey.js write it for setKey and setPem (owner's decision 2026-12-14, D7/D9).
+const RECORD = 'AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAA==.SECRETCIPHERTEXTSECRETCIPHERTEXT';
+const ENC = 'AES-256-GCM';
 
 const configWith = (contracts = A, deployBlock = 1000) => ({
   defaultChainId: 100,
@@ -187,11 +184,13 @@ test('his contracts are his b4 sources plus only the §5.1 cap lines', (t) => {
 test('tx builders encode the expected calldata and describe every write', () => {
   const b = bindings(configWith(), 100);
   const cases = [
-    [b.credentialsStorage.setKeyTx(V2, ENVELOPE, 'EC-P256'), A.credentialsStorage,
-      calldata('setKey(string,string,string)', ['string', 'string', 'string'], [ENVELOPE, V2, 'EC-P256'])],
+    [b.credentialsStorage.setKeyTx(RECORD, ENC, 'secp384r1'), A.credentialsStorage,
+      calldata('setKey(string,string,string)', ['string', 'string', 'string'], [RECORD, ENC, 'secp384r1'])],
     [b.credentialsStorage.deleteKeyTx(), A.credentialsStorage, calldata('setKey(string,string,string)', ['string', 'string', 'string'], ['', '', ''])],
-    [b.credentialsStorage.setPemTx('-----BEGIN CERTIFICATE-----', 'PLAIN', 'did:web:example.com'), A.credentialsStorage,
-      calldata('setPem(string,string,string)', ['string', 'string', 'string'], ['-----BEGIN CERTIFICATE-----', 'PLAIN', 'did:web:example.com'])],
+    [b.credentialsStorage.setPemTx(RECORD, ENC, RECORD), A.credentialsStorage,
+      calldata('setPem(string,string,string)', ['string', 'string', 'string'], [RECORD, ENC, RECORD])],
+    [b.credentialsStorage.setPemTx('', '', ''), A.credentialsStorage,
+      calldata('setPem(string,string,string)', ['string', 'string', 'string'], ['', '', ''])],
     [b.dataSpaceRegistry.requestTx('empower-x', 'a.b.c', AGREEMENT), A.dataSpaceRegistry,
       calldata('requestAdhesion(bytes32,bytes32,string)', ['bytes32', 'bytes32', 'string'], [spaceIdOf('empower-x'), AGREEMENT, 'a.b.c'])],
     [b.dataSpaceRegistry.approveTx(7, 'x.y.z'), A.dataSpaceRegistry, calldata('approve(uint256,string)', ['uint256', 'string'], [7, 'x.y.z'])],
@@ -224,10 +223,14 @@ test('tx builders encode the expected calldata and describe every write', () => 
   }
   // Writes that publish data say so (I9 "public and permanent").
   assert.equal(b.dataSpaceRegistry.requestTx('empower-x', 'a.b.c', AGREEMENT).describe.writesData, true);
-  assert.equal(b.credentialsStorage.setKeyTx(V2, ENVELOPE).describe.writesData, true);
+  // His CredentialsStorage writes carry no such notice (owner's decision 2026-12-14, Josep: "ho ha inventat la IA").
+  assert.equal(b.credentialsStorage.setKeyTx(RECORD, ENC, 'secp256r1').describe.writesData, false);
+  assert.equal(b.credentialsStorage.setPemTx(RECORD, ENC, RECORD).describe.writesData, false);
+  assert.equal(b.credentialsStorage.deleteKeyTx().describe.writesData, false);
   assert.equal(b.dataSpaceDao.voteTx(1, 0).describe.writesData, false);
   // The key backup payload is not echoed in full in the confirmation.
-  assert.doesNotMatch(JSON.stringify(b.credentialsStorage.setKeyTx(V2, ENVELOPE).describe), /SECRETCIPHERTEXT/);
+  assert.doesNotMatch(JSON.stringify(b.credentialsStorage.setKeyTx(RECORD, ENC, 'secp256r1').describe), /SECRETCIPHERTEXT/);
+  assert.doesNotMatch(JSON.stringify(b.credentialsStorage.setPemTx(RECORD, ENC, RECORD).describe), /SECRETCIPHERTEXT/);
 });
 
 test('client-side caps and input checks mirror the contracts', () => {
@@ -253,7 +256,7 @@ test('client-side caps and input checks mirror the contracts', () => {
   assert.throws(() => removalPayload('regenag-x', 'nope'), /invalid member/);
   assert.throws(() => b.dataSpaceDao.transferTx(BOB, 0), /positive/);
   assert.throws(() => b.erc20.transferTx('0x123', '1'), /invalid recipient/);
-  assert.throws(() => b.credentialsStorage.setPemTx('-----BEGIN PRIVATE KEY-----', 'PLAIN', 'did:web:x'), /private key/);
+  assert.throws(() => b.credentialsStorage.setPemTx('-----BEGIN PRIVATE KEY-----', ENC, ''), /private key/);
   assert.throws(() => validateProposal('t', ['a', 'b'], 9), /duration/);
   assert.deepEqual(validateProposal(' t ', ['a', '', ' b'], 10), { title: 't', options: ['a', 'b'], durationSeconds: 10 });
 });
@@ -269,7 +272,7 @@ test('not configured: configured() false, builders and reads throw ContractNotCo
   }
   assert.equal(contractAddress(configWith(), 100, 'dataSpaceDao'), A.dataSpaceDao);
   assert.equal(contractAddress({ chains: { 100: { contracts: { usdc: 'nonsense' } } } }, 100, 'usdc'), null);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, ENVELOPE), ContractNotConfiguredError);
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, ENC, 'secp256r1'), ContractNotConfiguredError);
   assert.throws(() => b.dataSpaceRegistry.requestTx('empower-x', 'a.b.c', AGREEMENT), ContractNotConfiguredError);
   assert.throws(() => b.dataSpaceDao.voteTx(1, 0), ContractNotConfiguredError);
   assert.throws(() => b.gaiaxRegistries.deleteDataTx(hashKeyOf('x')), ContractNotConfiguredError);
@@ -533,7 +536,26 @@ test('chain slice actions build the right tx, wait for the expected event and re
   await value.gaiax.deleteData(hashKeyOf('jwt'));
   await value.transferXdai(BOB, '0.25', 'child');
   await value.transferUsdc(BOB, '1', 'metamask');
-  await value.storage.setPem('-----BEGIN CERTIFICATE-----', 'did:web:example.com');
+  await chainKey.unlockBrowserSession({ request: async () => Wallet.createRandom().signMessageSync(chainKey.SESSION_MESSAGE) }, ALICE);
+  try {
+    // Checked in plaintext before encryption: a private key, a non-certificate or a non-did:web DID never leaves.
+    const before = sent.length;
+    const CERT = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----';
+    await assert.rejects(value.storage.setPem(`${CERT}\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----`, 'did:web:example.com'), /refusing a private key/);
+    await assert.rejects(value.storage.setPem(`${CERT}\n-----BEGIN EC PRIVATE KEY-----\nMHc\n-----END EC PRIVATE KEY-----`, 'did:web:example.com'), /refusing a private key/);
+    await assert.rejects(value.storage.setPem('hello', 'did:web:example.com'), /not a certificate chain/);
+    await assert.rejects(value.storage.setPem(CERT, 'did:key:z6Mk'), /did:web/);
+    assert.equal(sent.length, before, 'nothing sent');
+    await value.storage.setPem(CERT, 'did:web:example.com');
+  } finally {
+    chainKey.clearSessionKey();
+  }
+  // His setPem: the PEM and the DID are encrypted records under the login's AES key.
+  const pemArgs = AbiCoder.defaultAbiCoder().decode(['string', 'string', 'string'], '0x' + sent.at(-1).tx.data.slice(10));
+  assert.match(pemArgs[0], /^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{22}==\./);
+  assert.equal(pemArgs[1], 'AES-256-GCM');
+  assert.match(pemArgs[2], /^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{22}==\./);
+  assert.doesNotMatch(pemArgs.join(), /CERTIFICATE|did:web/);
 
   const events = sent.map((s) => s.opts?.expectEvent?.name ?? null);
   assert.deepEqual(events, ['Voted', 'ProposalCreated', 'ProposalCreated', 'Transfer', 'Executed', 'AdhesionRequested', 'AdhesionApproved',
@@ -720,28 +742,32 @@ test('a configured address with a wrong checksum counts as not configured and is
   assert.match(first.errors.config, /invalid checksum/);
 });
 
-test('setKeyTx (I8, D7): only a sealed v2 envelope is written; plaintext, legacy and odd payloads are refused', () => {
+test('setKeyTx / setPemTx (D7, D9, 2026-12-14): only his encrypted records; plaintext keys, other encTypes and odd payloads are refused', () => {
   const b = bindings(configWith(), 100);
-  const env = JSON.parse(ENVELOPE);
-  const with_ = (patch) => JSON.stringify({ ...env, ...patch });
-  assert.doesNotThrow(() => b.credentialsStorage.setKeyTx(V2, ENVELOPE));
-  assert.throws(() => b.credentialsStorage.setKeyTx('AES-256-GCM', ENVELOPE), /refusing encType/);
-  assert.throws(() => b.credentialsStorage.setKeyTx('', ENVELOPE), /refusing encType/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, ''), /empty payload/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, '-----BEGIN PRIVATE KEY-----\nMIGHAgEA\n-----END PRIVATE KEY-----'), /private key/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg'), /not JSON/); // bare PKCS#8 base64
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, JSON.stringify({ kty: 'EC', crv: 'P-256', d: 'secret', x: 'x', y: 'y' })), /not an envelope v2/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, '[1,2]'), /not an envelope v2/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ v: 'signerapp-envelope-1' })), /version/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ kdf: { type: 'prf-hkdf', salt: 'AA' } })), /recovery code/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ cipher: { type: 'none' } })), /cipher/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ ct: '' })), /ciphertext/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ pkcs8: 'MIGHAgEA' })), /fields/);
-  assert.throws(() => b.credentialsStorage.setKeyTx(V2, with_({ aad: null })), /aad/);
+  for (const keyType of ['secp256r1', 'secp384r1']) assert.doesNotThrow(() => b.credentialsStorage.setKeyTx(RECORD, ENC, keyType));
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, 'ZX-RC-SCRYPT-A256GCM-v2', 'secp256r1'), /refusing encType/);
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, 'PLAIN', 'secp256r1'), /refusing encType/);
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, '', 'secp256r1'), /refusing encType/);
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, ENC, 'rsa'), /refusing keyType/);
+  assert.throws(() => b.credentialsStorage.setKeyTx(RECORD, ENC, ''), /refusing keyType/);
+  assert.throws(() => b.credentialsStorage.setKeyTx('', ENC, 'secp256r1'), /not an encrypted record/);
+  assert.throws(() => b.credentialsStorage.setKeyTx('-----BEGIN PRIVATE KEY-----\nMIGHAgEA\n-----END PRIVATE KEY-----', ENC, 'secp256r1'), /private key/);
+  assert.throws(() => b.credentialsStorage.setKeyTx('MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg', ENC, 'secp256r1'), /not an encrypted record/); // bare PKCS#8 base64
+  assert.throws(() => b.credentialsStorage.setKeyTx(JSON.stringify({ kty: 'EC', crv: 'P-256', d: 'secret', x: 'x', y: 'y' }), ENC, 'secp256r1'), /not an encrypted record/);
+  assert.throws(() => b.credentialsStorage.setKeyTx('AAAA.BBBB.CCCC', ENC, 'secp256r1'), /not an encrypted record/); // wrong IV / tag sizes
+  assert.throws(() => b.credentialsStorage.setKeyTx(`${RECORD}.x`, ENC, 'secp256r1'), /not an encrypted record/);
+  // setPem: his encrypted PEM and DID (the DID may be empty), or all empty (his delete).
+  assert.doesNotThrow(() => b.credentialsStorage.setPemTx(RECORD, ENC, RECORD));
+  assert.doesNotThrow(() => b.credentialsStorage.setPemTx(RECORD, ENC, ''));
+  assert.doesNotThrow(() => b.credentialsStorage.setPemTx('', '', ''));
+  assert.throws(() => b.credentialsStorage.setPemTx('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', ENC, RECORD), /not an encrypted record/);
+  assert.throws(() => b.credentialsStorage.setPemTx('-----BEGIN CERTIFICATE-----', 'PLAIN', 'did:web:example.com'), /refusing encType/);
+  assert.throws(() => b.credentialsStorage.setPemTx(RECORD, ENC, 'did:web:example.com'), /did is not an encrypted record/);
+  assert.throws(() => b.credentialsStorage.setPemTx('-----BEGIN EC PRIVATE KEY-----', ENC, ''), /private key/);
   // The module-level binding checks the same way.
   setChainContext({ config: configWith() });
   try {
-    assert.throws(() => credentialsStorage.setKeyTx(V2, '{"v":1}'), /not an envelope v2/);
+    assert.throws(() => credentialsStorage.setKeyTx('{"v":1}', ENC, 'secp256r1'), /not an encrypted record/);
   } finally {
     setChainContext(null);
   }

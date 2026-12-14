@@ -286,9 +286,9 @@ export default function TokensView() {
   return (
     <div style={styles.container}>
       {/* Header */}
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.title}>Identity Tokens Wallet</h1>
+      <div style={styles.header} className="max-sm:!flex-wrap max-sm:!gap-3">
+        <div className="max-lg:!min-w-0">
+          <h1 style={styles.title} className="max-md:!text-[1.6rem] max-md:!leading-tight">Identity Tokens Wallet</h1>
           <p style={styles.subtitle}>
             Monitor ERC-20 token balances on your decentralized identity.
           </p>
@@ -296,7 +296,7 @@ export default function TokensView() {
         <div style={styles.actionHeader}>
           <button
             onClick={handleRefresh}
-            className="btn-secondary"
+            className="btn-secondary max-lg:!min-h-[40px]"
             style={styles.refreshBtn}
             disabled={isBusy}
           >
@@ -307,11 +307,11 @@ export default function TokensView() {
       </div>
 
       {/* Wallet Summary Card */}
-      <div className="glass-panel" style={styles.summaryCard}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '2rem' }}>
+      <div className="glass-panel max-sm:!p-4" style={styles.summaryCard}>
+        <div className="max-md:!flex-col max-md:!gap-4" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '2rem' }}>
 
           {/* Left: stacked addresses */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, minWidth: 0 }}>
+          <div className="max-md:!w-full max-md:!flex-none" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', flex: 1, minWidth: 0 }}>
 
             {/* MetaMask Wallet Address */}
             <div>
@@ -331,6 +331,7 @@ export default function TokensView() {
                 {mainAddress && (
                   <button
                     onClick={() => copyToClipboard(mainAddress, 'wallet')}
+                    className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!justify-center"
                     style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', color: 'hsl(var(--color-text-muted))', cursor: 'pointer', padding: '0.4rem', display: 'flex', alignItems: 'center', borderRadius: '6px', flexShrink: 0, transition: 'all 0.15s ease' }}
                     onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = 'hsl(var(--color-text-primary))'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.03)'; e.currentTarget.style.color = 'hsl(var(--color-text-muted))'; }}
@@ -360,6 +361,7 @@ export default function TokensView() {
                   </div>
                   <button
                     onClick={() => copyToClipboard(childAddress, 'child-wallet')}
+                    className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!justify-center"
                     style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', color: 'hsl(var(--color-text-muted))', cursor: 'pointer', padding: '0.4rem', display: 'flex', alignItems: 'center', borderRadius: '6px', flexShrink: 0, transition: 'all 0.15s ease' }}
                     onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = 'hsl(var(--color-text-primary))'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'rgba(255,255,255,0.03)'; e.currentTarget.style.color = 'hsl(var(--color-text-muted))'; }}
@@ -375,9 +377,9 @@ export default function TokensView() {
           </div>
 
           {/* Right: Detected Network */}
-          <div style={{ textAlign: 'right', flexShrink: 0 }}>
+          <div className="max-md:!text-left" style={{ textAlign: 'right', flexShrink: 0 }}>
             <span style={styles.summaryLabel}>Detected Network</span>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.4rem', marginTop: '0.3rem' }}>
+            <div className="max-md:!justify-start" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '0.4rem', marginTop: '0.3rem' }}>
               <span style={{
                 ...styles.netIndicator,
                 backgroundColor: isMainnet ? '#10b981' : '#fbbf24',
@@ -387,7 +389,7 @@ export default function TokensView() {
                 {networkName}
               </span>
             </div>
-            <span style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', marginTop: '0.2rem' }}>
+            <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', marginTop: '0.2rem' }}>
               chain {chainId}
             </span>
           </div>
@@ -396,7 +398,7 @@ export default function TokensView() {
 
       {/* Chain data that could not be read: said, not hidden behind "—" (I10) */}
       {(chainError || configError || nothingRead || xDaiNotRead) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#f87171', fontSize: '0.8rem', marginTop: '-0.5rem' }}>
+        <div className="max-lg:![overflow-wrap:anywhere]" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#f87171', fontSize: '0.8rem', marginTop: '-0.5rem' }}>
           {chainError && (
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
               <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
@@ -426,7 +428,7 @@ export default function TokensView() {
 
       {/* Network Mismatch Warning Banner */}
       {isNetworkMismatch && (
-        <div className="glass-panel" style={{
+        <div className="glass-panel max-sm:!p-4" style={{
           ...styles.summaryCard,
           borderLeft: '4px solid #ef4444',
           backgroundColor: 'rgba(239, 68, 68, 0.03)',
@@ -456,7 +458,7 @@ export default function TokensView() {
               setNetworkSwitchError('');
               Promise.resolve().then(() => switchToGnosis()).catch((err) => setNetworkSwitchError(err?.message || String(err)));
             }}
-            className="btn-primary"
+            className="btn-primary max-lg:!min-h-[40px]"
             style={{ fontSize: '0.8rem', padding: '0.5rem 1.25rem', background: '#ef4444', border: 'none', boxShadow: 'none' }}
           >
             Sync MetaMask Network
@@ -466,7 +468,7 @@ export default function TokensView() {
 
       {/* No gas: the wallet cannot pay network fees (opens his gas request, D21) */}
       {noGasWallets.length > 0 && (
-        <div className="glass-panel" style={{
+        <div className="glass-panel max-sm:!p-4" style={{
           ...styles.summaryCard,
           borderLeft: '4px solid #fbbf24',
           backgroundColor: 'rgba(251, 191, 36, 0.03)',
@@ -477,7 +479,7 @@ export default function TokensView() {
           flexWrap: 'wrap',
           marginTop: '-0.5rem',
         }}>
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <div className="max-sm:!items-start" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
             <Fuel size={26} style={{ color: '#d97706', flexShrink: 0 }} />
             <div>
               <h4 style={{ fontSize: '0.92rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))' }}>
@@ -494,7 +496,7 @@ export default function TokensView() {
                 <button
                   key={w.address}
                   onClick={() => setGasModalFor(w.address)}
-                  className="btn-primary"
+                  className="btn-primary max-lg:!min-h-[40px]"
                   style={{ fontSize: '0.8rem', padding: '0.5rem 1.25rem', background: 'linear-gradient(135deg, #fbbf24 0%, #d97706 100%)', boxShadow: '0 0 15px rgba(251, 191, 36, 0.2)' }}
                 >
                   {noGasWallets.length > 1 ? `Request xDAI (${w.label})` : 'Request xDAI'}
@@ -507,7 +509,7 @@ export default function TokensView() {
 
       {/* Grid of Tokens */}
       {mainAddress && (
-        <div style={styles.grid}>
+        <div style={styles.grid} className="max-sm:!grid-cols-1 max-sm:!gap-4">
           {tokens.map((token) => (
             <TokenCard
               key={token.symbol}
@@ -534,17 +536,17 @@ export default function TokensView() {
             }}>
               <Coins size={16} style={{ color: '#06b6d4' }} />
             </div>
-            <div>
+            <div className="max-lg:!min-w-0">
               <h2 style={{ fontSize: '1.1rem', fontWeight: '800', fontFamily: 'var(--font-display)', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
                 Child Wallet
               </h2>
-              <p style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', margin: 0, fontFamily: 'var(--font-mono)' }}>
+              <p className="max-lg:![overflow-wrap:anywhere]" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', margin: 0, fontFamily: 'var(--font-mono)' }}>
                 {childAddress}
               </p>
             </div>
           </div>
 
-          <div style={styles.grid}>
+          <div style={styles.grid} className="max-sm:!grid-cols-1 max-sm:!gap-4">
             {childTokens.map((token) => (
               <TokenCard
                 key={`child-${token.symbol}`}
@@ -601,7 +603,7 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
     ? (isChild ? explorerUrl(explorerBaseUrl, 'address', walletAddress) : null)
     : explorerUrl(explorerBaseUrl, 'token', token.address, isChild ? walletAddress : undefined);
   return (
-    <div className="glass-panel" style={styles.tokenCard}>
+    <div className="glass-panel max-sm:!p-4" style={styles.tokenCard}>
       <div style={styles.tokenHeader}>
         <div style={isChild ? { ...styles.tokenLogoBox, background: 'rgba(6, 182, 212, 0.07)', border: '1px solid rgba(6, 182, 212, 0.2)' } : styles.tokenLogoBox}>
           <Coins size={28} className={token.iconColor} />
@@ -613,12 +615,12 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
       </div>
 
       <div style={styles.balanceSection}>
-        <span style={styles.balanceLabel}>Available Balance</span>
-        <span style={styles.balanceVal}>
+        <span style={styles.balanceLabel} className="max-lg:!text-xs">Available Balance</span>
+        <span style={styles.balanceVal} className="max-sm:!text-[1.5rem] max-lg:![overflow-wrap:anywhere]">
           {displayBalance(token.balance)} <span style={{ fontSize: '1.2rem', color: 'hsl(var(--color-text-secondary))' }}>{token.symbol}</span>
         </span>
         {balanceError && (
-          <span style={{ display: 'block', fontSize: '0.72rem', color: '#f87171', marginTop: '0.35rem' }}>
+          <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.72rem', color: '#f87171', marginTop: '0.35rem' }}>
             Balance not read: {balanceError}
           </span>
         )}
@@ -632,10 +634,10 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
       )}
 
       {/* Quick action buttons on token card */}
-      <div style={styles.cardFooter}>
+      <div style={styles.cardFooter} className="max-sm:!flex-wrap max-sm:!gap-2">
         <button
           onClick={() => onTransfer(token, source)}
-          className="btn-secondary"
+          className="btn-secondary max-lg:!min-h-[40px] max-lg:!px-4"
           disabled={!canTransfer}
           title={canTransfer ? undefined : (token.blockedReason || 'Balance not loaded yet')}
           style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.25rem', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: canTransfer ? 'pointer' : 'not-allowed', opacity: canTransfer ? 1 : 0.5, background: 'rgba(255,255,255,0.02)' }}
@@ -643,9 +645,9 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
           <span>Transfer</span>
         </button>
         {!token.address ? (
-          <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center' }}>Contract not configured</span>
+          <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center' }}>Contract not configured</span>
         ) : !link ? (
-          <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center' }}>
+          <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center' }}>
             {token.address === 'Native' ? 'Native Gas Token' : 'No explorer configured'}
           </span>
         ) : token.address !== 'Native' ? (
@@ -653,6 +655,7 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
             href={link}
             target="_blank"
             rel="noopener noreferrer"
+            className="max-lg:!inline-flex max-lg:!items-center max-lg:!min-h-[40px] max-lg:!text-xs"
             style={styles.etherscanLink}
           >
             <ExternalLink size={12} />
@@ -663,6 +666,7 @@ export function TokenCard({ token, source, walletAddress, explorerBaseUrl, balan
             href={link}
             target="_blank"
             rel="noopener noreferrer"
+            className="max-lg:!inline-flex max-lg:!items-center max-lg:!min-h-[40px] max-lg:!text-xs"
             style={styles.etherscanLink}
           >
             <ExternalLink size={12} />
@@ -691,9 +695,9 @@ export function TransferModal({
   const destAddress = transferDest === 'metamask' ? mainAddress : transferDest === 'child' ? childAddress : externalDestAddress.trim();
   const txUrl = transferTxHash ? explorerUrl(explorerBaseUrl, 'tx', transferTxHash) : null;
   return (
-    <div style={styles.modalOverlay} onClick={() => transferStatus !== 'submitting' && onClose()}>
+    <div style={styles.modalOverlay} className="max-lg:!p-4" onClick={() => transferStatus !== 'submitting' && onClose()}>
       <div
-        className="glass-panel"
+        className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-lg:!overflow-y-auto max-sm:!p-5 max-sm:!gap-4"
         role="dialog"
         aria-modal="true"
         style={styles.modalContent}
@@ -723,6 +727,7 @@ export function TransferModal({
             onClick={onClose}
             disabled={transferStatus === 'submitting'}
             aria-label="Close"
+            className="max-lg:!min-w-[40px] max-lg:!min-h-[40px] max-lg:!justify-center max-lg:!shrink-0"
             style={{ background: 'transparent', border: 'none', color: 'hsl(var(--color-text-muted))', cursor: 'pointer', padding: '0.25rem', display: 'flex', alignItems: 'center' }}
           >
             <X size={18} />
@@ -733,38 +738,38 @@ export function TransferModal({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', marginTop: '0.5rem' }}>
 
           {/* Route Indicator (Source -> Destination) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.75rem' }}>
-            <div style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', textTransform: 'uppercase', fontWeight: '700' }}>Source</span>
+          <div className="max-sm:!gap-2" style={{ display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(255,255,255,0.01)', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.75rem' }}>
+            <div className="max-lg:!min-w-0" style={{ flex: 1 }}>
+              <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', textTransform: 'uppercase', fontWeight: '700' }}>Source</span>
               <span style={{ fontSize: '0.85rem', fontWeight: '600', color: transferSource === 'metamask' ? 'hsl(var(--color-primary))' : '#06b6d4' }}>
                 {transferSource === 'metamask' ? 'MetaMask Wallet' : 'Child Wallet'}
               </span>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-secondary))', fontFamily: 'var(--font-mono)', marginTop: '0.1rem' }}>
+              <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-secondary))', fontFamily: 'var(--font-mono)', marginTop: '0.1rem' }}>
                 {truncateAddress(sourceAddress)}
               </span>
             </div>
-            <ArrowRight size={20} style={{ color: 'hsl(var(--color-text-muted))' }} />
-            <div style={{ flex: 1, textAlign: 'right' }}>
-              <span style={{ display: 'block', fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', textTransform: 'uppercase', fontWeight: '700' }}>Destination</span>
+            <ArrowRight size={20} className="max-lg:!shrink-0" style={{ color: 'hsl(var(--color-text-muted))' }} />
+            <div className="max-lg:!min-w-0" style={{ flex: 1, textAlign: 'right' }}>
+              <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', textTransform: 'uppercase', fontWeight: '700' }}>Destination</span>
               <span style={{ fontSize: '0.85rem', fontWeight: '600', color: transferDest === 'metamask' ? 'hsl(var(--color-primary))' : transferDest === 'child' ? '#06b6d4' : 'hsl(var(--color-secondary))' }}>
                 {transferDest === 'metamask' ? 'MetaMask Wallet' : transferDest === 'child' ? 'Child Wallet' : 'External Address'}
               </span>
-              <span style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-secondary))', fontFamily: 'var(--font-mono)', marginTop: '0.1rem' }}>
+              <span className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-secondary))', fontFamily: 'var(--font-mono)', marginTop: '0.1rem' }}>
                 {transferDest === 'metamask' ? truncateAddress(mainAddress) : transferDest === 'child' ? truncateAddress(childAddress) : truncateAddress(externalDestAddress || '0x...')}
               </span>
             </div>
           </div>
 
           {/* Available Balance */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', background: 'var(--bg-mono)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
+          <div className="max-sm:!gap-2" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', background: 'var(--bg-mono)', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
             <span>Available Balance:</span>
             <span style={{ fontWeight: '700', color: 'hsl(var(--color-text-primary))' }}>{displayBalance(transferToken.balance)} {transferToken.symbol}</span>
           </div>
 
           {/* Network the transfer is sent on (runTx refuses any other chain) */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', background: 'var(--bg-mono)', padding: '0.5rem 0.75rem', borderRadius: '6px', marginTop: '-0.75rem' }}>
-            <span>Network:</span>
-            <span style={{ fontWeight: '700', color: 'hsl(var(--color-text-primary))' }}>{networkName} (chain {chainId})</span>
+          <div className="max-sm:!gap-2" style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', background: 'var(--bg-mono)', padding: '0.5rem 0.75rem', borderRadius: '6px', marginTop: '-0.75rem' }}>
+            <span className="max-lg:!shrink-0">Network:</span>
+            <span className="max-sm:!text-right" style={{ fontWeight: '700', color: 'hsl(var(--color-text-primary))' }}>{networkName} (chain {chainId})</span>
           </div>
 
           {/* Destination Selector */}
@@ -775,6 +780,7 @@ export function TransferModal({
               {/* MetaMask Tab */}
               <button
                 type="button"
+                className="max-lg:!min-h-[40px] max-lg:!justify-center max-lg:!text-xs"
                 onClick={() => onDestChange('metamask')}
                 disabled={transferSource === 'metamask' || !mainAddress || transferStatus === 'submitting'}
                 style={{
@@ -800,6 +806,7 @@ export function TransferModal({
               {/* Child Wallet Tab */}
               <button
                 type="button"
+                className="max-lg:!min-h-[40px] max-lg:!justify-center max-lg:!text-xs"
                 onClick={() => onDestChange('child')}
                 disabled={transferSource === 'child' || !childAddress || transferStatus === 'submitting'}
                 style={{
@@ -825,6 +832,7 @@ export function TransferModal({
               {/* External Tab */}
               <button
                 type="button"
+                className="max-lg:!min-h-[40px] max-lg:!justify-center max-lg:!text-xs"
                 onClick={() => onDestChange('external')}
                 disabled={transferStatus === 'submitting'}
                 style={{
@@ -872,6 +880,7 @@ export function TransferModal({
                 onClick={() => onAmountChange(transferToken.balance ?? '')}
                 disabled={transferStatus === 'submitting'}
                 title={transferToken.symbol === 'xDAI' ? 'The whole balance: leave some xDAI for the network fee' : undefined}
+                className="max-lg:!min-h-[40px] max-lg:!px-2"
                 style={{ background: 'transparent', border: 'none', color: 'hsl(var(--color-secondary))', fontSize: '0.75rem', fontWeight: '700', cursor: 'pointer' }}
               >
                 Use Max
@@ -895,7 +904,7 @@ export function TransferModal({
 
           {/* What will be sent: confirmed again in the transaction window (amount, chain, fee) before anything leaves */}
           {amountUnits !== null && amountUnits > 0n && transferStatus !== 'success' && (
-            <p style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', margin: 0, lineHeight: 1.5 }}>
+            <p className="max-lg:![overflow-wrap:anywhere]" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', margin: 0, lineHeight: 1.5 }}>
               You send <strong>{transferAmount.trim()} {transferToken.symbol}</strong> from {truncateAddress(sourceAddress)} to {truncateAddress(destAddress) || '…'} on <strong>{networkName} (chain {chainId})</strong>.
               The next window shows the network fee; nothing is sent before you confirm it.
             </p>
@@ -903,19 +912,19 @@ export function TransferModal({
 
           {/* Status / Receipts / Errors */}
           {transferError && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#f87171', fontSize: '0.8rem' }}>
+            <div className="max-lg:![overflow-wrap:anywhere]" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#f87171', fontSize: '0.8rem' }}>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
                 <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                 <span>{transferError}</span>
               </div>
               {transferTxHash && transferStatus === 'error' && (
-                <span style={{ fontSize: '0.72rem' }}>Transaction: <ExplorerLink chainId={chainId} tx={transferTxHash} /></span>
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem' }}>Transaction: <ExplorerLink chainId={chainId} tx={transferTxHash} /></span>
               )}
             </div>
           )}
 
           {transferStatus === 'success' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#34d399', fontSize: '0.8rem' }}>
+            <div className="max-lg:![overflow-wrap:anywhere]" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#34d399', fontSize: '0.8rem' }}>
               <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontWeight: '700' }}>
                 <CheckCircle2 size={16} />
                 <span>Transfer Successful!</span>
@@ -924,7 +933,7 @@ export function TransferModal({
                 Successfully transferred {transferAmount} {transferToken.symbol} from your {transferSource === 'metamask' ? 'MetaMask Wallet' : 'Child Wallet'} (receipt confirmed on chain {chainId}).
               </p>
               {transferTxHash && !txUrl && (
-                <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-secondary))' }}>
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-secondary))' }}>
                   Transaction: <ExplorerLink chainId={chainId} tx={transferTxHash} />
                 </span>
               )}
@@ -950,7 +959,7 @@ export function TransferModal({
                 <span style={{ fontWeight: '700', display: 'block' }}>
                   {transferSource === 'metamask' ? 'Waiting for MetaMask signature...' : 'Generating & signing transaction...'}
                 </span>
-                <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                   Please check your wallet extension or wait for block verification.
                 </span>
               </div>
@@ -959,10 +968,10 @@ export function TransferModal({
         </div>
 
         {/* Modal Actions */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem', marginTop: '0.5rem' }}>
+        <div className="max-sm:!flex-wrap" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem', marginTop: '0.5rem' }}>
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-secondary max-lg:!min-h-[40px]"
             disabled={transferStatus === 'submitting'}
             onClick={onClose}
             style={{ padding: '0.5rem 1.25rem', fontSize: '0.82rem' }}
@@ -972,7 +981,7 @@ export function TransferModal({
           {transferStatus !== 'success' && (
             <button
               type="button"
-              className={transferSource === 'metamask' ? 'btn-primary' : 'btn-cyan'}
+              className={`${transferSource === 'metamask' ? 'btn-primary' : 'btn-cyan'} max-lg:!min-h-[40px]`}
               disabled={transferStatus === 'submitting' || !transferToken.transferable}
               onClick={onExecute}
               style={{ padding: '0.5rem 1.5rem', fontSize: '0.82rem' }}

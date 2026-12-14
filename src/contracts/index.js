@@ -31,7 +31,7 @@ const moduleBinding = (m, names) => Object.freeze(Object.fromEntries([
 
 // His CredentialsStorage at 0x0289…7617 (D7, D9).
 export const credentialsStorage = moduleBinding(credentialsStorageModule,
-  ['getKey', 'setKeyTx', 'deleteKeyTx', 'getPem', 'setPemTx', 'ENC_TYPE_V2', 'LEGACY_ENC_TYPE']);
+  ['getKey', 'setKeyTx', 'deleteKeyTx', 'getPem', 'setPemTx', 'ENC_TYPE', 'KEY_TYPES', 'isEncryptedRecord']);
 
 // DataSpaceRegistry (§5.2).
 export const dataSpaceRegistry = moduleBinding(dataSpaceRegistryModule,

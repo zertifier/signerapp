@@ -10,13 +10,16 @@ import { setTxConfirmPresenter } from '../../wallet/txConfirm.js';
 //   <TxConfirmHost />  mounted once (App.jsx, INT-B); until then runTx mounts a standalone host.
 //   <TxConfirmModal details={...} onConfirm={fn} onCancel={fn} />  the dialog itself.
 
+// Phones: words break at their ends, long hex/DIDs anywhere (desktop keeps break-all).
+const NARROW_WRAP = 'max-lg:![word-break:normal] max-lg:[overflow-wrap:anywhere]';
+
 const short = (a) => (typeof a === 'string' && a.length > 14 ? `${a.slice(0, 8)}…${a.slice(-6)}` : a);
 
 function Row({ label, children, mono = false }) {
   return (
-    <div style={styles.row}>
+    <div className="max-sm:!grid-cols-1 max-sm:!gap-0.5" style={styles.row}>
       <span style={styles.label}>{label}</span>
-      <span style={mono ? { ...styles.value, ...styles.mono } : styles.value}>{children}</span>
+      <span className={NARROW_WRAP} style={mono ? { ...styles.value, ...styles.mono } : styles.value}>{children}</span>
     </div>
   );
 }
@@ -26,12 +29,12 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
   const d = details;
   const hasValue = d.value && d.value !== '0';
   return (
-    <div style={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="tx-confirm-title">
-      <div className="glass-panel" style={styles.card}>
+    <div className="max-lg:!p-4" style={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="tx-confirm-title">
+      <div className="glass-panel max-lg:!max-h-[90dvh] max-sm:!p-4 max-sm:!gap-3 max-sm:!rounded-2xl" style={styles.card}>
         <div style={styles.header}>
           <FileSignature size={22} style={{ color: 'hsl(var(--color-primary, 217 91% 60%))', flexShrink: 0 }} />
-          <h2 id="tx-confirm-title" style={styles.title}>Confirm transaction</h2>
-          <button type="button" onClick={onCancel} aria-label="Cancel" style={styles.close}><X size={18} /></button>
+          <h2 id="tx-confirm-title" className="max-sm:!text-[1.05rem]" style={styles.title}>Confirm transaction</h2>
+          <button type="button" onClick={onCancel} aria-label="Cancel" className="max-lg:min-w-[40px] max-lg:min-h-[40px] max-lg:inline-flex max-lg:items-center max-lg:justify-center max-lg:-mr-2" style={styles.close}><X size={18} /></button>
         </div>
 
         <div style={styles.rows}>
@@ -56,7 +59,7 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
               <span style={styles.label}>{d.decoded ? 'Arguments (decoded from the transaction data)' : 'Arguments'}</span>
               <ul style={styles.args}>
                 {d.args.map((a, i) => (
-                  <li key={i} style={styles.arg}>
+                  <li key={i} className={`max-sm:!grid-cols-1 max-sm:!gap-0.5 ${NARROW_WRAP}`} style={styles.arg}>
                     <span style={styles.argName}>{a.name}</span>
                     <span>
                       <span style={styles.mono} title={a.value}>{a.value.length > 200 ? `${a.value.slice(0, 200)}…` : a.value}</span>
@@ -89,9 +92,9 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
           The network is checked again right before sending ({short(d.from)} on chain {d.chainId}).
         </p>
 
-        <div style={styles.buttons}>
-          <button type="button" className="btn-secondary" onClick={onCancel} style={styles.button}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={onConfirm} style={styles.button}>Confirm and send</button>
+        <div className="max-sm:flex-wrap" style={styles.buttons}>
+          <button type="button" className="btn-secondary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onCancel} style={styles.button}>Cancel</button>
+          <button type="button" className="btn-primary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onConfirm} style={styles.button}>Confirm and send</button>
         </div>
       </div>
     </div>

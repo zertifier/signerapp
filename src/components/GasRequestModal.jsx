@@ -165,7 +165,7 @@ function GasRequestForm({ onClose, address }) {
       animation: 'fadeIn 0.2s ease-out'
     }}>
       <div 
-        className="glass-panel"
+        className="glass-panel max-lg:!max-h-[90dvh] max-sm:!p-4 max-sm:!gap-4 max-sm:!rounded-2xl"
         style={{
           width: '100%',
           maxWidth: '560px',
@@ -183,9 +183,9 @@ function GasRequestForm({ onClose, address }) {
         }}
       >
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{
+        <div className="max-sm:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div className="min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div className="shrink-0 max-sm:!w-9 max-sm:!h-9" style={{
               width: '42px',
               height: '42px',
               borderRadius: '12px',
@@ -199,7 +199,7 @@ function GasRequestForm({ onClose, address }) {
               <Fuel size={22} />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))', fontFamily: 'var(--font-display)' }}>
+              <h2 className="max-sm:!text-[1.05rem]" style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))', fontFamily: 'var(--font-display)' }}>
                 Petició de Gas xDAI
               </h2>
               <p style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', margin: 0 }}>
@@ -211,6 +211,7 @@ function GasRequestForm({ onClose, address }) {
           <button
             type="button"
             onClick={onClose}
+            className="shrink-0 max-lg:min-w-[40px] max-lg:min-h-[40px] max-lg:-mt-1 max-lg:-mr-1"
             style={{
               background: 'transparent',
               border: 'none',
@@ -303,7 +304,7 @@ function GasRequestForm({ onClose, address }) {
               gap: '0.45rem'
             }}>
               <div><strong>Nom:</strong> <span>{name}</span></div>
-              <div><strong>DID:</strong> <span className="mono-display">{did || '(Sense DID)'}</span></div>
+              <div className="[overflow-wrap:anywhere]"><strong>DID:</strong> <span className="mono-display">{did || '(Sense DID)'}</span></div>
               <div><strong>Wallet:</strong> <span className="mono-display">{wallet}</span></div>
               <div><strong>Email:</strong> <span>{email}</span></div>
               <div><strong>Quantitat:</strong> <span>{amount} xDAI (Gnosis Chain)</span></div>
@@ -314,7 +315,7 @@ function GasRequestForm({ onClose, address }) {
               <button
                 type="button"
                 onClick={handleCopySummary}
-                className="btn-secondary"
+                className="btn-secondary max-lg:min-h-[40px]"
                 style={{
                   flex: '1 1 180px',
                   display: 'inline-flex',
@@ -332,7 +333,7 @@ function GasRequestForm({ onClose, address }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-primary"
+                className="btn-primary max-lg:min-h-[40px] max-lg:justify-center"
                 style={{
                   flex: '1 1 180px',
                   padding: '0.65rem 1rem',
@@ -384,12 +385,12 @@ function GasRequestForm({ onClose, address }) {
 
             {/* 1. DID Field */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="form-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem' }}>
                   <User size={15} style={{ color: '#0284c7' }} />
                   <span>DID del sol·licitant (Sub-identificador / did:web)</span>
                 </label>
-                <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
+                <span className="max-lg:!text-xs max-sm:pl-[1.35rem]" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
                   W3C Identifier
                 </span>
               </div>
@@ -402,19 +403,19 @@ function GasRequestForm({ onClose, address }) {
                 placeholder="did:web:empresa.com"
                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
               />
-              <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                 Identificador descentralitzat de la credencial que estàs generant.
               </span>
             </div>
 
             {/* 2. Wallet Field */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="form-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem' }}>
                   <Wallet size={15} style={{ color: '#10b981' }} />
                   <span>Wallet actual (Adreça Gnosis Chain) *</span>
                 </label>
-                <span style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: '700' }}>
+                <span className="max-lg:!text-xs max-sm:pl-[1.35rem]" style={{ fontSize: '0.7rem', color: '#10b981', fontWeight: '700' }}>
                   Destinació xDAI
                 </span>
               </div>
@@ -427,19 +428,19 @@ function GasRequestForm({ onClose, address }) {
                 placeholder="0x..."
                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
               />
-              <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                 Adreça on vols rebre els fons de gas per signar a la xarxa Gnosis Chain.
               </span>
             </div>
 
             {/* 3. Email Field */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-0.5" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="form-label" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.84rem' }}>
                   <Mail size={15} style={{ color: '#f59e0b' }} />
                   <span>Correu electrònic de contacte *</span>
                 </label>
-                <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
+                <span className="max-lg:!text-xs max-sm:pl-[1.35rem]" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
                   Obligatori
                 </span>
               </div>
@@ -452,7 +453,7 @@ function GasRequestForm({ onClose, address }) {
                 placeholder="exemple@empresa.com"
                 style={{ fontSize: '0.84rem' }}
               />
-              <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                 Per notificar-te quan s'hagi enviat el gas a la teva wallet.
               </span>
             </div>
@@ -468,6 +469,7 @@ function GasRequestForm({ onClose, address }) {
                     key={opt}
                     type="button"
                     onClick={() => setAmount(opt)}
+                    className="max-lg:min-h-[40px] max-sm:!px-1"
                     style={{
                       flex: 1,
                       padding: '0.4rem 0.6rem',
@@ -548,7 +550,7 @@ function GasRequestForm({ onClose, address }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-secondary"
+                className="btn-secondary max-lg:min-h-[40px] max-sm:flex-auto max-sm:text-center max-sm:justify-center"
                 style={{ padding: '0.65rem 1.1rem', fontSize: '0.85rem' }}
               >
                 Cancel·lar
@@ -559,7 +561,7 @@ function GasRequestForm({ onClose, address }) {
                 type="submit"
                 id="gas-request-send"
                 disabled={isSubmitting || !consent}
-                className="btn-primary"
+                className="btn-primary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center max-sm:text-center max-sm:!px-4"
                 style={{
                   padding: '0.65rem 1.4rem',
                   fontSize: '0.85rem',
@@ -588,7 +590,7 @@ function GasRequestForm({ onClose, address }) {
                       setErrorMessage(problem);
                     }
                   }}
-                  className="btn-primary"
+                  className="btn-primary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center max-sm:text-center max-sm:!px-4 max-sm:[overflow-wrap:anywhere]"
                   style={{
                     padding: '0.65rem 1.4rem',
                     fontSize: '0.85rem',

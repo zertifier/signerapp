@@ -37,18 +37,18 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
   const footer = (
     <>
       {onClear && (
-        <button type="button" onClick={onClear} className="btn-secondary" style={{ ...styles.footerBtn, marginRight: 'auto', color: '#dc2626' }} title="Delete the signed set kept in this browser">
+        <button type="button" onClick={onClear} className="btn-secondary max-sm:!mr-0 max-sm:basis-full max-sm:justify-center" style={{ ...styles.footerBtn, marginRight: 'auto', color: '#dc2626' }} title="Delete the signed set kept in this browser">
           <Trash2 size={14} style={{ marginRight: '0.35rem' }} />
           Clear
         </button>
       )}
       {onDownloadZip && (
-        <button type="button" onClick={onDownloadZip} disabled={zipDisabled} className="btn-cyan" style={styles.footerBtn}>
+        <button type="button" onClick={onDownloadZip} disabled={zipDisabled} className="btn-cyan max-sm:flex-auto max-sm:justify-center" style={styles.footerBtn}>
           <Download size={14} style={{ marginRight: '0.35rem' }} />
           Download ZIP Package
         </button>
       )}
-      <button type="button" onClick={onClose} className="btn-primary" style={styles.footerBtn}>Close</button>
+      <button type="button" onClick={onClose} className="btn-primary max-sm:flex-auto max-sm:justify-center" style={styles.footerBtn}>Close</button>
     </>
   );
 

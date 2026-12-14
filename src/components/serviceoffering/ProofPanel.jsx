@@ -87,7 +87,7 @@ export default function ProofPanel({ jwt, certJwk, sigFormat, onSigFormat }) {
         <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'hsl(var(--color-text-muted))' }}>
           1. UNSIGNED PAYLOAD (JWS header and credential, without the signature)
         </span>
-        <pre style={styles.unsigned} className="mono-display">
+        <pre style={styles.unsigned} className="mono-display max-lg:!text-xs">
           {unsignedStr}
         </pre>
       </div>
@@ -102,7 +102,7 @@ export default function ProofPanel({ jwt, certJwk, sigFormat, onSigFormat }) {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="max-md:!flex-wrap max-md:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'hsl(var(--color-text-muted))' }}>
             3. GENERATED SIGNATURE VALUE (proofValue)
           </span>
@@ -111,6 +111,7 @@ export default function ProofPanel({ jwt, certJwk, sigFormat, onSigFormat }) {
               <button
                 key={f}
                 type="button"
+                className="max-lg:!text-xs max-lg:!px-3 max-lg:!min-h-[40px]"
                 onClick={() => onSigFormat(f.toLowerCase())}
                 style={{
                   border: 'none',

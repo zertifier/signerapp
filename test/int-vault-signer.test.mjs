@@ -2,7 +2,8 @@
 // WebCrypto mock the F4 tests use. Catches drift between the two (exportablePem,
 // assertSignerForCertificate, signerFromCryptoKey, clearSigner).
 //
-// For P-256 and P-384: keyVault.sealForChain -> openFromChain, sealForFile -> openFromFile,
+// For P-256 and P-384: his CredentialsStorage record (the vault slice's setKey with the login's
+// Vault Encryption Key, src/vault/chainKey.js) -> recover, sealForFile -> openFromFile,
 // storeWrapped -> unlock (in-memory storage adapter, test/mocks/kvstore.mjs), the vault slice's
 // revealKey (typed confirmation) and clearKey() wiping the signer (later sign() throws).
 //
@@ -13,13 +14,16 @@ import { test, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as signerLib from '../src/services/signer.js';
 import * as kv from '../src/vault/keyVault.js';
-import { generate as newRecoveryCode } from '../src/vault/recoveryCode.js';
+import { Wallet } from 'ethers/wallet';
+import * as chainKey from '../src/vault/chainKey.js';
+import * as b4 from './fixtures/b4/crypto-b4-vault.mjs';
 import { createVaultController } from '../src/context/slices/vault.js';
 import { memoryStore } from './mocks/kvstore.mjs';
 import { makeThrowawayCert } from './helpers.mjs';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const CONTRACT = '0x0289b43Ca55247BE0DB4205F0dF20EE628357617';
+const CONFIG = { defaultChainId: 100, chains: { 100: { contracts: { credentialsStorage: CONTRACT } } } };
 const PASS = 'a long throwaway vault passphrase 7';
 const CURVES = [['P-256', 'ES256'], ['P-384', 'ES384']];
 
@@ -58,23 +62,56 @@ for (const [curve, alg] of CURVES) {
     assert.equal(await signsAndVerifies(signer), true);
   });
 
-  test(`${curve}: keyVault.sealForChain -> openFromChain with the real signer (D7)`, async () => {
-    useMemoryVault();
-    const signer = await signerLib.signerFromPem(keyPem);
-    const code = newRecoveryCode();
-    const where = { chainId: 100, contract: CONTRACT, owner: OWNER, certPem };
-    const sealed = await kv.sealForChain(signer, { ...where, code });
-    assert.equal(sealed.encType, kv.CHAIN_ENC_TYPE);
-    assert.equal(sealed.keyType, curve === 'P-384' ? 'secp384r1' : 'secp256r1');
-    assert.doesNotMatch(sealed.payloadJson, /PRIVATE KEY/);
-    const record = { keyData: sealed.payloadJson, encType: sealed.encType, keyType: sealed.keyType };
-    const opened = await kv.openFromChain(record, { ...where, code });
-    assert.equal(opened.alg, alg);
-    assert.deepEqual({ ...opened.publicJwk }, { ...signer.publicJwk });
-    assert.equal(signerLib.signerMatchesCertificate(opened, certPem), true);
-    assert.equal(await signsAndVerifies(opened), true);
-    // The AAD binds the chain (N-K3): another chain id does not open it.
-    await assert.rejects(kv.openFromChain(record, { ...where, chainId: 10200, code }));
+  test(`${curve}: his setKey record with the real signer: written, opened by his code, recovered (D7, 2026-12-14)`, async () => {
+    const records = new Map();
+    let last = null;
+    const cs = {
+      configured: () => true,
+      forChain: () => cs,
+      setKeyTx: (...args) => (last = { to: CONTRACT, data: '0x', describe: { contractName: 'CredentialsStorage', fn: 'setKey', args }, args }),
+      getKey: async (owner) => {
+        const [keyData, encType, keyType] = records.get(owner.toLowerCase()) ?? ['', '', ''];
+        return { keyData, encType, keyType, empty: !keyData };
+      }
+    };
+    const runTx = async (req) => {
+      records.set(req.account.address.toLowerCase(), last.args);
+      return { hash: '0x01', receipt: { status: 1 } };
+    };
+    const deps = { keyVault: kv, signers: signerLib, getConfig: async () => CONFIG, credentialsStorage: cs, runTx,
+      contractAddress: () => CONTRACT, accountsFor: () => ({ main: { kind: 'extension', address: OWNER } }) };
+    const signature = Wallet.createRandom().signMessageSync(chainKey.SESSION_MESSAGE);
+    await chainKey.unlockBrowserSession({ request: async () => signature }, OWNER);
+    try {
+      const a = createVaultController(deps);
+      a.setSession({ walletAddress: OWNER });
+      await a.api.importGaiaKey(keyPem);
+      const signer = a.api.getSigner();
+      await a.api.saveKeyToChain();
+      const [keyData, encType, keyType] = records.get(OWNER.toLowerCase());
+      assert.equal(encType, 'AES-256-GCM');
+      assert.equal(keyType, curve === 'P-384' ? 'secp384r1' : 'secp256r1');
+      assert.doesNotMatch(keyData, /PRIVATE KEY/);
+      // His decryptSingleKeyFromStorage path opens it to the same key.
+      const hisPem = b4.decryptAes256(keyData, signature, null);
+      const viaHis = await signerLib.signerFromPem(hisPem);
+      assert.deepEqual({ ...viaHis.publicJwk }, { ...signer.publicJwk });
+      signerLib.clearSigner(viaHis);
+
+      const fresh = createVaultController(deps);
+      fresh.setSession({ walletAddress: OWNER });
+      await fresh.api.recoverKeyFromChain();
+      const opened = fresh.api.getSigner();
+      assert.equal(opened.alg, alg);
+      assert.deepEqual({ ...opened.publicJwk }, { ...signer.publicJwk });
+      assert.equal(signerLib.signerMatchesCertificate(opened, certPem), true);
+      assert.equal(await signsAndVerifies(opened), true);
+      assert.equal(fresh.getSnapshot().keySource, 'chain');
+      a.api.clearKey();
+      fresh.api.clearKey();
+    } finally {
+      chainKey.clearSessionKey();
+    }
   });
 
   test(`${curve}: keyVault.sealForFile -> openFromFile with the real signer (D6)`, async () => {

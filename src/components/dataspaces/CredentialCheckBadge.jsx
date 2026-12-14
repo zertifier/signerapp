@@ -21,9 +21,10 @@ export default function CredentialCheckBadge({ check, label = 'credential', onRe
     ? check?.error
     : status === 'valid' ? `signature verified with the key of ${check?.did}${check?.note ? `; ${check.note}` : ''}` : undefined;
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
+    <span className="max-md:max-w-full" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', flexWrap: 'wrap' }}>
       <span
         title={title}
+        className="max-md:max-w-full max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
         style={{
           display: 'inline-flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.66rem', fontWeight: '700',
           padding: '0.15rem 0.45rem', borderRadius: '4px', color: look.color, background: look.bg, border: `1px solid ${look.border}`
@@ -33,7 +34,7 @@ export default function CredentialCheckBadge({ check, label = 'credential', onRe
         <span>{look.text}</span>
       </span>
       {status === 'unverified' && onRetry && (
-        <button type="button" onClick={onRetry} style={{ ...styles.miniBtn, padding: '0.15rem 0.4rem', fontSize: '0.64rem' }}>
+        <button type="button" onClick={onRetry} className="max-lg:min-h-[40px] max-lg:!text-[0.75rem]" style={{ ...styles.miniBtn, padding: '0.15rem 0.4rem', fontSize: '0.64rem' }}>
           <RefreshCw size={10} />
           <span>Check again</span>
         </button>

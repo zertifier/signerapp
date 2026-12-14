@@ -93,9 +93,9 @@ export default function TemplateModal({
       footer={<button type="button" onClick={onClose} className="btn-primary" style={{ padding: '0.5rem 1.25rem', fontSize: '0.85rem' }}>Tancar</button>}
     >
       {/* Tab Switcher */}
-      <div role="tablist" style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div role="tablist" className="max-sm:!grid max-sm:grid-cols-2 max-sm:!gap-x-2 max-sm:!gap-y-0 max-sm:shrink-0" style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', gap: '0.5rem', flexWrap: 'wrap' }}>
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} style={styles.tab(tab === id)}>
+          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className="max-sm:text-left max-sm:!px-2" style={styles.tab(tab === id)}>
             {label}
           </button>
         ))}
@@ -139,8 +139,8 @@ export default function TemplateModal({
       {tab === 'tags' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           <span style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))' }}>Descripció dels tags dinàmics que es reemplacen en generar la credencial:</span>
-          <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', fontSize: '0.78rem' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <div className="max-lg:!overflow-x-auto max-lg:max-w-full" style={{ border: '1px solid var(--border-color)', borderRadius: '8px', overflow: 'hidden', fontSize: '0.78rem' }}>
+            <table className="max-lg:min-w-[540px]" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-card-subtle)', borderBottom: '1px solid var(--border-color)' }}>
                   <th style={styles.cell}>Tag</th>
@@ -235,7 +235,7 @@ export default function TemplateModal({
 function Part({ tag, color, rgb, title, text, button }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="max-sm:flex-wrap max-sm:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ fontSize: '0.78rem', fontWeight: '800', color, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
           <span style={{ backgroundColor: `rgba(${rgb}, 0.15)`, padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem' }}>{tag}</span>
           {title}

@@ -139,8 +139,8 @@ export default function ChainGuard({ requiredChainId, children = null }) {
   }
 
   return (
-    <div className="glass-panel" role="status" style={styles.banner}>
-      <div>
+    <div className="glass-panel max-sm:!px-4" role="status" style={styles.banner}>
+      <div className="max-lg:min-w-0">
         <h4 style={styles.title}>{`Wrong network: chain ${required} required`}</h4>
         <p style={styles.text}>{explanation}</p>
         {switchError && <p style={{ ...styles.text, color: '#f87171' }}>Network not switched: {switchError}</p>}
@@ -150,7 +150,7 @@ export default function ChainGuard({ requiredChainId, children = null }) {
           type="button"
           onClick={handleSwitch}
           disabled={isSwitching}
-          className="btn-primary"
+          className="btn-primary max-lg:min-h-[40px]"
           style={{ ...styles.button, opacity: isSwitching ? 0.7 : 1, cursor: isSwitching ? 'wait' : 'pointer' }}
         >
           {isSwitching ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}

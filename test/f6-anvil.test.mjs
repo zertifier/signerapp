@@ -12,6 +12,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bindings, admissionPayload, removalPayload, hashKeyOf, spaceIdOf } from '../src/contracts/index.js';
+import { Wallet } from 'ethers/wallet';
+import { vaultKeyFor, encryptRecord, decryptRecord } from '../src/vault/chainKey.js';
+import * as b4 from './fixtures/b4/crypto-b4-vault.mjs';
 
 const ENABLED = process.env.F6_ANVIL === '1';
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -133,26 +136,32 @@ test('DeployLocal wrote every address and a deploy block', opts, () => {
   assert.ok(Number.isInteger(deployment.deployBlock));
 });
 
-test('CredentialsStorage: setKey/getKey/delete and setPem/getPem', opts, async () => {
+test('CredentialsStorage: his setKey/getKey/delete and setPem/getPem round trip (AES-256-GCM, D7/D9 2026-12-14)', opts, async () => {
   const [, alice] = accounts;
   const cs = b().credentialsStorage;
-  assert.deepEqual(await cs.getKey(alice), { keyData: '', encType: '', keyType: '', empty: true, legacy: false });
-  // A sealed v2 envelope shape (fake bytes): setKeyTx refuses anything else (I8).
-  const envelope = JSON.stringify({
-    v: 'signerapp-envelope-2', kdf: { type: 'scrypt', N: 131072, r: 8, p: 1, salt: 'AAAAAAAAAAAAAAAAAAAAAA==' },
-    cipher: { type: 'A256GCM', iv: 'AAAAAAAAAAAAAAAA' }, aad: { chainId: 100 }, ct: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
-  });
-  await send(alice, cs.setKeyTx('ZX-RC-SCRYPT-A256GCM-v2', envelope, 'EC-P256'));
+  assert.deepEqual(await cs.getKey(alice), { keyData: '', encType: '', keyType: '', empty: true });
+  // His records under the Vault Encryption Key of a throwaway wallet's "Hello Gaia-x" signature.
+  const signature = Wallet.createRandom().signMessageSync('Hello Gaia-x');
+  const key = await vaultKeyFor({ sessionSignature: signature });
+  const pkcs8 = '-----BEGIN PRIVATE KEY-----\nTESTONLYNOTAKEY\n-----END PRIVATE KEY-----';
+  const keyData = await encryptRecord(pkcs8, key);
+  await send(alice, cs.setKeyTx(keyData, 'AES-256-GCM', 'secp384r1'));
   const k = await cs.getKey(alice);
-  assert.equal(k.keyData, envelope);
-  assert.equal(k.encType, 'ZX-RC-SCRYPT-A256GCM-v2');
-  assert.equal(k.empty, false);
+  assert.deepEqual(k, { keyData, encType: 'AES-256-GCM', keyType: 'secp384r1', empty: false });
+  assert.equal(await decryptRecord(k.keyData, key), pkcs8);
+  assert.equal(b4.decryptAes256(k.keyData, signature, null), pkcs8, 'his code opens it');
   await send(alice, cs.deleteKeyTx());
   assert.equal((await cs.getKey(alice)).empty, true);
-  await send(alice, cs.setPemTx('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----', 'PLAIN', 'did:web:example.com'));
+
+  const fullchain = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n';
+  const did = 'did:web:example.com';
+  await send(alice, cs.setPemTx(await encryptRecord(fullchain, key), 'AES-256-GCM', b4.encryptAes256(did, signature, null)));
   const p = await cs.getPem(alice);
-  assert.equal(p.did, 'did:web:example.com');
-  assert.equal(p.encType, 'PLAIN');
+  assert.equal(p.encType, 'AES-256-GCM');
+  assert.equal(await decryptRecord(p.pemData, key), fullchain);
+  assert.equal(await decryptRecord(p.did, key), did);
+  await send(alice, cs.setPemTx('', '', ''));
+  assert.equal((await cs.getPem(alice)).empty, true);
 });
 
 test('registry + DAO: adhesion, approval with JWT, token, poll, vote, removal', opts, async () => {

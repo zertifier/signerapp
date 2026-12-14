@@ -5,9 +5,10 @@
 //    Vault" button is back (the Keys Vault generates a random key, never one derived from a wallet).
 //  - Guide 2: HEAD's /.well-known/ layout (one set per domain, DID did:web:<domain>) replaces his
 //    docs/danube/ paths (F7).
-//  - Guide 3: his three key sources and his AES-256-GCM note, describing the real vault (D5-D10):
-//    passphrase or passkey, the v2 envelope, the recovery code for the CredentialsStorage backup,
-//    the typed reveal; no key derived from a wallet signature (I1).
+//  - Guide 3: his three key sources and his AES-256-GCM note, describing his Vault Encryption Key
+//    as restored on 2026-12-14 (RESTORE-SPEC §2.4 OD1): derived at login from the wallet's signature
+//    ("aes256"), his CredentialsStorage record and .vault.json under it, the login auto-load, the
+//    typed reveal. The Gaia-X key itself is generated or imported, never derived (I1).
 //  - Guide 4: his adhesion and DAO guide, worded per D14 (Authority approves by default, DAO
 //    admission mode per space), J8 (polls execute nothing), J20 (data in event logs), D16 (proposed
 //    types); buttons to Data Spaces (Adhesion), Data Space Governance and the DAO.
@@ -66,7 +67,7 @@ export default function HowToView({ setCurrentView }) {
   };
 
   return (
-    <div style={styles.container}>
+    <div style={styles.container} className="max-lg:break-words">
       {/* Page Header */}
       <div style={styles.header}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
@@ -85,12 +86,13 @@ export default function HowToView({ setCurrentView }) {
       {/* ================================================================= */}
       {/* GUIDE 1: How to Request an EV SSL Certificate & Generate fullchain.pem */}
       {/* ================================================================= */}
-      <div className="glass-panel" style={styles.card}>
+      <div className="glass-panel max-md:!p-4" style={styles.card}>
         <div
           onClick={() => toggleSection('evSsl')}
           style={styles.cardHeaderClickable}
+          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
             <div style={{ ...styles.cardIconBox, background: 'rgba(139, 92, 246, 0.12)' }}>
               <Shield size={22} style={{ color: '#7c3aed' }} />
             </div>
@@ -107,6 +109,7 @@ export default function HowToView({ setCurrentView }) {
           <button
             type="button"
             style={styles.iconToggleBtn}
+            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
             title={openSections.evSsl ? 'Collapse guide' : 'Expand guide'}
             aria-label={`${openSections.evSsl ? 'Collapse' : 'Expand'} guide: ${GUIDE_EV_SSL}`}
             aria-expanded={openSections.evSsl}
@@ -120,10 +123,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 1 */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
                   Step 1 · Certificate Authority (CA)
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   P-256 / P-384
                 </span>
               </div>
@@ -143,6 +146,7 @@ export default function HowToView({ setCurrentView }) {
                     type="button"
                     onClick={() => setCurrentView('keys')}
                     style={styles.navLinkBtn}
+                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <Key size={14} />
                     <span>Go to Keys Vault to export your Public Key →</span>
@@ -154,10 +158,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 2 */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
                   Step 2 · Receive .cer Chain File
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   Root → Interm → Leaf
                 </span>
               </div>
@@ -168,13 +172,13 @@ export default function HowToView({ setCurrentView }) {
                 The Certificate Authority will validate your company registration details (VAT/Tax ID, HQ city, corporate domain) and deliver a certificate file such as <code style={{ wordBreak: 'break-all', fontWeight: '700' }}>certificate_ssl_ev.cer</code> containing the full certification trust chain:
               </p>
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
-                <span style={styles.chainBadge}>
+                <span className="max-lg:!text-xs" style={styles.chainBadge}>
                   1. Root CA (Anchor of Trust)
                 </span>
-                <span style={styles.chainBadge}>
+                <span className="max-lg:!text-xs" style={styles.chainBadge}>
                   2. Intermediate CA (Issuing Authority)
                 </span>
-                <span style={{ ...styles.chainBadge, background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.chainBadge, background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
                   3. Leaf (Your Organization's EV SSL Certificate with OID 2.23.140.1.1)
                 </span>
               </div>
@@ -183,10 +187,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 3 */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#059669', background: 'rgba(16, 185, 129, 0.12)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#059669', background: 'rgba(16, 185, 129, 0.12)' }}>
                   Step 3 · Generate fullchain.pem
                 </span>
-                <span className="mono-display" style={{ ...styles.stepTag, color: '#10b981' }}>
+                <span className="mono-display max-lg:!text-xs" style={{ ...styles.stepTag, color: '#10b981' }}>
                   Public certificates only
                 </span>
               </div>
@@ -211,6 +215,7 @@ export default function HowToView({ setCurrentView }) {
                     type="button"
                     onClick={() => setCurrentView('certificate')}
                     style={styles.navLinkBtn}
+                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <Award size={14} />
                     <span>Go to Certificate Management to upload & generate fullchain.pem →</span>
@@ -225,12 +230,13 @@ export default function HowToView({ setCurrentView }) {
       {/* ================================================================= */}
       {/* GUIDE 2: How to Configure your Domain & Publish did.json          */}
       {/* ================================================================= */}
-      <div className="glass-panel" style={styles.card}>
+      <div className="glass-panel max-md:!p-4" style={styles.card}>
         <div
           onClick={() => toggleSection('didWeb')}
           style={styles.cardHeaderClickable}
+          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
             <div style={{ ...styles.cardIconBox, background: 'rgba(2, 132, 199, 0.12)' }}>
               <Globe size={22} style={{ color: '#0284c7' }} />
             </div>
@@ -247,6 +253,7 @@ export default function HowToView({ setCurrentView }) {
           <button
             type="button"
             style={styles.iconToggleBtn}
+            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
             title={openSections.didWeb ? 'Collapse guide' : 'Expand guide'}
             aria-label={`${openSections.didWeb ? 'Collapse' : 'Expand'} guide: ${GUIDE_DID_WEB}`}
             aria-expanded={openSections.didWeb}
@@ -289,14 +296,15 @@ export default function HowToView({ setCurrentView }) {
                 <li><strong>HTTPS:</strong> Must be served with a valid TLS certificate matching your domain.</li>
               </ul>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }} className="max-lg:flex-wrap max-lg:gap-2">
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
                   Nginx Configuration Example
                 </span>
                 <button
                   type="button"
                   onClick={() => copyToClipboard(NGINX_SNIPPET, 'nginx-conf')}
                   style={styles.copyBtn}
+                  className="max-lg:!text-xs max-lg:!min-h-10 max-lg:!px-3"
                 >
                   {copiedCode === 'nginx-conf' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
                   <span>{copiedCode === 'nginx-conf' ? 'Copied!' : 'Copy snippet'}</span>
@@ -319,12 +327,13 @@ export default function HowToView({ setCurrentView }) {
       {/* ================================================================= */}
       {/* GUIDE 3: How to Protect and Recover Keys with Vault Encryption Key */}
       {/* ================================================================= */}
-      <div className="glass-panel" style={styles.card}>
+      <div className="glass-panel max-md:!p-4" style={styles.card}>
         <div
           onClick={() => toggleSection('keyVault')}
           style={styles.cardHeaderClickable}
+          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
             <div style={{ ...styles.cardIconBox, background: 'rgba(16, 185, 129, 0.12)' }}>
               <Key size={22} style={{ color: '#10b981' }} />
             </div>
@@ -341,6 +350,7 @@ export default function HowToView({ setCurrentView }) {
           <button
             type="button"
             style={styles.iconToggleBtn}
+            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
             title={openSections.keyVault ? 'Collapse guide' : 'Expand guide'}
             aria-label={`${openSections.keyVault ? 'Collapse' : 'Expand'} guide: ${GUIDE_KEY_VAULT}`}
             aria-expanded={openSections.keyVault}
@@ -357,13 +367,14 @@ export default function HowToView({ setCurrentView }) {
               </div>
               <p style={styles.stepText}>
                 Your credentials are signed with the private key of your certificate, and the app accepts a key only if its public key is the certificate&apos;s.
-                Before that key is saved anywhere, it is encrypted inside your browser with AES-256-GCM. The encryption key comes from a passphrase you choose (at least 12 characters, stretched with scrypt),
-                from a passkey on this device, or, for the smart contract backup, from a recovery code the app generates. It is never derived from a wallet signature.
+                Before that key is saved anywhere, it is encrypted inside your browser with AES-256-GCM under your <strong>Vault Encryption Key</strong>. The app makes that 256-bit key when you log in:
+                a browser wallet (MetaMask, or your Trezor / Ledger through it) is asked once to sign the login message that unlocks your identity, and a keystore or passkey wallet signs <code>&quot;aes256&quot;</code> with its own key, without asking.
+                The same wallet always gives the same Vault Encryption Key. It is held only in this tab&apos;s memory and forgotten when you log out or change account.
               </p>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.6rem', padding: '0.65rem 0.85rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
                 <Lock size={15} style={{ color: '#10b981', flexShrink: 0 }} />
                 <span style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-primary))' }}>
-                  <strong>AES-256-GCM Protection:</strong> In all cases, your private key is encrypted with AES-256-GCM before being stored on-chain, kept in this browser or saved to a disk file.
+                  <strong>AES-256-GCM Protection:</strong> In all cases, your private key is encrypted with AES-256-GCM before being stored on-chain or saved to a disk file.
                   While unlocked it is held in this browser tab&apos;s memory and is never sent anywhere unencrypted. Showing it in plain text requires typing the confirmation the Keys Vault asks for, and it is hidden again after 30 seconds.
                 </span>
               </div>
@@ -376,33 +387,31 @@ export default function HowToView({ setCurrentView }) {
               <p style={styles.stepText}>
                 The Cryptographic Key Vault supports three flexible methods to obtain and manage your keypair:
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', marginTop: '0.5rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', marginTop: '0.5rem' }} className="max-lg:![grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))]">
                 <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#2563eb' }}>
+                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#2563eb' }}>
                     <Sparkles size={16} /> Generated or Imported in the Keys Vault
                   </div>
                   <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
                     <strong>Generate Random Key</strong> creates a new P-256 / P-384 keypair in your browser for your certificate request; <strong>Import Raw PEM / JWK</strong> or <strong>Load .pem / .key File</strong> loads the key your certificate was issued for.
-                    By default the key stays only in this tab and is lost on reload; you can keep it in this browser encrypted under a passphrase or a passkey and unlock it once per session.
+                    The key stays only in this tab until you save it with <strong>Save Encrypted</strong>, to the smart contract or to your hard drive.
                   </p>
                 </div>
                 <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#6366f1' }}>
+                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#6366f1' }}>
                     <Database size={16} /> Recovered from Smart Contract
                   </div>
                   <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    Saved with your wallet to the Gnosis Chain <code>CredentialsStorage.sol</code> contract, encrypted under a recovery code shown once (write it down; the app asks you to re-type two of its groups), and restored with <strong>Recover from Smart Contract</strong> and that code.
-                    The record is <strong>public and permanent</strong>: anyone can copy the encrypted key and only the code protects it. <strong>Delete On-Chain</strong> clears the record, not the chain&apos;s history.
-                    Records saved by earlier versions of this app cannot be opened: treat those keys as exposed.
+                    Saved with your wallet to the Gnosis Chain <code>CredentialsStorage.sol</code> contract, encrypted with your Vault Encryption Key. Every later login with the same wallet reads it and loads it by itself (the <strong>Smart Contract</strong> badge);{' '}
+                    <strong>Recover from Smart Contract</strong> loads it again and <strong>Delete On-Chain</strong> empties the record. Only the wallet that saved it can open it.
                   </p>
                 </div>
                 <div style={styles.subCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#10b981' }}>
+                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#10b981' }}>
                     <HardDrive size={16} /> Keystore File on Hard Drive (.vault.json)
                   </div>
                   <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    <strong>Save to Hard Drive</strong> exports an encrypted <code>.vault.json</code> file protected by your passphrase; <strong>Load from Hard Drive</strong> opens it on any device.
-                    Files saved by earlier versions of this app cannot be opened: treat those keys as exposed.
+                    <strong>Save to Hard Drive</strong> exports a <code>.vault.json</code> file encrypted with your Vault Encryption Key; <strong>Load from Hard Drive</strong> opens it on any device after you log in with the same wallet.
                   </p>
                 </div>
               </div>
@@ -414,12 +423,13 @@ export default function HowToView({ setCurrentView }) {
       {/* ================================================================= */}
       {/* GUIDE 4: How to Adhere to Data Spaces & Participate in DAO Governance */}
       {/* ================================================================= */}
-      <div className="glass-panel" style={styles.card}>
+      <div className="glass-panel max-md:!p-4" style={styles.card}>
         <div
           onClick={() => toggleSection('dataSpaces')}
           style={styles.cardHeaderClickable}
+          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
             <div style={{ ...styles.cardIconBox, background: 'rgba(245, 158, 11, 0.12)' }}>
               <FileSignature size={22} style={{ color: '#d97706' }} />
             </div>
@@ -436,6 +446,7 @@ export default function HowToView({ setCurrentView }) {
           <button
             type="button"
             style={styles.iconToggleBtn}
+            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
             title={openSections.dataSpaces ? 'Collapse guide' : 'Expand guide'}
             aria-label={`${openSections.dataSpaces ? 'Collapse' : 'Expand'} guide: ${GUIDE_DATA_SPACES}`}
             aria-expanded={openSections.dataSpaces}
@@ -449,10 +460,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 1: Pre-requisites */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#0284c7', background: 'rgba(2, 132, 199, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#0284c7', background: 'rgba(2, 132, 199, 0.1)' }}>
                   Step 1 · Mandatory Prerequisites
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   Web3 + Clearing House
                 </span>
               </div>
@@ -472,10 +483,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 2: Digital Adhesion Contract */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
                   Step 2 · Contract Digitization
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   UNE 0087:2025
                 </span>
               </div>
@@ -497,10 +508,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 3: Initial Governance & Token Distribution */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#10b981', background: 'rgba(16, 185, 129, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#10b981', background: 'rgba(16, 185, 129, 0.1)' }}>
                   Step 3 · Initial Governance Phase
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   Governing Authority
                 </span>
               </div>
@@ -542,10 +553,10 @@ export default function HowToView({ setCurrentView }) {
             {/* Step 4: Evolution to Decentralized DAO Admissions */}
             <div style={styles.stepCard}>
               <div style={styles.stepHeader}>
-                <span style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
+                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
                   Step 4 · Decentralized Governance
                 </span>
-                <span className="mono-display" style={styles.stepTag}>
+                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
                   DAO On-Chain
                 </span>
               </div>
@@ -573,6 +584,7 @@ export default function HowToView({ setCurrentView }) {
                     type="button"
                     onClick={() => setCurrentView('adhesion')}
                     style={styles.navLinkBtn}
+                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <FileSignature size={14} />
                     <span>Go to Data Spaces (Adhesion) →</span>
@@ -581,6 +593,7 @@ export default function HowToView({ setCurrentView }) {
                     type="button"
                     onClick={() => setCurrentView('empower-x-governance')}
                     style={styles.navLinkBtn}
+                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <ShieldCheck size={14} />
                     <span>Go to Data Space Governance (Authority) →</span>
@@ -588,6 +601,7 @@ export default function HowToView({ setCurrentView }) {
                   <button
                     type="button"
                     onClick={() => setCurrentView('dao')}
+                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                     style={{ ...styles.navLinkBtn, background: 'rgba(124, 58, 237, 0.1)', color: '#7c3aed', borderColor: 'rgba(124, 58, 237, 0.25)' }}
                   >
                     <Vote size={14} />

@@ -44,12 +44,12 @@ export default function CredentialCard({
           <span style={styles.credCardType}>{title}</span>
           <span style={styles.credCardIssuer}>{issuerText}</span>
         </div>
-        <div style={styles.credCardRight}>
-          <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <div className="max-lg:w-full max-lg:!items-start" style={styles.credCardRight}>
+          <div className="max-lg:!justify-start" style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {failed && <span className="badge badge-danger" style={{ border: '1px solid rgba(239, 68, 68, 0.3)', whiteSpace: 'nowrap' }}>Fail</span>}
             <Badge kind={badge} alg={decoded?.header?.alg} idKey={idKey} />
           </div>
-          <div style={styles.cardActions}>
+          <div className="max-sm:flex-wrap" style={styles.cardActions}>
             {onInfo && (
               <button type="button" onClick={onInfo} style={{ ...styles.actionBtn, color: 'hsl(var(--color-primary))' }} title="Credential information" aria-label="Credential information">
                 <HelpCircle size={16} />
@@ -125,20 +125,20 @@ export default function CredentialCard({
 function Badge({ kind, alg, idKey }) {
   if (kind === 'web3') {
     return (
-      <span className="badge badge-cyan" style={{ border: '1px solid rgba(6, 182, 212, 0.3)', whiteSpace: 'nowrap', backgroundColor: 'rgba(6, 182, 212, 0.15)', color: '#38bdf8' }}>
+      <span className="badge badge-cyan max-sm:!whitespace-normal" style={{ border: '1px solid rgba(6, 182, 212, 0.3)', whiteSpace: 'nowrap', backgroundColor: 'rgba(6, 182, 212, 0.15)', color: '#38bdf8' }}>
         Web3 signed — not Gaia-X compliance material
       </span>
     );
   }
   if (kind === 'notary' || kind === 'ch') {
     return (
-      <span className="badge badge-primary" style={{ border: '1px solid rgba(139, 92, 246, 0.3)', whiteSpace: 'nowrap' }}>
+      <span className="badge badge-primary max-sm:!whitespace-normal" style={{ border: '1px solid rgba(139, 92, 246, 0.3)', whiteSpace: 'nowrap' }}>
         {kind === 'ch' || idKey === 'compliance' ? 'GXDCH Trusted' : 'Trusted Notary'}
       </span>
     );
   }
   return (
-    <span className="badge badge-success" style={{ border: '1px solid rgba(16, 185, 129, 0.3)', whiteSpace: 'nowrap' }}>
+    <span className="badge badge-success max-sm:!whitespace-normal" style={{ border: '1px solid rgba(16, 185, 129, 0.3)', whiteSpace: 'nowrap' }}>
       {alg ? `${alg} Signed` : 'Not signed'}
     </span>
   );

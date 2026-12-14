@@ -389,8 +389,8 @@ export default function ServiceOfferingView() {
         </div>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: '800', margin: 0 }}>Service Offering Catalog</h1>
-            <span style={{
+            <h1 className="max-sm:!text-[1.35rem]" style={{ fontSize: '1.75rem', fontWeight: '800', margin: 0 }}>Service Offering Catalog</h1>
+            <span className="max-lg:!text-xs" style={{
               fontSize: '0.72rem',
               fontWeight: '800',
               padding: '0.2rem 0.65rem',
@@ -411,10 +411,10 @@ export default function ServiceOfferingView() {
       </div>
 
       {/* Vision & "Què volem fer" Section */}
-      <div className="glass-panel" style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      <div className="glass-panel max-sm:!p-4" style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
           <Clock size={20} style={{ color: '#d97706' }} />
-          <h2 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
+          <h2 className="max-sm:!text-base" style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
             What does this feature do? (Vision & Goals for Service Offering)
           </h2>
         </div>
@@ -424,7 +424,7 @@ export default function ServiceOfferingView() {
         </p>
 
         {/* 4 Feature Pillars Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem', marginTop: '0.25rem' }}>
+        <div className="max-sm:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1rem', marginTop: '0.25rem' }}>
           {/* Pillar 1 */}
           <div style={{ padding: '1rem 1.15rem', borderRadius: '12px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'hsl(var(--color-primary))' }}>
@@ -507,16 +507,16 @@ export default function ServiceOfferingView() {
         )}
 
         {/* Main Grid */}
-        <div style={styles.grid}>
+        <div className="max-lg:!grid-cols-1 max-lg:[&>*]:min-w-0" style={styles.grid}>
 
           {/* Left Column: Table List */}
-          <div className="glass-panel" style={{ padding: '1.5rem', alignSelf: 'start' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ padding: '1.5rem', alignSelf: 'start' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem', flexWrap: 'wrap' }}>
               <h2 style={styles.panelTitle}>Registered Services ({serviceOfferings.length})</h2>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <button
                   onClick={() => setShowCatalogPreview(true)}
-                  className="btn-secondary"
+                  className="btn-secondary max-lg:!min-h-[40px]"
                   style={{ padding: '0.45rem 1rem', fontSize: '0.80rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
                   disabled={serviceOfferings.length === 0}
                   title="Visualize entire catalog in DCAT/AP JSON-LD format"
@@ -526,7 +526,7 @@ export default function ServiceOfferingView() {
                 </button>
                 <button
                   onClick={handleSaveCatalogToFtp}
-                  className="btn-cyan"
+                  className="btn-cyan max-lg:!min-h-[40px]"
                   style={{ padding: '0.45rem 1rem', fontSize: '0.80rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.4rem' }}
                   disabled={serviceOfferings.length === 0}
                   title="Exportar catàleg en format DCAT/AP JSON-LD"
@@ -536,10 +536,10 @@ export default function ServiceOfferingView() {
                 </button>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+            <div className="max-md:!flex-wrap" style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
               <button
                 onClick={handleExportJson}
-                className="btn-secondary"
+                className="btn-secondary max-lg:!min-h-[40px] max-lg:!text-xs"
                 style={{ padding: '0.3rem 0.7rem', fontSize: '0.72rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
                 disabled={serviceOfferings.length === 0}
                 title="Download this wallet's service offerings (drafts and signed files, public data only)"
@@ -548,7 +548,7 @@ export default function ServiceOfferingView() {
                 <span>Export (.json)</span>
               </button>
               <label
-                className="btn-secondary"
+                className="btn-secondary max-lg:!min-h-[40px] max-lg:!text-xs"
                 style={{ padding: '0.3rem 0.7rem', fontSize: '0.72rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}
                 title="Import an export: signed files are verified again with your certificate"
               >
@@ -558,7 +558,7 @@ export default function ServiceOfferingView() {
               </label>
             </div>
 
-            <div style={{ overflowX: 'auto', marginTop: '1rem' }}>
+            <div className="max-w-full" style={{ overflowX: 'auto', marginTop: '1rem' }}>
               <table className="custom-table" style={{ width: '100%', fontSize: '0.85rem' }}>
                 <thead>
                   <tr>
@@ -566,14 +566,14 @@ export default function ServiceOfferingView() {
                     <th>Data Space</th>
                     <th>Location</th>
                     <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
+                    <th className={serviceOfferings.length > 0 ? 'max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:!bg-[hsl(var(--bg-card))] max-lg:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]' : undefined} style={{ textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {serviceOfferings.length === 0 ? (
                     <tr>
                       <td colSpan="5" style={{ textAlign: 'center', color: 'hsl(var(--color-text-muted))', padding: '2rem' }}>
-                        No Service Offerings registered. Use the form to register a new one.
+                        <span className="max-sm:block max-sm:sticky max-sm:left-0 max-sm:w-[calc(100vw-8.5rem)]">No Service Offerings registered. Use the form to register a new one.</span>
                       </td>
                     </tr>
                   ) : (
@@ -595,14 +595,14 @@ export default function ServiceOfferingView() {
                           <td style={{ fontWeight: '600', maxWidth: '220px', verticalAlign: 'middle' }}>
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
                               <span style={{ fontSize: '0.88rem', lineHeight: '1.3' }}>{off.name}</span>
-                              <span style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-muted))', fontWeight: 'normal', fontFamily: 'var(--font-mono)', marginTop: '0.2rem', opacity: 0.6 }} title={off.id}>
+                              <span className="max-lg:!text-xs" style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-muted))', fontWeight: 'normal', fontFamily: 'var(--font-mono)', marginTop: '0.2rem', opacity: 0.6 }} title={off.id}>
                                 {`serviceOffering-${off.slug}.jwt`}
                               </span>
                             </div>
                           </td>
                           <td style={{ verticalAlign: 'middle' }}>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', alignItems: 'flex-start' }}>
-                              <span className="badge" style={{
+                              <span className="badge max-lg:!text-xs" style={{
                                 backgroundColor: off.dataSpaceId === 'regenag-x' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(139, 92, 246, 0.1)',
                                 color: off.dataSpaceId === 'regenag-x' ? '#10b981' : 'hsl(var(--color-primary))',
                                 border: `1px solid ${off.dataSpaceId === 'regenag-x' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(139, 92, 246, 0.2)'}`,
@@ -613,7 +613,7 @@ export default function ServiceOfferingView() {
                               }}>
                                 {off.dataSpaceId === 'regenag-x' ? 'REGENAG-X' : 'EMPOWER-X'}
                               </span>
-                              <span style={{
+                              <span className="max-lg:!text-xs" style={{
                                 fontSize: '0.68rem',
                                 color: status === 'approved' ? '#10b981' : status === 'not-approved' ? '#ef4444' : status === 'unknown' ? '#d97706' : 'hsl(var(--color-text-muted))',
                                 fontWeight: '600',
@@ -632,23 +632,23 @@ export default function ServiceOfferingView() {
                                 {off.signed ? 'Signed' : 'Draft'}
                               </span>
                               {off.compliant && (
-                                <span style={{ fontSize: '0.66rem', color: '#10b981', fontWeight: 700, whiteSpace: 'nowrap' }}>✓ Compliance</span>
+                                <span className="max-lg:!text-xs" style={{ fontSize: '0.66rem', color: '#10b981', fontWeight: 700, whiteSpace: 'nowrap' }}>✓ Compliance</span>
                               )}
                               {off.listing?.listed === true && off.listing.did === off.listingDid && (
-                                <span style={{ fontSize: '0.66rem', color: '#0ea5e9', fontWeight: 700, whiteSpace: 'nowrap' }} title={`DDO ${off.listing.did} read from ${off.listing.upstream || 'the Ocean node'} at ${off.listing.checkedAt}`}>
+                                <span className="max-lg:!text-xs" style={{ fontSize: '0.66rem', color: '#0ea5e9', fontWeight: 700, whiteSpace: 'nowrap' }} title={`DDO ${off.listing.did} read from ${off.listing.upstream || 'the Ocean node'} at ${off.listing.checkedAt}`}>
                                   ✓ Listed on Ocean
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td style={{ textAlign: 'right', verticalAlign: 'middle' }} onClick={(e) => e.stopPropagation()}>
-                            <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end', alignItems: 'center' }}>
+                          <td className="max-lg:sticky max-lg:right-0 max-lg:z-[1] max-lg:!bg-[hsl(var(--bg-card))] max-lg:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]" style={{ textAlign: 'right', verticalAlign: 'middle' }} onClick={(e) => e.stopPropagation()}>
+                            <div className="max-md:!flex-wrap max-md:!w-[88px] max-md:ml-auto" style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end', alignItems: 'center' }}>
                               <button
                                 onClick={() => {
                                   setSelectedSlug(off.slug);
                                   setIsInspectionOpen(true);
                                 }}
-                                className="btn-primary"
+                                className="btn-primary max-lg:!w-10 max-lg:!h-10"
                                 style={{
                                   padding: '0.45rem',
                                   width: '32px',
@@ -667,7 +667,7 @@ export default function ServiceOfferingView() {
                               {!off.signed && (
                                 <button
                                   onClick={() => handleSign(off.slug)}
-                                  className="btn-cyan"
+                                  className="btn-cyan max-lg:!w-10 max-lg:!h-10"
                                   style={{
                                     padding: '0.45rem',
                                     width: '32px',
@@ -685,7 +685,7 @@ export default function ServiceOfferingView() {
                               )}
                               <button
                                 onClick={() => handleMarketplaceClick(off)}
-                                className="btn-secondary"
+                                className="btn-secondary max-lg:!w-10 max-lg:!h-10"
                                 style={{
                                   padding: '0.45rem',
                                   width: '32px',
@@ -703,7 +703,7 @@ export default function ServiceOfferingView() {
                               </button>
                               <button
                                 onClick={() => handleEditClick(off)}
-                                className="btn-secondary"
+                                className="btn-secondary max-lg:!w-10 max-lg:!h-10"
                                 style={{
                                   padding: '0.45rem',
                                   width: '32px',
@@ -726,7 +726,7 @@ export default function ServiceOfferingView() {
                                     }
                                   }
                                 }}
-                                className="btn-secondary"
+                                className="btn-secondary max-lg:!w-10 max-lg:!h-10"
                                 style={{
                                   padding: '0.45rem',
                                   width: '32px',
@@ -754,13 +754,13 @@ export default function ServiceOfferingView() {
           </div>
 
           {/* Right Column: Create / Edit Form */}
-          <div className="glass-panel" style={{ padding: '1.5rem', alignSelf: 'start' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ padding: '1.5rem', alignSelf: 'start' }}>
+            <div className="max-sm:!flex-wrap max-sm:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
               <h2 style={styles.panelTitle}>
                 {isEditing ? 'Edit Service Offering' : 'Register Service Offering'}
               </h2>
               {isEditing && (
-                <button onClick={handleCancelEdit} style={styles.cancelBtn}>
+                <button onClick={handleCancelEdit} className="max-lg:!min-h-[40px]" style={styles.cancelBtn}>
                   <X size={16} />
                   <span>Cancel Edit</span>
                 </button>
@@ -770,8 +770,8 @@ export default function ServiceOfferingView() {
             <form onSubmit={handleSave} style={styles.form}>
 
               {/* Basic Fields */}
-              <div style={styles.formGrid}>
-                <div style={{ gridColumn: 'span 2' }}>
+              <div className="max-sm:!grid-cols-1 max-lg:[&>*]:min-w-0" style={styles.formGrid}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Identifier URI (ID)</label>
                   <input
                     type="text"
@@ -784,7 +784,7 @@ export default function ServiceOfferingView() {
                   />
                 </div>
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Service Offering Name</label>
                   <input
                     type="text"
@@ -827,7 +827,7 @@ export default function ServiceOfferingView() {
                   </select>
                 </div>
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Endpoint URL</label>
                   <input
                     type="text"
@@ -865,7 +865,7 @@ export default function ServiceOfferingView() {
                         required
                       />
                     </div>
-                    <div style={{ gridColumn: 'span 2' }}>
+                    <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                       <label className="form-label">Standard Publisher (optional)</label>
                       <input
                         type="text"
@@ -879,7 +879,7 @@ export default function ServiceOfferingView() {
                   </>
                 )}
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Service Description</label>
                   <textarea
                     name="description"
@@ -892,7 +892,7 @@ export default function ServiceOfferingView() {
                   />
                 </div>
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Keywords (comma separated)</label>
                   <input
                     type="text"
@@ -904,7 +904,7 @@ export default function ServiceOfferingView() {
                   />
                 </div>
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Terms & Conditions URL</label>
                   <input
                     type="text"
@@ -916,20 +916,20 @@ export default function ServiceOfferingView() {
                   />
                 </div>
 
-                <div style={{ gridColumn: 'span 2' }}>
+                <div className="max-sm:!col-span-1" style={{ gridColumn: 'span 2' }}>
                   <label className="form-label">Terms & Conditions File (SHA-256 computed in your browser)</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                    <label className="btn-secondary" style={{ padding: '0.4rem 0.8rem', fontSize: '0.78rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}>
+                    <label className="btn-secondary max-lg:!min-h-[40px]" style={{ padding: '0.4rem 0.8rem', fontSize: '0.78rem', height: 'auto', display: 'flex', alignItems: 'center', gap: '0.35rem', cursor: 'pointer' }}>
                       <Upload size={13} />
                       <span>{tcHashing ? 'Hashing…' : 'Choose File'}</span>
                       <input type="file" onChange={handleTcFile} style={{ display: 'none' }} />
                     </label>
-                    <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+                    <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                       {formData.tcFileName ? formData.tcFileName : 'The same file you publish at the URL above; only its hash is kept.'}
                     </span>
                   </div>
                   {formData.tcHash && (
-                    <code style={{ display: 'block', fontSize: '0.68rem', marginTop: '0.35rem', wordBreak: 'break-all', color: 'hsl(var(--color-primary))' }}>
+                    <code className="max-lg:!text-xs" style={{ display: 'block', fontSize: '0.68rem', marginTop: '0.35rem', wordBreak: 'break-all', color: 'hsl(var(--color-primary))' }}>
                       sha256: {formData.tcHash}
                     </code>
                   )}
@@ -957,15 +957,15 @@ export default function ServiceOfferingView() {
                   <option value="restricted">Restricted: named participants or roles</option>
                   <option value="compute-to-data">Compute-to-data only</option>
                 </select>
-                {templateState.loading && <span style={styles.fieldNote}>Reading the template…</span>}
-                {templateState.error && <span style={{ ...styles.fieldNote, color: '#ef4444' }}>{templateState.error}</span>}
-                {templateState.note && <span style={styles.fieldNote}>{templateState.note}</span>}
+                {templateState.loading && <span className="max-lg:!text-xs" style={styles.fieldNote}>Reading the template…</span>}
+                {templateState.error && <span className="max-lg:!text-xs" style={{ ...styles.fieldNote, color: '#ef4444' }}>{templateState.error}</span>}
+                {templateState.note && <span className="max-lg:!text-xs" style={styles.fieldNote}>{templateState.note}</span>}
                 {formData.policyTemplate && !templateState.loading && (
-                  <span style={styles.fieldNote}>Template: <code>{formData.policyTemplate}</code>. Replace every <code>{'{{…}}'}</code> value before signing.</span>
+                  <span className="max-lg:!text-xs" style={styles.fieldNote}>Template: <code>{formData.policyTemplate}</code>. Replace every <code>{'{{…}}'}</code> value before signing.</span>
                 )}
               </div>
 
-              <div style={styles.formGrid}>
+              <div className="max-sm:!grid-cols-1 max-lg:[&>*]:min-w-0" style={styles.formGrid}>
                 <div>
                   <label className="form-label">Policy ID</label>
                   <input
@@ -1034,7 +1034,7 @@ export default function ServiceOfferingView() {
                   />
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.5rem' }}>
+                <div className="max-sm:!grid-cols-1 max-lg:[&>*]:min-w-0" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '0.5rem' }}>
                   <div>
                     <label className="form-label">Operator</label>
                     <select
@@ -1112,7 +1112,7 @@ export default function ServiceOfferingView() {
               {(formData.policyTemplate || formData.extraConstraints || formData.extraProhibitions) && (
                 <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <label className="form-label" htmlFor="so-extra-constraints">Additional template conditions (odrl:constraint, JSON)</label>
-                  <span style={styles.fieldNote}>
+                  <span className="max-lg:!text-xs" style={styles.fieldNote}>
                     Conditions of the template that the fields above do not hold. They are signed with the policy, together with the constraint above (all must hold).
                     Fill every <code>{'{{…}}'}</code> value; removing a condition makes the policy another than the template&apos;s, so change its title too.
                   </span>
@@ -1145,7 +1145,7 @@ export default function ServiceOfferingView() {
                 <span>{isEditing ? 'Update Service Offering' : 'Add Service Offering'}</span>
               </button>
               {isEditing && serviceOfferings.find(o => o.slug === editingId)?.signed && (
-                <span style={styles.fieldNote}>Updating a signed offering removes its signature: sign it again afterwards.</span>
+                <span className="max-lg:!text-xs" style={styles.fieldNote}>Updating a signed offering removes its signature: sign it again afterwards.</span>
               )}
 
             </form>
@@ -1155,13 +1155,13 @@ export default function ServiceOfferingView() {
         {/* JSON-LD Inspection Modal Overlay */}
         {isInspectionOpen && selectedOffering && (
           <div style={styles.modalOverlay} onClick={() => setIsInspectionOpen(false)}>
-            <div style={{ ...styles.modalContent, width: '760px', maxWidth: '95%', height: '80vh', maxHeight: '720px' }} onClick={(e) => e.stopPropagation()}>
-              <div style={styles.modalHeader}>
-                <h3 style={styles.modalTitle}>
+            <div className="max-md:!w-[calc(100vw-2rem)] max-md:!max-w-none max-md:!h-auto max-md:!max-h-[90dvh] max-md:!overflow-y-auto" style={{ ...styles.modalContent, width: '760px', maxWidth: '95%', height: '80vh', maxHeight: '720px' }} onClick={(e) => e.stopPropagation()}>
+              <div className="max-md:!sticky max-md:top-0 max-md:z-10 max-md:!bg-[hsl(var(--bg-card))] max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-md:!py-3 max-lg:[&_button]:!min-h-[40px]" style={styles.modalHeader}>
+                <h3 className="max-md:!text-base max-md:!flex-1 max-md:!min-w-0" style={styles.modalTitle}>
                   <Code size={18} style={{ color: 'hsl(var(--color-primary))' }} />
                   <span>JSON-LD Inspection</span>
                 </h3>
-                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                <div className="max-md:!flex-wrap max-md:!w-full" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
                   <button
                     onClick={() => handleDownload(selectedOffering)}
                     className="btn-cyan"
@@ -1182,15 +1182,16 @@ export default function ServiceOfferingView() {
                       <span>.jsonld</span>
                     </button>
                   )}
-                  <button style={styles.modalCloseBtn} onClick={() => setIsInspectionOpen(false)}>×</button>
+                  <button className="max-lg:!w-10 max-lg:!flex max-lg:items-center max-lg:justify-center max-md:!ml-auto" style={styles.modalCloseBtn} onClick={() => setIsInspectionOpen(false)}>×</button>
                 </div>
               </div>
 
-              <div style={{ ...styles.modalBody, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', padding: '1.5rem' }}>
+              <div className="max-md:!flex-none max-md:!overflow-visible max-md:!p-4" style={{ ...styles.modalBody, flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1rem', padding: '1.5rem' }}>
                 {/* Tabs */}
-                <div style={styles.tabsContainer}>
+                <div className="max-md:!flex-wrap max-w-full" style={styles.tabsContainer}>
                   <button
                     onClick={() => setActiveTab('odrl')}
+                    className="max-md:!whitespace-nowrap max-md:!shrink-0 max-lg:!min-h-[40px]"
                     style={{
                       ...styles.tabBtn,
                       ...(shownTab === 'odrl' ? styles.tabBtnActive : {})
@@ -1201,6 +1202,7 @@ export default function ServiceOfferingView() {
                   </button>
                   <button
                     onClick={() => setActiveTab('vc')}
+                    className="max-md:!whitespace-nowrap max-md:!shrink-0 max-lg:!min-h-[40px]"
                     style={{
                       ...styles.tabBtn,
                       ...(shownTab === 'vc' ? styles.tabBtnActive : {})
@@ -1212,6 +1214,7 @@ export default function ServiceOfferingView() {
                   {selectedOffering.signed && (
                     <button
                       onClick={() => setActiveTab('proof')}
+                      className="max-md:!whitespace-nowrap max-md:!shrink-0 max-lg:!min-h-[40px]"
                       style={{
                         ...styles.tabBtn,
                         ...(shownTab === 'proof' ? styles.tabBtnActive : {})
@@ -1252,7 +1255,7 @@ export default function ServiceOfferingView() {
 
                   {/* Floating Signed Notice */}
                   {selectedOffering.signed && shownTab === 'vc' && (
-                    <div style={styles.signedBadgeFloating}>
+                    <div className="max-lg:!text-xs max-md:!static max-md:!order-first max-md:!self-start max-md:!mb-2" style={styles.signedBadgeFloating}>
                       <CheckCircle2 size={16} style={{ color: 'var(--color-success-text)' }} />
                       <span>SUCCESSFULLY DIGITALLY SIGNED</span>
                     </div>
@@ -1260,7 +1263,7 @@ export default function ServiceOfferingView() {
                 </div>
 
                 {selectedOffering.signed && (
-                  <div style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5 }}>
+                  <div className="max-md:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5 }}>
                     Files for <code>{so.location?.baseUrl || '/.well-known/'}</code>: <code>serviceOffering-{selectedOffering.slug}.jwt</code>,{' '}
                     <code>serviceOffering-{selectedOffering.slug}.vp.jwt</code>
                     {selectedOffering.compliant ? <>, <code>serviceOffering-{selectedOffering.slug}.compliance.jwt</code> (Clearing House answer, verified)</> : ' (no compliance credential yet)'}.
@@ -1268,7 +1271,7 @@ export default function ServiceOfferingView() {
                 )}
               </div>
 
-              <div style={styles.modalFooter}>
+              <div className="max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-lg:[&_button]:!min-h-[40px] max-lg:[&_a]:!min-h-[40px]" style={styles.modalFooter}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', display: 'block', textAlign: 'left' }}>SELECTED SERVICE</span>
@@ -1326,36 +1329,37 @@ export default function ServiceOfferingView() {
         {/* Catalog Preview Modal Overlay */}
         {showCatalogPreview && (
           <div style={styles.modalOverlay} onClick={() => setShowCatalogPreview(false)}>
-            <div style={{ ...styles.modalContent, width: '760px', maxWidth: '95%', height: '80vh', maxHeight: '720px' }} onClick={(e) => e.stopPropagation()}>
-              <div style={styles.modalHeader}>
-                <h3 style={styles.modalTitle}>
+            <div className="max-md:!w-[calc(100vw-2rem)] max-md:!max-w-none max-md:!h-auto max-md:!max-h-[90dvh] max-md:!overflow-y-auto" style={{ ...styles.modalContent, width: '760px', maxWidth: '95%', height: '80vh', maxHeight: '720px' }} onClick={(e) => e.stopPropagation()}>
+              <div className="max-md:!sticky max-md:top-0 max-md:z-10 max-md:!bg-[hsl(var(--bg-card))] max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-md:!py-3 max-lg:[&_button]:!min-h-[40px]" style={styles.modalHeader}>
+                <h3 className="max-md:!text-base max-md:!flex-1 max-md:!min-w-0" style={styles.modalTitle}>
                   <Code size={18} style={{ color: 'hsl(var(--color-primary))' }} />
                   <span>Catalog Export Preview</span>
                 </h3>
-                <button style={styles.modalCloseBtn} onClick={() => setShowCatalogPreview(false)}>×</button>
+                <button className="max-lg:!w-10 max-lg:!flex max-lg:items-center max-lg:justify-center max-md:!ml-auto" style={styles.modalCloseBtn} onClick={() => setShowCatalogPreview(false)}>×</button>
               </div>
 
-              <div style={{ ...styles.modalBody, flex: 1, overflowY: 'hidden', display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '1.5rem' }}>
+              <div className="max-md:!flex-none max-md:!overflow-visible max-md:!p-4" style={{ ...styles.modalBody, flex: 1, overflowY: 'hidden', display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '1.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-card-subtle)', padding: '0.75rem 1rem', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
                   <div>
-                    <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'block', textAlign: 'left' }}>TARGET FILENAME</span>
+                    <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'block', textAlign: 'left' }}>TARGET FILENAME</span>
                     <strong style={{ fontSize: '0.9rem', color: 'hsl(var(--color-text-primary))' }}>catalog.jsonld</strong>
                   </div>
                   <div>
-                    <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'block', textAlign: 'right' }}>FORMAT</span>
-                    <span className="badge badge-primary" style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}>DCAT/AP JSON-LD</span>
+                    <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'block', textAlign: 'right' }}>FORMAT</span>
+                    <span className="badge badge-primary max-lg:!text-xs" style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem' }}>DCAT/AP JSON-LD</span>
                   </div>
                 </div>
                 {!registryConfigured && (
-                  <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
+                  <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>
                     The data-space registry is not configured, so approval is not checked: the catalog lists every offering.
                   </span>
                 )}
 
                 {/* Tab Selector */}
-                <div style={styles.tabsContainer}>
+                <div className="max-md:!flex-wrap max-w-full" style={styles.tabsContainer}>
                   <button
                     onClick={() => setCatalogPreviewTab('json')}
+                    className="max-md:!whitespace-nowrap max-md:!shrink-0 max-lg:!min-h-[40px]"
                     style={{
                       ...styles.tabBtn,
                       ...(catalogPreviewTab === 'json' ? styles.tabBtnActive : {})
@@ -1366,6 +1370,7 @@ export default function ServiceOfferingView() {
                   </button>
                   <button
                     onClick={() => setCatalogPreviewTab('terms')}
+                    className="max-md:!whitespace-nowrap max-md:!shrink-0 max-lg:!min-h-[40px]"
                     style={{
                       ...styles.tabBtn,
                       ...(catalogPreviewTab === 'terms' ? styles.tabBtnActive : {})
@@ -1386,7 +1391,7 @@ export default function ServiceOfferingView() {
                     </pre>
                   </div>
                 ) : (
-                  <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.25rem', paddingRight: '0.25rem', maxHeight: '480px' }}>
+                  <div className="max-md:!max-h-none max-md:!overflow-visible" style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '1.25rem', paddingRight: '0.25rem', maxHeight: '480px' }}>
                     {[
                       {
                         title: "Linked Data Metadata and Context",
@@ -1507,7 +1512,7 @@ export default function ServiceOfferingView() {
                           </span>
                         </div>
 
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '0.75rem' }}>
+                        <div className="max-sm:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '0.75rem' }}>
                           {cat.terms.map((term, termIdx) => (
                             <div
                               key={termIdx}
@@ -1522,11 +1527,11 @@ export default function ServiceOfferingView() {
                                 textAlign: 'left'
                               }}
                             >
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                              <div className="max-md:!flex-wrap max-md:gap-1" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                                 <span className="mono-display" style={{ fontSize: '0.8rem', fontWeight: '700', color: '#06b6d4', fontFamily: 'var(--font-mono)' }}>
                                   {term.name}
                                 </span>
-                                <span style={{ fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', backgroundColor: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                <span className="max-lg:!text-xs" style={{ fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', backgroundColor: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.05)' }}>
                                   {term.type}
                                 </span>
                               </div>
@@ -1542,7 +1547,7 @@ export default function ServiceOfferingView() {
                 )}
               </div>
 
-              <div style={styles.modalFooter}>
+              <div className="max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-lg:[&_button]:!min-h-[40px] max-lg:[&_a]:!min-h-[40px]" style={styles.modalFooter}>
                 <button onClick={() => setShowCatalogPreview(false)} className="btn-secondary" style={{ marginRight: '0.5rem', padding: '0.5rem 1.25rem' }}>
                   Cancel
                 </button>
@@ -1589,19 +1594,19 @@ export default function ServiceOfferingView() {
         {/* Ocean Marketplace Modal Overlay: portal publishing sheet + listing check (D19) */}
         {showMarketplaceModal && selectedMarketplaceOffering && (
           <div style={styles.modalOverlay} onClick={() => !listingState.checking && setShowMarketplaceModal(false)}>
-            <div style={{ ...styles.modalContent, width: '720px', maxWidth: '95%', height: 'auto', maxHeight: '90vh' }} onClick={(e) => e.stopPropagation()}>
-              <div style={styles.modalHeader}>
-                <h3 style={styles.modalTitle}>
+            <div className="max-md:!w-[calc(100vw-2rem)] max-md:!max-w-none max-md:!h-auto max-md:!max-h-[90dvh] max-md:!overflow-y-auto" style={{ ...styles.modalContent, width: '720px', maxWidth: '95%', height: 'auto', maxHeight: '90vh' }} onClick={(e) => e.stopPropagation()}>
+              <div className="max-md:!sticky max-md:top-0 max-md:z-10 max-md:!bg-[hsl(var(--bg-card))] max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-md:!py-3 max-lg:[&_button]:!min-h-[40px]" style={styles.modalHeader}>
+                <h3 className="max-md:!text-base max-md:!flex-1 max-md:!min-w-0" style={styles.modalTitle}>
                   <ShoppingBag size={20} style={{ color: '#0ea5e9' }} />
                   <span>Ocean Enterprise Marketplace Integration</span>
                 </h3>
                 {!listingState.checking && (
-                  <button style={styles.modalCloseBtn} onClick={() => setShowMarketplaceModal(false)}>×</button>
+                  <button className="max-lg:!w-10 max-lg:!flex max-lg:items-center max-lg:justify-center max-md:!ml-auto" style={styles.modalCloseBtn} onClick={() => setShowMarketplaceModal(false)}>×</button>
                 )}
               </div>
 
-              <div style={{ ...styles.modalBody, padding: '1.5rem', backgroundColor: '#ffffff', color: '#1e293b' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '1.5rem' }}>
+              <div className="max-md:!flex-none max-md:!overflow-visible max-md:!p-4" style={{ ...styles.modalBody, padding: '1.5rem', backgroundColor: '#ffffff', color: '#1e293b' }}>
+                <div className="max-md:!grid-cols-1 max-lg:[&>*]:min-w-0" style={{ display: 'grid', gridTemplateColumns: '1.1fr 0.9fr', gap: '1.5rem' }}>
 
                   {/* Left Column: Asset Info */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'left' }}>
@@ -1609,21 +1614,21 @@ export default function ServiceOfferingView() {
                       SERVICE ASSET DETAILS
                     </h4>
                     <div>
-                      <span style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ASSET NAME</span>
+                      <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ASSET NAME</span>
                       <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>{selectedMarketplaceOffering.name}</strong>
                     </div>
                     <div>
-                      <span style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ENDPOINT ENTRY</span>
-                      <code style={{ fontSize: '0.7rem', color: '#0ea5e9', wordBreak: 'break-all' }}>{selectedMarketplaceOffering.endpointURL || '(no endpoint given)'}</code>
+                      <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ENDPOINT ENTRY</span>
+                      <code className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#0ea5e9', wordBreak: 'break-all' }}>{selectedMarketplaceOffering.endpointURL || '(no endpoint given)'}</code>
                     </div>
                     <div>
-                      <span style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ODRL POLICY TARGET</span>
+                      <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#94a3b8', display: 'block' }}>ODRL POLICY TARGET</span>
                       <span style={{ fontSize: '0.75rem', color: '#334155' }}>{selectedMarketplaceOffering.policyTitle}</span>
                     </div>
 
                     <div style={{ marginTop: '0.5rem', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <span style={{ fontSize: '0.75rem', fontWeight: '700', color: '#166534' }}>Ocean Protocol Listing Info</span>
-                      <p style={{ fontSize: '0.7rem', color: '#166534', margin: 0, lineHeight: '1.35' }}>
+                      <p className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#166534', margin: 0, lineHeight: '1.35' }}>
                         Publishing on the Ocean Enterprise portal creates an ERC-721 Data NFT representing your service ownership, and an ERC-20 Datatoken to control access. Consumers buy datatokens to invoke your API.
                         The portal does this with your wallet on its own network; this app does not publish. It prepares the publishing sheet below and checks the listing afterwards.
                       </p>
@@ -1631,7 +1636,7 @@ export default function ServiceOfferingView() {
                   </div>
 
                   {/* Right Column: Listing Form (the publishing sheet) */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'left', borderLeft: '1px solid #e2e8f0', paddingLeft: '1.5rem' }}>
+                  <div className="max-md:!border-l-0 max-md:!pl-0" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', textAlign: 'left', borderLeft: '1px solid #e2e8f0', paddingLeft: '1.5rem' }}>
                     <h4 style={{ fontSize: '0.85rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', borderBottom: '1px solid #e2e8f0', paddingBottom: '0.25rem' }}>
                       MARKETPLACE SETTINGS
                     </h4>
@@ -1642,7 +1647,7 @@ export default function ServiceOfferingView() {
                         type="text"
                         value={datatokenName}
                         onChange={(e) => setDatatokenName(e.target.value)}
-                        className="form-input"
+                        className="form-input max-lg:!min-h-[40px]"
                         style={{ borderColor: '#cbd5e1', color: '#1e293b', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}
                         placeholder="e.g. DATA-TOKEN"
                       />
@@ -1654,7 +1659,7 @@ export default function ServiceOfferingView() {
                         type="text"
                         value={datatokenSymbol}
                         onChange={(e) => setDatatokenSymbol(e.target.value)}
-                        className="form-input"
+                        className="form-input max-lg:!min-h-[40px]"
                         style={{ borderColor: '#cbd5e1', color: '#1e293b', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}
                         placeholder="e.g. DT"
                       />
@@ -1665,7 +1670,7 @@ export default function ServiceOfferingView() {
                       <select
                         value={marketplacePricingModel}
                         onChange={(e) => setMarketplacePricingModel(e.target.value)}
-                        className="form-select"
+                        className="form-select max-lg:!min-h-[40px]"
                         style={{ borderColor: '#cbd5e1', color: '#1e293b', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}
                       >
                         <option value="fixed">Fixed Pricing</option>
@@ -1680,14 +1685,14 @@ export default function ServiceOfferingView() {
                           type="number"
                           value={marketplacePrice}
                           onChange={(e) => setMarketplacePrice(e.target.value)}
-                          className="form-input"
+                          className="form-input max-lg:!min-h-[40px]"
                           style={{ borderColor: '#cbd5e1', color: '#1e293b', padding: '0.4rem 0.6rem', fontSize: '0.8rem' }}
                           min="0.01"
                           step="0.01"
                         />
                       </div>
                     )}
-                    <span style={{ fontSize: '0.68rem', color: '#64748b' }}>The portal decides the currencies it accepts; these values go into the sheet only.</span>
+                    <span className="max-lg:!text-xs" style={{ fontSize: '0.68rem', color: '#64748b' }}>The portal decides the currencies it accepts; these values go into the sheet only.</span>
                   </div>
                 </div>
 
@@ -1700,12 +1705,12 @@ export default function ServiceOfferingView() {
                   listing={selectedMarketplaceOffering.listing}
                   vcId={so.vcIdOf?.(selectedMarketplaceOffering.slug) ?? null}
                 />
-                {sheetNotice && <span style={{ fontSize: '0.72rem', color: '#0284c7' }}>{sheetNotice}</span>}
+                {sheetNotice && <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: '#0284c7' }}>{sheetNotice}</span>}
               </div>
 
-              <div style={styles.modalFooter}>
+              <div className="max-md:!flex-wrap max-md:gap-2 max-md:!px-4 max-lg:[&_button]:!min-h-[40px] max-lg:[&_a]:!min-h-[40px]" style={styles.modalFooter}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                  <div style={{ textAlign: 'left', maxWidth: '45%' }}>
+                  <div className="max-md:!max-w-full" style={{ textAlign: 'left', maxWidth: '45%' }}>
                     <ListingStatus listing={selectedMarketplaceOffering.listing} />
                   </div>
 
@@ -1750,7 +1755,7 @@ export default function ServiceOfferingView() {
       {alertModal && (
         <div style={styles.modalOverlay} onClick={() => setAlertModal(null)}>
           <div
-            className="glass-panel"
+            className="glass-panel max-md:!w-[calc(100vw-2rem)] max-md:!max-w-none max-md:!max-h-[90dvh] max-md:!overflow-y-auto max-md:!p-5"
             style={{
               ...styles.modalContent,
               width: '450px',
@@ -1802,7 +1807,7 @@ export default function ServiceOfferingView() {
 
             <button
               onClick={() => setAlertModal(null)}
-              className="btn-cyan"
+              className="btn-cyan max-lg:!min-h-[40px]"
               style={{
                 marginTop: '0.75rem',
                 width: '100%',

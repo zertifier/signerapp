@@ -36,7 +36,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <button
           onClick={() => onView(request, 'adhesion')}
-          className="btn-secondary"
+          className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
           style={smallBtn}
           title="Inspect contract credential signed by the participant"
         >
@@ -49,7 +49,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
             <button
               onClick={() => onApprove(request)}
               disabled={!gate.canApprove || working}
-              className="btn-cyan"
+              className="btn-cyan max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
               style={{ ...smallBtn, padding: '0.35rem 0.75rem', ...disabledLook(!gate.canApprove || working) }}
               title={gate.reason || (viaSafe ? 'Signs the approval credential and downloads the Safe transaction' : 'Signs the approval credential and sends approve() from your wallet')}
             >
@@ -60,7 +60,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
             <button
               onClick={() => setForm(form === 'reject' ? null : 'reject')}
               disabled={!gate.canReject || working}
-              className="btn-secondary"
+              className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
               style={{ ...smallBtn, borderColor: 'rgba(239,68,68,0.2)', color: '#ef4444', ...disabledLook(!gate.canReject || working) }}
               title={gate.reason || undefined}
             >
@@ -71,7 +71,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
         )}
 
         {pending && !gate.decider && (
-          <span style={{
+          <span className="max-lg:!text-[0.75rem]" style={{
             fontSize: '0.7rem',
             color: gate.mode === 'Dao' ? '#7c3aed' : '#ef4444',
             backgroundColor: gate.mode === 'Dao' ? 'rgba(124, 58, 237, 0.05)' : 'rgba(239, 68, 68, 0.05)',
@@ -91,7 +91,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
         {(request.status === 'Approved' || request.status === 'Removed' || request.status === 'Rejected') && request.govApprovalVC && (
           <button
             onClick={() => onView(request, 'approval')}
-            className="btn-secondary"
+            className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
             style={{ ...smallBtn, borderColor: 'rgba(6,182,212,0.2)', color: '#06b6d4' }}
           >
             <Award size={12} />
@@ -103,6 +103,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
           <button
             onClick={() => setForm(form === 'remove' ? null : 'remove')}
             disabled={working}
+            className="max-lg:min-h-[40px] max-lg:min-w-[40px] max-md:justify-center"
             style={{ ...styles.miniBtn, border: 'none', background: 'transparent', padding: '0.35rem', color: '#ef4444' }}
             title={viaSafe ? 'Remove this member (downloads the Safe transaction); the DAO token is burned unless they are approved in another space' : 'Remove this member on-chain; the DAO token is burned unless they are approved in another space'}
           >
@@ -112,10 +113,10 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
       </div>
 
       {gate.decider && gate.reason && pending && (
-        <span style={{ fontSize: '0.66rem', color: '#d97706', maxWidth: '320px', lineHeight: '1.35' }}>
+        <span className="max-md:!max-w-full max-lg:!text-[0.75rem] max-md:[overflow-wrap:anywhere]" style={{ fontSize: '0.66rem', color: '#d97706', maxWidth: '320px', lineHeight: '1.35' }}>
           {gate.reason}
           {gate.recheck && onRecheck && (
-            <button type="button" onClick={onRecheck} style={{ ...styles.miniBtn, display: 'inline-flex', marginLeft: '0.35rem', padding: '0.1rem 0.4rem', fontSize: '0.64rem' }}>
+            <button type="button" onClick={onRecheck} className="max-lg:min-h-[40px] max-lg:!text-[0.75rem]" style={{ ...styles.miniBtn, display: 'inline-flex', marginLeft: '0.35rem', padding: '0.1rem 0.4rem', fontSize: '0.64rem' }}>
               <RefreshCw size={10} />
               <span>Check again</span>
             </button>
@@ -124,28 +125,29 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
       )}
 
       {form && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.5rem', border: '1px solid var(--border-color)', borderRadius: '6px', maxWidth: '340px' }}>
-          <label style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '700' }}>
+        <div className="max-md:!max-w-full" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.5rem', border: '1px solid var(--border-color)', borderRadius: '6px', maxWidth: '340px' }}>
+          <label className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '700' }}>
             {form === 'reject' ? 'Reason for the rejection' : 'Reason for the removal'} {`(public and permanent on ${networkName})`}
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               maxLength={500}
+              className="max-lg:min-h-[40px] max-md:!text-[16px] max-md:box-border"
               style={{ display: 'block', width: '100%', marginTop: '0.25rem', padding: '0.35rem 0.5rem', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', background: 'var(--bg-card-subtle)', color: 'hsl(var(--color-text-primary))' }}
             />
           </label>
-          <div style={{ display: 'flex', gap: '0.35rem' }}>
+          <div className="max-md:flex-wrap" style={{ display: 'flex', gap: '0.35rem' }}>
             <button
               onClick={submit}
               disabled={working || noReason}
-              className="btn-secondary"
+              className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
               style={{ ...smallBtn, borderColor: 'rgba(239,68,68,0.3)', color: '#ef4444', ...disabledLook(working || noReason) }}
               title={noReason ? 'Write the public reason first' : undefined}
             >
               {viaSafe ? <Download size={12} /> : <XCircle size={12} />}
               <span>{viaSafe ? 'Download Safe transaction' : form === 'reject' ? 'Confirm rejection' : 'Confirm removal'}</span>
             </button>
-            <button onClick={() => { setForm(null); setReason(''); }} className="btn-secondary" style={smallBtn}>
+            <button onClick={() => { setForm(null); setReason(''); }} className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]" style={smallBtn}>
               <span>Cancel</span>
             </button>
           </div>

@@ -4,27 +4,24 @@
 //   when the app is served from serverConfig.dedicatedOrigin, G-ORIGIN). Entries are tagged
 //   {certSha256, jwkThumbprint, alg} and offered only for the matching certificate.
 // - Files `<org>-signing-key.vault.json` (D6): envelope v2 under a passphrase of 12+ characters.
-//   Old v1 files (signature-derived AES key) are recognised and refused: "treat the key as exposed".
-// - CredentialsStorage backup (D7): envelope v2 under a recovery code, AAD bound to chain,
-//   contract, owner, certificate and key. Legacy 'AES-256-GCM' records are never decrypted (J1).
+//   Josep's .vault.json ({contract: 'KeyStorage', keyData, encType 'AES-256-GCM', ...}) is not opened
+//   here: the vault slice opens it with the login's Vault Encryption Key (src/vault/chainKey.js,
+//   owner's decision 2026-12-14, D7); openFromFile only recognises it and points there.
+// - His CredentialsStorage records (setKey / setPem) are src/vault/chainKey.js's, not this module's.
 // Nothing here derives a key from a signature, address or constant (I1). Owner: F4.
 import * as signerLib from '../services/signer.js';
 import { getConfig } from '../api/config.js';
 import { open, parseEnvelope, seal, looksLikeEnvelope } from './envelope.js';
-import { normalize as normalizeCode } from './recoveryCode.js';
 import { indexedDbStore } from './storage.js';
 import {
-  VaultError, algOf, certificateFacts, jwkThumbprint, normalizeAddress, pkcs8DerFromPem,
+  VaultError, algOf, certificateFacts, jwkThumbprint, pkcs8DerFromPem,
   pkcs8PemFromDer, publicJwkOf, samePublic, toBytes, zero
 } from './util.js';
 
 export const KEYVAULT_DB = 'signerapp-keyvault-v2';
 export const KEYVAULT_STORE = 'keys';
-export const CHAIN_ENC_TYPE = 'ZX-RC-SCRYPT-A256GCM-v2';
-export const LEGACY_CHAIN_ENC_TYPE = 'AES-256-GCM';
 export const MIN_PASSPHRASE_LENGTH = 12;
-export const LEGACY_MESSAGE = 'Legacy record: its encryption key was derived from a wallet signature, so it cannot be opened here. Treat the key as exposed and rotate it.';
-export const LEGACY_FILE_MESSAGE = 'Legacy file, cannot be opened here; treat the key as exposed.';
+export const LEGACY_FILE_MESSAGE = 'This .vault.json is encrypted with a Vault Encryption Key: open it with "Load from Hard Drive" while logged in with the wallet that saved it.';
 
 const defaults = () => ({
   store: null,
@@ -272,7 +269,8 @@ export async function sealForFile(signer, { passphrase, org } = {}) {
 }
 
 /**
- * Opens a vault file. v1 files are refused with LEGACY_FILE_MESSAGE.
+ * Opens a passphrase vault file. His Vault-Key files are refused here with LEGACY_FILE_MESSAGE
+ * (the vault slice's openKeyFile opens them).
  * @returns {Promise<object>} a Signer
  */
 export async function openFromFile(text, passphrase) {
@@ -286,78 +284,5 @@ export async function openFromFile(text, passphrase) {
   }
   const der = await open(env, passphrase, fileAad(tp, alg));
   return signerFromDer(der, tp);
-}
-
-// ---------------------------------------------------------------------------------------------
-// CredentialsStorage backup (D7)
-
-function chainAad({ chainId, contract, owner, facts }) {
-  if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new VaultError('badChain', 'Invalid chain id');
-  return {
-    purpose: 'chain',
-    chainId,
-    contract: normalizeAddress(contract, 'contract address'),
-    owner: normalizeAddress(owner, 'owner address'),
-    certSha256: facts.certSha256,
-    jwkThumbprint: facts.jwkThumbprint,
-    keyType: facts.keyType
-  };
-}
-
-/**
- * Seals the certificate key for CredentialsStorage.setKey under a recovery code (D7).
- * @returns {Promise<{ encType: string, payloadJson: string, keyType: string }>}
- *   keyType is his third setKey argument (secp256r1 | secp384r1 | rsa).
- */
-export async function sealForChain(signer, { certPem, code, chainId, contract, owner } = {}) {
-  const facts = await checkSignerForCert(signer, certPem);
-  const normalized = normalizeCode(code);
-  const aad = chainAad({ chainId, contract, owner, facts });
-  const der = await pkcs8Of(signer);
-  try {
-    const envelope = await seal({ plaintext: der, kdf: { type: 'scrypt', passphraseOrCode: normalized }, aad });
-    return { encType: CHAIN_ENC_TYPE, payloadJson: JSON.stringify(envelope), keyType: facts.keyType };
-  } finally {
-    zero(der);
-  }
-}
-
-/** {keyData, encType, keyType} from getKey's result (object or [keyData, encType, keyType]). */
-export function chainRecordOf(record) {
-  if (Array.isArray(record)) return { keyData: record[0] ?? '', encType: record[1] ?? '', keyType: record[2] ?? '' };
-  return {
-    keyData: record?.keyData ?? record?.payloadJson ?? record?.payload ?? '',
-    encType: record?.encType ?? '',
-    keyType: record?.keyType ?? ''
-  };
-}
-
-/** 'none' | 'v2' | 'legacy' | 'unknown' for a CredentialsStorage record (no decryption). */
-export function classifyChainRecord(record) {
-  const { keyData, encType } = chainRecordOf(record);
-  if (!keyData && !encType) return 'none';
-  if (encType === CHAIN_ENC_TYPE) return 'v2';
-  if (String(encType).toUpperCase() === LEGACY_CHAIN_ENC_TYPE || (!encType && keyData)) return 'legacy';
-  return 'unknown';
-}
-
-/**
- * Opens a CredentialsStorage record with the recovery code. Legacy 'AES-256-GCM' records are
- * refused without any decryption attempt (J1, N-K5). The AAD must name this chain, contract,
- * owner and certificate (N-K3); the decrypted key must be the certificate's.
- * @returns {Promise<object>} a Signer
- */
-export async function openFromChain(record, { code, chainId, contract, owner, certPem } = {}) {
-  const kind = classifyChainRecord(record);
-  if (kind === 'none') throw new VaultError('noRecord', 'No key is stored for this address');
-  if (kind === 'legacy') throw new VaultError('legacyRecord', LEGACY_MESSAGE);
-  if (kind !== 'v2') throw new VaultError('unsupportedRecord', 'Unknown record format: not opened');
-  const facts = certificateFacts(certPem);
-  const normalized = normalizeCode(code);
-  const aad = chainAad({ chainId, contract, owner, facts });
-  const der = await open(chainRecordOf(record).keyData, normalized, aad);
-  const signer = await signerFromDer(der, facts.jwkThumbprint);
-  await checkSignerForCert(signer, certPem);
-  return signer;
 }
 

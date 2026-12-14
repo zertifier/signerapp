@@ -145,11 +145,17 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   // Guide 2: one set per domain in /.well-known/, never his docs/danube/ paths (F7).
   assert.ok(text.includes('https://yourcompany.com/.well-known/did.json'));
   assert.doesNotMatch(text, /docs\/danube|:docs:danube:/);
-  // Guide 3: no key derived from a signature (I1), the backup is public and permanent (D7).
-  assert.doesNotMatch(text, /Derived from Web3 Wallet Signature|signing the canonical string|Hello Gaia-x|"aes256"/i);
-  assert.match(text, /never derived from a wallet signature/);
-  assert.match(text, /public and permanent/);
-  assert.match(text, /treat those keys as exposed/);
+  // Guide 3 (owner's decision 2026-12-14, RESTORE-SPEC §2.4 OD1): his Vault Encryption Key from the
+  // login's wallet signature ("aes256"), his records open again, loaded at login; no recovery code,
+  // no "public and permanent" box and no "cannot be opened / exposed" text for his records.
+  assert.doesNotMatch(text, /Derived from Web3 Wallet Signature|signing the canonical string|Hello Gaia-x|exact same keypair/i);
+  assert.match(text, /Vault Encryption Key/);
+  assert.match(text, /signs "aes256" with its own key/);
+  assert.match(text, /Every later login with the same wallet reads it and loads it by itself/);
+  assert.match(text, /\.vault\.json file encrypted with your Vault Encryption Key/);
+  assert.doesNotMatch(text, /recovery code|never derived from a wallet signature|treat those keys as exposed|cannot be opened|passphrase/i);
+  const guide3 = text.slice(text.indexOf('1. Vault Encryption Key'), text.indexOf('Keystore File on Hard Drive (.vault.json)') + 400);
+  assert.doesNotMatch(guide3, /public and permanent/);
   // Guide 4 (D14, J8, J20): the Authority decides by default; the DAO only in DAO admission mode;
   // polls execute nothing; the Trezor is not a Gaia-X signing key.
   assert.match(text, /default admission mode/);

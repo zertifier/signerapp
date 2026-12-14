@@ -15,17 +15,46 @@ import DaoGovernanceView from './components/DaoGovernanceView';
 import HowToView from './components/HowToView';
 import LandingPage from './components/LandingPage';
 import { TxConfirmHost } from './components/common/TxConfirmModal.jsx';
+import { SESSION_SIGNATURE_ACTION } from './wallet/login';
 import { RefreshCw } from 'lucide-react';
 
 // View ids (Josep's, from b4): howto, keys, certificate, did, verifier, service, adhesion,
 // empower-x-adhesion, empower-x-governance, regenag-x-adhesion, regenag-x-governance, dao,
 // tokens, contract, dataprovider. The sidebar opens every one of them (D29).
+const NARROW_QUERY = '(max-width: 1023px)';
+
+/** True below 1024 px wide, where the sidebar becomes a drawer (index.css has the same breakpoint). */
+function useNarrowScreen() {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    && window.matchMedia(NARROW_QUERY).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia(NARROW_QUERY);
+    const onChange = () => setNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
 function App() {
   const {
     isWalletConnected, isPendingSignature, pendingAction, setIsPendingSignature, connectWallet,
     errorDetails, setErrorDetails, isVerifyingCredentialsOnStartup
   } = useApp();
   const [currentView, setCurrentView] = useState('howto');
+  // Phones and tablets: the sidebar is a drawer opened from the header's menu button.
+  const [navOpenRequested, setIsNavOpen] = useState(false);
+  const isNarrow = useNarrowScreen();
+  const isNavOpen = isNarrow && navOpenRequested; // widening the window closes the drawer
+  const goTo = (view) => { setCurrentView(view); setIsNavOpen(false); };
+
+  useEffect(() => {
+    if (!isNavOpen) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setIsNavOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isNavOpen]);
 
   // Catch unhandled runtime errors globally for real-time debugging
   useEffect(() => {
@@ -141,11 +170,22 @@ function App() {
         }
       >
         {/* Sidebar Navigation */}
-        <Sidebar currentView={currentView} setCurrentView={setCurrentView} />
+        <Sidebar
+          currentView={currentView}
+          setCurrentView={goTo}
+          isNarrow={isNarrow}
+          isOpen={isNavOpen}
+          onClose={() => setIsNavOpen(false)}
+        />
+        <div
+          className={`sidebar-backdrop${isNavOpen ? ' is-open' : ''}`}
+          onClick={() => setIsNavOpen(false)}
+          aria-hidden="true"
+        />
 
         {/* Main Content Area */}
         <main className="main-content">
-          <Header />
+          <Header onOpenNav={() => setIsNavOpen(true)} isNavOpen={isNavOpen} />
           {currentView === 'keys'         && <KeysView setCurrentView={setCurrentView} />}
           {currentView === 'certificate'  && <CertificateManagementView setCurrentView={setCurrentView} />}
           {currentView === 'did'          && <DidCredentialsView setCurrentView={setCurrentView} />}
@@ -241,7 +281,9 @@ function App() {
                   margin: 0
                 }}
               >
-                Please check your wallet and accept the request: {pendingAction || 'the pending request'}
+                {pendingAction === SESSION_SIGNATURE_ACTION
+                  ? 'Please check your MetaMask wallet and accept the signature request to unlock your identity.' // his login text (b4290ec App.jsx)
+                  : `Please check your wallet and accept the request: ${pendingAction || 'the pending request'}`}
               </p>
             </div>
 

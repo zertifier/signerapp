@@ -18,7 +18,7 @@ import {
   DATA_SPACE_LIST, PROPOSED_TYPE, approvalGate, checkKeyOf, checkRequest, latestRequestOf, makeKeyResolver,
   participantGate, registryAgreementMatches, rejectRequest, stripHex
 } from './dataspaces/adhesionChecks';
-import { styles } from './dataspaces/styles';
+import { linkTap, styles } from './dataspaces/styles';
 
 // P8 (wave 2): Josep's Data Spaces view (b4290ec DataSpaceAdhesionView.jsx) restored in place and
 // wired to the DataSpaceRegistry (§5.2, D14, D16, D17; §9.6 A1–A8):
@@ -352,13 +352,13 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       {/* ================================================================= */}
       {/* HERO & QUÈ VOLEM FER (status pill from the registry)              */}
       {/* ================================================================= */}
-      <div className="glass-panel" style={{ padding: '2rem 2.25rem', borderRadius: '24px', border: '1px solid rgba(139, 92, 246, 0.3)', display: 'flex', flexDirection: 'column', gap: '1.75rem', position: 'relative', overflow: 'hidden' }}>
+      <div className="glass-panel max-md:!px-4 max-md:!py-5 max-md:!gap-6" style={{ padding: '2rem 2.25rem', borderRadius: '24px', border: '1px solid rgba(139, 92, 246, 0.3)', display: 'flex', flexDirection: 'column', gap: '1.75rem', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'absolute', top: '-50px', right: '-50px', width: '220px', height: '220px', background: 'radial-gradient(circle, rgba(139, 92, 246, 0.15) 0%, transparent 70%)', pointerEvents: 'none' }} />
 
         {/* Top status pill: live only when the registry and the space are configured on-chain */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: live ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)', border: live ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)', color: live ? '#059669' : '#d97706', padding: '0.35rem 0.85rem', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: live ? '#10b981' : '#f59e0b', boxShadow: live ? '0 0 8px #10b981' : '0 0 8px #f59e0b' }} />
+          <div className="max-md:max-w-full max-lg:!text-[0.75rem]" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: live ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)', border: live ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)', color: live ? '#059669' : '#d97706', padding: '0.35rem 0.85rem', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <span className="max-lg:shrink-0" style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: live ? '#10b981' : '#f59e0b', boxShadow: live ? '0 0 8px #10b981' : '0 0 8px #f59e0b' }} />
             <span>
               {live
                 ? `Live on ${networkName} · ${selectedSpace?.name} registry`
@@ -370,17 +370,17 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </span>
           </div>
 
-          <span style={{ fontSize: '0.74rem', fontWeight: '700', color: 'hsl(var(--color-text-muted))', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+          <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', fontWeight: '700', color: 'hsl(var(--color-text-muted))', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
             <Globe size={13} style={{ color: '#06b6d4' }} /> Gaia-X Loire Architecture v24.06+
           </span>
         </div>
 
         {/* Headline */}
         <div>
-          <h1 style={{ fontSize: '2.1rem', fontWeight: '900', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
+          <h1 className="max-md:!text-[1.5rem] max-md:break-words" style={{ fontSize: '2.1rem', fontWeight: '900', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
             Data Spaces, Sovereign Adhesion & Decentralized Governance (DAO)
           </h1>
-          <p style={{ color: 'hsl(var(--color-text-secondary))', fontSize: '1rem', lineHeight: '1.55', marginTop: '0.5rem', maxWidth: '850px' }}>
+          <p className="max-md:!text-[0.92rem]" style={{ color: 'hsl(var(--color-text-secondary))', fontSize: '1rem', lineHeight: '1.55', marginTop: '0.5rem', maxWidth: '850px' }}>
             The federated framework for secure, sovereign industrial and agricultural data exchange. Below is the project vision, architectural goals, and how the end-to-end adhesion and governance system operates.
           </p>
         </div>
@@ -391,11 +391,11 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <Sparkles size={18} style={{ color: '#8b5cf6' }} /> Key Architecture Goals
           </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '1rem', marginTop: '0.35rem' }}>
+          <div className="max-md:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '1rem', marginTop: '0.35rem' }}>
             {/* Pillar 1 */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(2, 132, 199, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0284c7' }}>
+                <div className="max-lg:shrink-0" style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(2, 132, 199, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#0284c7' }}>
                   <ShieldCheck size={18} />
                 </div>
                 <h3 style={{ fontSize: '0.92rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
@@ -410,7 +410,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             {/* Pillar 2 */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
+                <div className="max-lg:shrink-0" style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#2563eb' }}>
                   <FileSignature size={18} />
                 </div>
                 <h3 style={{ fontSize: '0.92rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
@@ -425,7 +425,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             {/* Pillar 3 */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
+                <div className="max-lg:shrink-0" style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
                   <Award size={18} />
                 </div>
                 <h3 style={{ fontSize: '0.92rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
@@ -436,7 +436,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 The application is submitted to the <strong>Data Space Manager</strong> (Governing Authority / Zertifier SL), which holds initial governance (leadership model). The manager verifies compliance, co-signs the approval (<code>gx:DataSpaceGovernanceApproval</code>), and <strong>allocates DAO governance tokens to the new participant</strong>.
               </p>
               
-              <div style={{
+              <div className="max-lg:!text-[0.75rem]" style={{
                 marginTop: '0.35rem',
                 padding: '0.65rem 0.8rem',
                 borderRadius: '10px',
@@ -459,7 +459,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             {/* Pillar 4 */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'var(--bg-card-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(124, 58, 237, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7c3aed' }}>
+                <div className="max-lg:shrink-0" style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'rgba(124, 58, 237, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7c3aed' }}>
                   <Users size={18} />
                 </div>
                 <h3 style={{ fontSize: '0.92rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
@@ -479,12 +479,12 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <Database size={18} style={{ color: '#06b6d4' }} /> The Two Pilot Data Spaces
           </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+          <div className="max-md:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
             {/* EMPOWER-X */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'rgba(59, 130, 246, 0.05)', border: '1px solid rgba(59, 130, 246, 0.25)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div className="max-md:flex-wrap max-md:gap-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span className="mono-display" style={{ fontWeight: '900', fontSize: '1rem', color: '#2563eb' }}>EMPOWER-X</span>
-                <span style={{ fontSize: '0.68rem', fontWeight: '800', padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb' }}>ENERGY</span>
+                <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.68rem', fontWeight: '800', padding: '2px 8px', borderRadius: '6px', background: 'rgba(59, 130, 246, 0.15)', color: '#2563eb' }}>ENERGY</span>
               </div>
               <p style={{ fontSize: '0.8rem', lineHeight: '1.5', color: 'hsl(var(--color-text-secondary))', margin: 0 }}>
                 Data space designed for energy efficiency, predictive machinery monitoring, resource optimization, and energy sovereignty.
@@ -493,9 +493,9 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
             {/* REGENAG-X */}
             <div style={{ padding: '1.25rem', borderRadius: '16px', background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.25)', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div className="max-md:flex-wrap max-md:gap-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span className="mono-display" style={{ fontWeight: '900', fontSize: '1rem', color: '#10b981' }}>REGENAG-X</span>
-                <span style={{ fontSize: '0.68rem', fontWeight: '800', padding: '2px 8px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}>REGENERATIVE AGRICULTURE</span>
+                <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.68rem', fontWeight: '800', padding: '2px 8px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}>REGENERATIVE AGRICULTURE</span>
               </div>
               <p style={{ fontSize: '0.8rem', lineHeight: '1.5', color: 'hsl(var(--color-text-secondary))', margin: 0 }}>
                 Agri-food data space for regenerative farming practices, carbon footprint certification, end-to-end crop traceability, and photovoltaic solar surplus optimization.
@@ -510,23 +510,23 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <Clock size={18} style={{ color: '#f59e0b' }} /> Implementation Roadmap
           </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
+          <div className="max-md:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
             <div style={{ padding: '0.85rem 1rem', borderRadius: '12px', background: 'var(--bg-mono)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 1 · Available' : 'Phase 1 · Built, waiting for the registry'}</div>
+              <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 1 · Available' : 'Phase 1 · Built, waiting for the registry'}</div>
               <div style={{ fontWeight: '700', fontSize: '0.82rem', marginTop: '0.2rem' }}>W3C Credentials & Identity</div>
-              <p style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Digital adhesion contract signed with the certificate's key (P-256 / P-384 / RSA).</p>
+              <p className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Digital adhesion contract signed with the certificate's key (P-256 / P-384 / RSA).</p>
             </div>
 
             <div style={{ padding: '0.85rem 1rem', borderRadius: '12px', background: 'var(--bg-mono)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 2 · Deployed' : 'Phase 2 · Built, not deployed yet'}</div>
+              <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 2 · Deployed' : 'Phase 2 · Built, not deployed yet'}</div>
               <div style={{ fontWeight: '700', fontSize: '0.82rem', marginTop: '0.2rem' }}>Smart Contracts on Gnosis Chain</div>
-              <p style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Immutable on-chain registry and DAO voting contract with adhesion tokens.</p>
+              <p className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Immutable on-chain registry and DAO voting contract with adhesion tokens.</p>
             </div>
 
             <div style={{ padding: '0.85rem 1rem', borderRadius: '12px', background: 'var(--bg-mono)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#06b6d4', textTransform: 'uppercase' }}>Phase 3 · Planned</div>
+              <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', fontWeight: '800', color: '#06b6d4', textTransform: 'uppercase' }}>Phase 3 · Planned</div>
               <div style={{ fontWeight: '700', fontSize: '0.82rem', marginTop: '0.2rem' }}>Federated EDC Connectors</div>
-              <p style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Integration with Eclipse Dataspace Components and Gaia-X Digital Clearing House validation.</p>
+              <p className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Integration with Eclipse Dataspace Components and Gaia-X Digital Clearing House validation.</p>
             </div>
           </div>
         </div>
@@ -537,12 +537,13 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       {/* ================================================================= */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', animation: 'fadeIn 0.3s ease' }}>
           {/* Tabs */}
-          <div style={styles.tabContainer}>
+          <div className="max-md:!gap-1" style={styles.tabContainer}>
             <button
               onClick={() => {
                 setActiveTab('participant');
                 if (setCurrentView) setCurrentView(`${selectedSpaceId}-adhesion`);
               }}
+              className="max-md:flex-1 max-md:justify-center max-md:text-center max-md:!px-2 max-lg:min-h-[44px] max-lg:[&>svg]:shrink-0"
               style={{
                 ...styles.tabBtn,
                 ...(activeTab === 'participant' ? styles.tabBtnActive : {})
@@ -556,6 +557,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 setActiveTab('governance');
                 if (setCurrentView) setCurrentView(`${selectedSpaceId}-governance`);
               }}
+              className="max-md:flex-1 max-md:justify-center max-md:text-center max-md:!px-2 max-lg:min-h-[44px] max-lg:[&>svg]:shrink-0"
               style={{
                 ...styles.tabBtn,
                 ...(activeTab === 'governance' ? styles.tabBtnActive : {})
@@ -564,7 +566,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
               <ShieldCheck size={16} />
               <span>Zertifier Governance Portal</span>
               {pendingCount > 0 && (
-                <span style={styles.badgeCount}>
+                <span className="max-lg:shrink-0 max-lg:!text-[0.75rem] max-lg:!w-[18px] max-lg:!h-[18px]" style={styles.badgeCount}>
                   {pendingCount}
                 </span>
               )}
@@ -577,7 +579,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </div>
           )}
           {(chainErrors.adhesionRequests || chainErrors.adhesionSpaces || chainErrors.config) && (
-            <div role="alert" style={styles.dangerBox}>
+            <div role="alert" className="max-lg:[&>svg]:shrink-0 max-md:break-words" style={styles.dangerBox}>
               <AlertCircle size={16} />
               <span>{`The registry could not be read: ${[chainErrors.config, chainErrors.adhesionSpaces, chainErrors.adhesionRequests].filter(Boolean).join('; ')}`}</span>
             </div>
@@ -587,10 +589,10 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       {activeTab === 'participant' ? (
         <div style={styles.grid}>
           {/* Left Panel: Selector & Contract Document */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', flex: 1, minWidth: '320px' }}>
+          <div className="max-lg:!min-w-0" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', flex: 1, minWidth: '320px' }}>
             
             {/* Space of Data Selector */}
-            <div className="glass-panel" style={styles.card}>
+            <div className="glass-panel max-md:!p-4" style={styles.card}>
               <h3 style={styles.cardTitle}>1. Select the Data Space</h3>
               <div style={styles.selectorGrid}>
                 {displayedSpaces.map(space => (
@@ -616,20 +618,20 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </div>
 
             {/* Contract terms viewer */}
-            <div className="glass-panel" style={{ ...styles.card, flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
+            <div className="glass-panel max-md:!p-4" style={{ ...styles.card, flex: 1 }}>
+              <div className="max-md:flex-wrap max-md:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
                 <h3 style={{ ...styles.cardTitle, margin: 0 }}>2. Official Adhesion Contract</h3>
-                <span style={styles.legalStamp}>{agreement?.published ? 'PUBLISHED AGREEMENT' : 'NOT PUBLISHED'}</span>
+                <span className="max-lg:!text-[0.75rem]" style={styles.legalStamp}>{agreement?.published ? 'PUBLISHED AGREEMENT' : 'NOT PUBLISHED'}</span>
               </div>
 
               {agreement && !agreement.published && (
-                <div role="note" style={{ ...styles.warningBox, marginBottom: '1rem' }}>
+                <div role="note" className="max-lg:[&>svg]:shrink-0" style={{ ...styles.warningBox, marginBottom: '1rem' }}>
                   <AlertCircle size={18} />
                   <span>{agreement.notice || 'Not yet backed by a published agreement'}. The text below is the one you would sign; its SHA-256 covers it byte for byte.</span>
                 </div>
               )}
 
-              <div style={styles.contractViewer}>
+              <div className="max-md:!p-3" style={styles.contractViewer}>
                 {agreement?.published ? (
                   <div style={styles.contractText} data-agreement={selectedSpaceId}>
                     {agreement.paragraphs.map((text, i) => {
@@ -658,23 +660,23 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.25rem' }}>
                     <span style={{ fontWeight: '700', color: 'var(--color-text-secondary)' }}>Contract Digital Fingerprint (SHA-256 Hash):</span>
-                    <code style={{ color: '#06b6d4', fontFamily: 'var(--font-mono)', fontSize: '0.72rem', wordBreak: 'break-all' }}>
+                    <code className="max-lg:!text-[0.75rem]" style={{ color: '#06b6d4', fontFamily: 'var(--font-mono)', fontSize: '0.72rem', wordBreak: 'break-all' }}>
                       {agreement.sha256}
                     </code>
                   </div>
-                  <span style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
+                  <span className="max-lg:!text-[0.75rem]" style={{ display: 'block', fontSize: '0.7rem', color: 'var(--color-text-muted)', lineHeight: '1.4' }}>
                     {agreement.published
-                      ? <>* SHA-256 of the published agreement file (<a href={agreement.url} download style={{ color: '#06b6d4' }}>{agreement.url.split('/').pop()}</a>), recomputed in your browser before you sign. </>
+                      ? <>* SHA-256 of the published agreement file (<a href={agreement.url} download className="max-lg:py-[13px] max-lg:[overflow-wrap:anywhere]" style={{ color: '#06b6d4' }}>{agreement.url.split('/').pop()}</a>), recomputed in your browser before you sign. </>
                       : '* SHA-256 of the exact text shown above (UTF-8), recomputed in your browser before you sign. '}
                     Your adhesion credential, signed with your certificate&apos;s key, carries this hash (gx:adhesionTermsHash) to certify your acceptance of this text; the registry refuses a request whose hash differs from the one it pins.
                   </span>
-                  <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.72rem', fontWeight: '700' }}>
+                  <div role="status" className="max-lg:!text-[0.75rem]" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.72rem', fontWeight: '700' }}>
                     {agreementCheck.status === 'ok' && <span style={{ color: '#10b981' }}>{`Checked in your browser at ${new Date(agreementCheck.verifiedAt).toLocaleTimeString()}: the hash matches.`}</span>}
                     {agreementCheck.status === 'checking' && <span style={{ color: 'hsl(var(--color-text-muted))' }}>Checking the agreement in your browser…</span>}
                     {agreementCheck.status === 'failed' && (
                       <>
-                        <span style={{ color: '#ef4444' }}>{agreementCheck.error}</span>
-                        <button onClick={() => setAgreementRun(n => n + 1)} style={styles.miniBtn}>
+                        <span className="max-lg:break-words max-lg:[overflow-wrap:anywhere]" style={{ color: '#ef4444' }}>{agreementCheck.error}</span>
+                        <button onClick={() => setAgreementRun(n => n + 1)} className="max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]" style={styles.miniBtn}>
                           <RefreshCw size={11} />
                           <span>Check again</span>
                         </button>
@@ -683,7 +685,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     {chainSpace?.configured && (
                       registryAgreementMatches(chainSpace, agreement)
                         ? <span style={{ color: '#10b981' }}>The registry pins the same hash.</span>
-                        : <span style={{ color: '#ef4444' }}>{`The registry pins another hash (${stripHex(chainSpace.agreementSha256)}).`}</span>
+                        : <span className="max-lg:[overflow-wrap:anywhere]" style={{ color: '#ef4444' }}>{`The registry pins another hash (${stripHex(chainSpace.agreementSha256)}).`}</span>
                     )}
                   </div>
                 </div>
@@ -716,8 +718,8 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
           </div>
 
           {/* Right Panel: Active/History adhesions */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '380px', minWidth: '320px' }}>
-            <div className="glass-panel" style={styles.card}>
+          <div className="max-lg:!w-full max-lg:!min-w-0" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', width: '380px', minWidth: '320px' }}>
+            <div className="glass-panel max-md:!p-4" style={styles.card}>
               <h3 style={styles.cardTitle}>Your Adhesion Contracts</h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '1rem' }}>
                 List of requests sent from this address.
@@ -733,33 +735,34 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   myRequests
                     .map(req => (
                       <div key={req.id} style={styles.historyCard}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                          <div>
+                        <div className="max-md:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                          <div className="max-md:min-w-0">
                             <span style={styles.historySpaceName}>{NAME_OF[req.spaceName] || req.spaceName}</span>
-                            <span style={styles.historyTime}>{`Request #${req.id} · ${dateOf(req.createdAt) ? `${dateOf(req.createdAt)} · ` : ''}block ${req.requested?.blockNumber ?? '?'}`}</span>
+                            <span className="max-lg:!text-[0.75rem]" style={styles.historyTime}>{`Request #${req.id} · ${dateOf(req.createdAt) ? `${dateOf(req.createdAt)} · ` : ''}block ${req.requested?.blockNumber ?? '?'}`}</span>
                           </div>
-                          <span style={{
+                          <span className="max-lg:shrink-0 max-lg:!text-[0.75rem]" style={{
                             ...styles.statusBadge,
                             ...statusLook(req.status)
                           }}>
                             {req.status.toUpperCase()}
                           </span>
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
-                          <strong>Contract Hash:</strong> <code style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#06b6d4' }}>{termsHashOf(req).substring(0, 16)}...</code>
+                        <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
+                          <strong>Contract Hash:</strong> <code className="max-lg:!text-[0.75rem]" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: '#06b6d4' }}>{termsHashOf(req).substring(0, 16)}...</code>
                         </div>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
+                        <div className="max-lg:relative max-lg:z-[1]" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem' }}>
                           <CredentialCheckBadge check={checkOf(req)?.adhesion} label="adhesion credential" onRetry={recheck} />
                           <CredentialCheckBadge check={checkOf(req)?.approval} label="approval credential" onRetry={recheck} />
                         </div>
                         {req.requested?.transactionHash && (
-                          <div style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
+                          <div className={`max-lg:!text-[0.75rem] ${linkTap}`} style={{ fontSize: '0.68rem', color: 'var(--color-text-muted)' }}>
                             Tx: <ExplorerLink chainId={chainId} tx={req.requested.transactionHash} />
                           </div>
                         )}
-                        <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem' }}>
+                        <div className="max-md:flex-wrap" style={{ display: 'flex', gap: '0.4rem', marginTop: '0.75rem' }}>
                           <button
                             onClick={() => handleOpenJsonViewer(req, 'adhesion')}
+                            className="max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
                             style={styles.miniBtn}
                             title="View Contract VC"
                           >
@@ -769,6 +772,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                           {req.govApprovalVC && (
                             <button
                               onClick={() => handleOpenJsonViewer(req, 'approval')}
+                              className="max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
                               style={{ ...styles.miniBtn, borderColor: 'rgba(6, 182, 212, 0.3)', color: '#06b6d4' }}
                               title="View Zertifier Approval VC"
                             >
@@ -790,7 +794,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
           {!registryConfigured ? (
             <ContractNotConfigured name="DataSpaceRegistry" chainId={chainId} />
           ) : (
-          <div className="glass-panel" style={styles.card}>
+          <div className="glass-panel max-md:!p-4" style={styles.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
               <div>
                 <h3 style={{ ...styles.cardTitle, margin: 0 }}>Zertifier Data Space Governance</h3>
@@ -808,7 +812,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </div>
 
             {/* Governance rule of this space, from the registry */}
-            <div style={{
+            <div className={linkTap} style={{
               background: 'rgba(6, 182, 212, 0.04)',
               border: '1px solid rgba(6, 182, 212, 0.15)',
               borderRadius: '8px',
@@ -832,7 +836,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     an Admission proposal on the DAO page approves or rejects each request, and the registry mints the DAO token on approval.
                     {' '}
                     {setCurrentView && (
-                      <button onClick={() => setCurrentView('dao')} style={{ ...styles.miniBtn, display: 'inline-flex', marginLeft: '0.25rem' }}>
+                      <button onClick={() => setCurrentView('dao')} className="max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]" style={{ ...styles.miniBtn, display: 'inline-flex', marginLeft: '0.25rem' }}>
                         <Users size={11} />
                         <span>Open the DAO page</span>
                       </button>
@@ -842,7 +846,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   <span>
                     Any participant can sign and send an adhesion contract, but only the Governance Authority of this space (account{' '}
                     <ExplorerLink chainId={chainId} address={chainSpace.authority} />
-                    {chainSpace.authorityDid ? <>{', accredited DID '}<strong>{chainSpace.authorityDid}</strong></> : null}) can formally approve and co-sign
+                    {chainSpace.authorityDid ? <>{', accredited DID '}<strong className="max-lg:[overflow-wrap:anywhere]">{chainSpace.authorityDid}</strong></> : null}) can formally approve and co-sign
                     adhesion requests. {chainSpace.authorityDid
                       ? "Its approval credential is signed with the Authority's own certificate key; "
                       : ''}
@@ -853,8 +857,8 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     another smart account (an EIP-7702-delegated EOA too). The connected authority
                     itself decides from its wallet, so the toggle is for the Safe's other signers. */}
                 {safeAuthority && !isAuthority && chainSpace?.mode !== 'Dao' && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'hsl(var(--color-text-secondary))', fontSize: '0.76rem', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={safeSigner} onChange={(e) => setSafeSigner(e.target.checked)} />
+                  <label className="max-lg:!items-start" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: 'hsl(var(--color-text-secondary))', fontSize: '0.76rem', cursor: 'pointer' }}>
+                    <input type="checkbox" checked={safeSigner} onChange={(e) => setSafeSigner(e.target.checked)} className="max-lg:shrink-0 max-lg:h-5 max-lg:w-5 max-lg:mt-0.5" />
                     <span>
                       The Authority is a contract account (a Safe or another smart account). If it is a Safe: I am a signer of the authority Safe:
                       prepare each decision as a Safe transaction file (Download Safe transaction) to load in the Safe&apos;s Transaction Builder.
@@ -866,27 +870,27 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </div>
 
             {governanceResult.tx?.hash && (
-              <div role="status" style={{ marginBottom: '1rem', fontSize: '0.78rem', color: '#10b981' }}>
+              <div role="status" className={`max-lg:[overflow-wrap:anywhere] ${linkTap}`} style={{ marginBottom: '1rem', fontSize: '0.78rem', color: '#10b981' }}>
                 {governanceResult.tx.label}: <ExplorerLink chainId={chainId} tx={governanceResult.tx.hash} />
               </div>
             )}
             {governanceResult.notice && (
-              <div role="status" style={{ marginBottom: '1rem', fontSize: '0.78rem', color: '#06b6d4', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <div role="status" className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={{ marginBottom: '1rem', fontSize: '0.78rem', color: '#06b6d4', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                 <Download size={14} />
                 <span>{governanceResult.notice}</span>
               </div>
             )}
             {governanceResult.error && (
-              <div role="alert" style={{ ...styles.dangerBox, marginBottom: '1rem' }}>
+              <div role="alert" className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={{ ...styles.dangerBox, marginBottom: '1rem' }}>
                 <XCircle size={16} />
                 <span>{governanceResult.error}</span>
               </div>
             )}
 
             {/* Request Queue Table */}
-            <div style={{ overflowX: 'auto' }}>
+            <div className="max-w-full" style={{ overflowX: 'auto' }}>
               {spaceRequests.length === 0 ? (
-                <div style={{ ...styles.emptyState, padding: '4rem' }}>
+                <div className="max-md:!px-2 max-md:!py-8" style={{ ...styles.emptyState, padding: '4rem' }}>
                   <ShieldCheck size={36} style={{ color: 'var(--color-text-muted)', marginBottom: '0.75rem' }} />
                   <span style={{ fontSize: '0.9rem', color: 'var(--color-text-primary)', fontWeight: '700' }}>There are no adhesion requests in this space</span>
                   <p style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
@@ -894,8 +898,8 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   </p>
                 </div>
               ) : (
-                <table style={styles.table}>
-                  <thead>
+                <table className="max-lg:block" style={styles.table}>
+                  <thead className="max-lg:sr-only">
                     <tr>
                       <th style={styles.th}>Participant (DID)</th>
                       <th style={styles.th}>Data Space</th>
@@ -904,38 +908,38 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                       <th style={styles.th}>Approval Actions</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="max-lg:block">
                     {spaceRequests.map((req) => (
-                      <tr key={req.id} style={styles.tr}>
-                        <td style={styles.td}>
+                      <tr key={req.id} className="max-lg:block max-lg:py-3" style={styles.tr}>
+                        <td className="max-lg:block max-lg:!px-0 max-lg:!py-1.5" style={styles.td}>
                           <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={styles.tableDid} title={req.participantDid || ''}>{req.participantDid || '(no DID in the credential)'}</span>
-                            <span style={styles.tableAddress}>{req.participantAddress}</span>
+                            <span className="max-lg:!max-w-full max-lg:!whitespace-normal max-lg:break-all" style={styles.tableDid} title={req.participantDid || ''}>{req.participantDid || '(no DID in the credential)'}</span>
+                            <span className="max-lg:break-all max-lg:!text-[0.75rem]" style={styles.tableAddress}>{req.participantAddress}</span>
                           </div>
                         </td>
-                        <td style={styles.td}>
+                        <td className="max-lg:block max-lg:!px-0 max-lg:!py-1.5" style={styles.td}>
                           <span style={styles.tableSpaceName}>{NAME_OF[req.spaceName] || req.spaceName}</span>
-                          <span style={{ display: 'block', fontSize: '0.68rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.2rem' }} title="SHA-256 hash of the official adhesion contract text">
+                          <span className="max-lg:!text-[0.75rem]" style={{ display: 'block', fontSize: '0.68rem', color: 'var(--color-text-muted)', fontFamily: 'var(--font-mono)', marginTop: '0.2rem' }} title="SHA-256 hash of the official adhesion contract text">
                             Contract Hash: {termsHashOf(req).substring(0, 16)}...
                           </span>
                         </td>
-                        <td style={styles.td}>
+                        <td className="max-lg:block max-lg:!px-0 max-lg:!py-1.5" style={styles.td}>
                           {dateOf(req.createdAt) ? (
                             <>
                               <span style={styles.tableTime}>{dateOf(req.createdAt)}</span>
-                              <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Block #${req.requested?.blockNumber ?? '?'}`}</span>
+                              <span className="max-lg:!text-[0.75rem]" style={{ display: 'block', fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Block #${req.requested?.blockNumber ?? '?'}`}</span>
                             </>
                           ) : (
                             <span style={styles.tableTime}>{`#${req.requested?.blockNumber ?? '?'}`}</span>
                           )}
                           {req.requested?.transactionHash && (
-                            <span style={{ display: 'block', fontSize: '0.66rem', maxWidth: '140px' }}>
+                            <span className={`max-lg:!max-w-full max-lg:!text-[0.75rem] ${linkTap}`} style={{ display: 'block', fontSize: '0.66rem', maxWidth: '140px' }}>
                               <ExplorerLink chainId={chainId} tx={req.requested.transactionHash} />
                             </span>
                           )}
                         </td>
-                        <td style={styles.td}>
-                          <span style={{
+                        <td className="max-lg:block max-lg:!px-0 max-lg:!py-1.5" style={styles.td}>
+                          <span className="max-lg:!text-[0.75rem]" style={{
                             ...styles.statusBadge,
                             ...statusLook(req.status)
                           }}>
@@ -944,11 +948,11 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.35rem' }}>
                             <CredentialCheckBadge check={checkOf(req)?.adhesion} label="adhesion" onRetry={recheck} />
                             <CredentialCheckBadge check={checkOf(req)?.approval} label="approval" onRetry={recheck} />
-                            {req.status !== 'Pending' && dateOf(req.decidedAt) && <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Decided ${dateOf(req.decidedAt)}`}</span>}
-                            {req.reason && <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Reason: ${req.reason}`}</span>}
+                            {req.status !== 'Pending' && dateOf(req.decidedAt) && <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Decided ${dateOf(req.decidedAt)}`}</span>}
+                            {req.reason && <span className="max-md:break-words max-lg:!text-[0.75rem]" style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Reason: ${req.reason}`}</span>}
                           </div>
                         </td>
-                        <td style={styles.td}>
+                        <td className="max-lg:block max-lg:!px-0 max-lg:!py-1.5" style={styles.td}>
                           <GovernanceActions
                             request={req}
                             gate={gateFor(req)}
@@ -977,14 +981,14 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       {viewingRequest && (
         <div style={styles.modalOverlay} onClick={() => setViewingRequest(null)}>
           <div 
-            className="glass-panel" 
+            className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-lg:overflow-y-auto max-md:!p-4" 
             style={styles.modalContent} 
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem', marginBottom: '1rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{
+            <div className="max-md:!items-start max-md:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem', marginBottom: '1rem' }}>
+              <div className="max-md:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div className="max-lg:shrink-0" style={{
                   width: '36px', height: '36px', borderRadius: '50%',
                   background: viewingVCType === 'approval' ? 'rgba(6,182,212,0.1)' : 'rgba(139,92,246,0.1)',
                   border: viewingVCType === 'approval' ? '1px solid rgba(6,182,212,0.2)' : '1px solid rgba(139,92,246,0.2)',
@@ -992,15 +996,15 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 }}>
                   {viewingVCType === 'approval' ? <Award size={18} style={{ color: '#06b6d4' }} /> : <FileCode size={18} style={{ color: 'hsl(var(--color-primary))' }} />}
                 </div>
-                <div>
-                  <h3 style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
+                <div className="max-md:min-w-0">
+                  <h3 className="max-md:!text-[1.05rem]" style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
                     {viewingVCType === 'approval' ? 'Verifiable Credential of Approval' : 'Verifiable Credential of Adhesion'}
                   </h3>
-                  <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', display: 'block' }}>
+                  <span className="max-md:break-all" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', display: 'block' }}>
                     {`Issued by: ${viewingRecord?.payload?.issuer || '(no issuer)'}`}
                   </span>
                   <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.3rem' }}>
-                    <span style={{ fontSize: '0.64rem', fontWeight: '800', padding: '0.12rem 0.45rem', borderRadius: '4px', color: '#d97706', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
+                    <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.64rem', fontWeight: '800', padding: '0.12rem 0.45rem', borderRadius: '4px', color: '#d97706', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)' }}>
                       {PROPOSED_TYPE}
                     </span>
                     <CredentialCheckBadge check={viewingCheck} label={viewingVCType === 'approval' ? 'approval credential' : 'adhesion credential'} onRetry={recheck} />
@@ -1009,6 +1013,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
               </div>
               <button 
                 onClick={() => setViewingRequest(null)}
+                className="max-lg:shrink-0 max-lg:min-h-[40px] max-lg:min-w-[40px] max-md:justify-center"
                 style={{ background: 'transparent', border: 'none', color: 'hsl(var(--color-text-muted))', cursor: 'pointer', padding: '0.25rem', display: 'flex', alignItems: 'center' }}
               >
                 <XCircle size={18} />
@@ -1018,7 +1023,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             {/* Modal Body / Code viewer */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {(viewingCheck?.status === 'invalid' || viewingCheck?.status === 'unverified') && (
-                <div role="alert" style={styles.dangerBox}>
+                <div role="alert" className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={styles.dangerBox}>
                   <XCircle size={16} />
                   <span>{`Not counted${viewingCheck.status === 'unverified' ? ' (could not be checked)' : ''}: ${viewingCheck.error}`}</span>
                 </div>
@@ -1027,10 +1032,10 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '600' }}>
                   W3C VERIFIABLE CREDENTIAL FORMAT (JSON-LD)
                 </span>
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div className="max-md:flex-wrap" style={{ display: 'flex', gap: '0.4rem' }}>
                   <button
                     onClick={() => copyToClipboard(JSON.stringify(viewingRecord?.payload ?? null, null, 2))}
-                    className="btn-secondary"
+                    className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                     style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
                   >
                     {copiedVC ? <Check size={12} style={{ color: '#10b981' }} /> : <Copy size={12} />}
@@ -1039,7 +1044,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   {viewingRecord?.jwt && (
                     <button
                       onClick={() => copyToClipboard(viewingRecord.jwt)}
-                      className="btn-secondary"
+                      className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                       style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
                     >
                       <Copy size={12} />
@@ -1049,11 +1054,11 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 </div>
               </div>
 
-              <pre style={styles.codeBlock} className="mono-display">
+              <pre style={styles.codeBlock} className="mono-display max-w-full max-md:!max-h-[45dvh]">
                 {JSON.stringify(viewingRecord?.payload ?? null, null, 2)}
               </pre>
 
-              <div style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', lineHeight: '1.45', wordBreak: 'break-all' }}>
+              <div className={`max-lg:!text-[0.75rem] ${linkTap}`} style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', lineHeight: '1.45', wordBreak: 'break-all' }}>
                 {viewingRecord?.header?.alg && <span style={{ display: 'block' }}>{`Signed ${viewingRecord.header.alg} with ${viewingRecord.header.kid}`}</span>}
                 {viewingRecord?.sha256 && (
                   <span style={{ display: 'block' }}>
@@ -1073,7 +1078,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-color)', paddingTop: '1rem', marginTop: '1.25rem' }}>
               <button
                 type="button"
-                className="btn-secondary"
+                className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
                 onClick={() => setViewingRequest(null)}
                 style={{ padding: '0.5rem 1.25rem', fontSize: '0.82rem' }}
               >

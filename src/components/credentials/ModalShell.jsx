@@ -17,14 +17,16 @@ export default function ModalShell({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        // Phones and tablets: the frame fits the screen and the body scrolls inside it.
+        className="max-sm:!w-[calc(100vw-2rem)] max-sm:!max-w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh]"
         style={{ ...modalStyles.modalContent, ...contentStyle }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={modalStyles.modalHeader}>
+        <div className="max-sm:!px-4 max-sm:!py-3 max-lg:gap-2" style={modalStyles.modalHeader}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
             {icon && headerIconBox && <div style={modalStyles.iconBox}>{icon}</div>}
             <div style={{ minWidth: 0 }}>
-              <h3 id={labelledBy} style={{ ...modalStyles.modalTitle, margin: 0 }}>
+              <h3 id={labelledBy} className="max-sm:!text-[1.05rem]" style={{ ...modalStyles.modalTitle, margin: 0 }}>
                 {icon && !headerIconBox && icon}
                 {title}
               </h3>
@@ -35,8 +37,8 @@ export default function ModalShell({
             <button type="button" style={modalStyles.modalCloseBtn} onClick={onClose} aria-label="Close">×</button>
           )}
         </div>
-        <div style={{ ...modalStyles.modalBody, ...bodyStyle }}>{children}</div>
-        {footer && <div style={modalStyles.modalFooter}>{footer}</div>}
+        <div className="max-lg:min-h-0 max-lg:!max-h-none max-lg:flex-1 max-sm:!p-4" style={{ ...modalStyles.modalBody, ...bodyStyle }}>{children}</div>
+        {footer && <div className="max-sm:flex-wrap max-sm:!px-4 max-sm:!py-3" style={modalStyles.modalFooter}>{footer}</div>}
       </div>
     </div>
   );

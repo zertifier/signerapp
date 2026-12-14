@@ -60,6 +60,16 @@ test('pills from real state: brand, chain, + MetaMask, gas (4 decimals), method,
   assert.doesNotMatch(text, /Wrong network/);
 });
 
+test('a key loaded on the Keys page (his "Smart Contract" key at login) without its certificate is shown as such', () => {
+  const slices = (vault) => ({ slices: { vault } });
+  const noCert = textOf(renderWithApp(h(Header), { ...base, didWeb: null, ...slices({ hasGaiaKey: true, alg: 'ES384', keySource: 'chain' }) }));
+  assert.match(noCert, /ES384 key loaded \(Smart Contract\), no matching certificate/);
+  assert.doesNotMatch(noCert, /No signing key loaded/);
+  const otherCert = textOf(renderWithApp(h(Header), { ...base, x509Cert: { content: 'PEM' }, ...slices({ hasGaiaKey: true, alg: 'ES256', keySource: 'imported' }) }));
+  assert.match(otherCert, /ES256 key loaded, not this certificate's key/);
+  assert.match(textOf(renderWithApp(h(Header), { ...base, ...slices({ hasGaiaKey: false }) })), /No signing key loaded/);
+});
+
 test('a balance not read yet is "—", never a made-up 0.0000 (I10); extension login shows the browser wallet balance', () => {
   assert.match(textOf(renderWithApp(h(Header), { ...base, childXDaiBalance: null })), /Gas: — xDAI/);
   const ext = textOf(renderWithApp(h(Header), { ...base, walletType: 'metamask', xDaiBalance: '2', childXDaiBalance: '9' }));

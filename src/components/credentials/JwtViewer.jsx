@@ -83,7 +83,7 @@ export default function JwtViewer({ title, jwt = null, json = null, fileName = '
             <span style={{ fontWeight: '700', color: '#0284c7' }}>JSON credential with its proof (no JWT)</span>
             <button type="button" onClick={() => copy(jsonText, 'JSON')} style={styles.copyBtn('#06b6d4')}>Copiar JSON</button>
           </div>
-          <pre style={{ ...styles.pre('#a78bfa', '#c4b5fd'), maxHeight: '60vh', overflowY: 'auto' }}>{jsonText}</pre>
+          <pre className="max-lg:!whitespace-pre-wrap max-lg:[overflow-wrap:anywhere] max-lg:max-w-full" style={{ ...styles.pre('#a78bfa', '#c4b5fd'), maxHeight: '60vh', overflowY: 'auto' }}>{jsonText}</pre>
         </div>
       )}
 
@@ -91,7 +91,7 @@ export default function JwtViewer({ title, jwt = null, json = null, fileName = '
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           {/* Header info */}
           <div style={styles.infoBar}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <FileCode size={16} style={{ color: '#0284c7' }} />
               <span style={{ fontWeight: '700', color: '#0284c7' }}>Format VC-JWT (3 parts: Capçalera • Payload • Signatura)</span>
             </div>
@@ -109,7 +109,7 @@ export default function JwtViewer({ title, jwt = null, json = null, fileName = '
               <span style={styles.partLabel('#06b6d4')}><span style={styles.partTag('6, 182, 212')}>PART 1</span>Capçalera (Header)</span>
               <button type="button" onClick={() => copy(vcJwt.header, 'Header')} style={styles.copyBtn('#06b6d4')}>Copiar Header</button>
             </div>
-            <pre style={styles.pre('#06b6d4', '#67e8f9')}>{JSON.stringify(vcJwt.header, null, 2)}</pre>
+            <pre className="max-lg:!whitespace-pre-wrap max-lg:[overflow-wrap:anywhere] max-lg:max-w-full" style={styles.pre('#06b6d4', '#67e8f9')}>{JSON.stringify(vcJwt.header, null, 2)}</pre>
           </div>
 
           {/* Part 2: Payload */}
@@ -118,7 +118,7 @@ export default function JwtViewer({ title, jwt = null, json = null, fileName = '
               <span style={styles.partLabel('#a78bfa')}><span style={styles.partTag('167, 139, 250')}>PART 2</span>Contingut de la Credencial (Payload)</span>
               <button type="button" onClick={() => copy(vcJwt.payload, 'Payload')} style={styles.copyBtn('#a78bfa')}>Copiar Payload</button>
             </div>
-            <pre style={{ ...styles.pre('#a78bfa', '#c4b5fd'), whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{JSON.stringify(vcJwt.payload, null, 2)}</pre>
+            <pre className="max-lg:[overflow-wrap:anywhere]" style={{ ...styles.pre('#a78bfa', '#c4b5fd'), whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{JSON.stringify(vcJwt.payload, null, 2)}</pre>
           </div>
 
           <EnvelopedCredentials payload={vcJwt.payload} />

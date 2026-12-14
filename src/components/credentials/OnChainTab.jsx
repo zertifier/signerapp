@@ -117,7 +117,7 @@ export default function OnChainTab({
           </select>
         </div>
 
-        <label style={styles.tick}>
+        <label className="max-lg:min-h-10" style={styles.tick}>
           <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
           <span>I understand this record is public and permanent on Gnosis Chain (chain {chainId}) and contains no personal data.</span>
         </label>
@@ -155,11 +155,11 @@ export default function OnChainTab({
             {registered.map(r => {
               const match = credentials.find(c => c.jwt && hashKeyOf(c.jwt) === r.hashKey);
               return (
-                <li key={r.hashKey} style={styles.row}>
+                <li key={r.hashKey} className="max-sm:flex-wrap" style={styles.row}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem', minWidth: 0 }}>
                     <strong style={{ fontSize: '0.78rem' }}>{match ? match.fileName : 'Unknown credential (not in the published set)'}</strong>
                     <code style={styles.mono}>{r.hashKey}</code>
-                    <span style={styles.hint}>{r.ipfsCID} · {ENCRYPTION[r.encryption] ?? r.encryption}{r.blockNumber ? ` · block ${r.blockNumber}` : ''}</span>
+                    <span className="max-lg:[overflow-wrap:anywhere]" style={styles.hint}>{r.ipfsCID} · {ENCRYPTION[r.encryption] ?? r.encryption}{r.blockNumber ? ` · block ${r.blockNumber}` : ''}</span>
                     {r.transactionHash && <span style={styles.hint}><ExplorerLink chainId={chainId} tx={r.transactionHash} /></span>}
                   </div>
                   {onDelete && (

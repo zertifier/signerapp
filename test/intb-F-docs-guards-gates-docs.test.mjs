@@ -73,8 +73,9 @@ test('RESTORE-SPEC §3.3/§3.4/§3.5/§3.6/§3.7: interfaces recorded as built',
   assert.match(spec, /expectedVcIds\?, complianceVcId\?, allowMissing=false/);
   assert.match(spec, /markCredentialSetPublished/);
   assert.match(spec, /F4 actual shapes \(compat binds `certPem`/);
-  assert.match(spec, /36 chars \(32 data \+ 4 checksum\)/);
-  assert.match(spec, /format\(input\): string/);
+  // The recovery code (§3.5 recoveryCode.js) was removed by the owner on 2026-12-14 (§2.4 OD1).
+  assert.doesNotMatch(spec, /36 chars \(32 data \+ 4 checksum\)|recoveryCode\.js/);
+  assert.match(spec, /sealForSession\(owner, text\)/);
   assert.match(spec, /probe:\{providerNodes:Array<\{id, name\}>\}/);
   assert.match(spec, /\{sent:false, mailto:string\|null, status:502\|503\}/);
   assert.match(spec, /requestTx\(spaceId, adhesionJwt, agreementSha256\)/);
@@ -138,5 +139,7 @@ test('RESTORE-SPEC §2, §5.3, §9, §10: decisions and flags recorded', () => {
   assert.match(rowOf(spec, 'D30'), /src\/api\/ens\.js/);
   assert.match(spec, /`publish`: `client_max_body_size 1m`, `fastcgi_read_timeout 55s`/);
   assert.doesNotMatch(spec, /fastcgi_read_timeout 90s/);
-  assert.match(spec, /the UTF-8 bytes of the 36 upper-case\s+Crockford characters/);
+  // §6.2 is his CredentialsStorage record since 2026-12-14 (§2.4 OD1), not the recovery code.
+  assert.match(spec, /### 6\.2 His CredentialsStorage record and \.vault\.json/);
+  assert.match(rowOf(spec, 'OD1'), /Exactly his original/);
 });

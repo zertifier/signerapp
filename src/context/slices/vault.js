@@ -1,5 +1,7 @@
 // Vault slice (§3.2, §3.5, D4-D10): the certificate's signing key held in this tab, the
-// IndexedDB key vault, the passkey wallet and the on-chain recovery-code backup. Owner: F4.
+// IndexedDB key vault, the passkey wallet, and Josep's CredentialsStorage records and .vault.json
+// files encrypted with the wallet's AES key (owner's decision 2026-12-14, D7; src/vault/chainKey.js).
+// Owner: F4.
 //
 // Never in this object: a private key, PEM private key, CryptoKey or secret (I8). The key lives in
 // the controller's closure; signing goes through getSigner(), which returns a Signer (§3.4) or null.
@@ -9,20 +11,19 @@
 //   { hasGaiaKey, gaiaKeyPem /* public key PEM */, gaiaPublicJwk, mode: 'tab'|'wrapped'|'device',
 //     entries: KeyEntry[], prfAvailable, getSigner(): Signer|null,
 //     generateGaiaKey(alg), importGaiaKey(pem|jwk), exportVault(passphrase, {org?, certPem?}), importVault(file, passphrase),
-//     saveKeyToChain({certPem, confirmation:{indices, answers}, acknowledged:true, code?}),
-//     recoverKeyFromChain(code, {certPem, owner?}), deleteKeyFromChain(), revealKey(confirmText),
+//     saveKeyToChain(), recoverKeyFromChain({owner?}), deleteKeyFromChain(), revealKey(confirmText),
+//     exportKeyFile(), openKeyFile(file), keyFileKind(text), vaultKeyReady(), autoLoadFromChain(owner),
 //     createPasskeyWallet({kind}), unlockPasskeyWallet({kind}),
 //   plus: alg, jwkThumbprint, keySource, extractable, protection, protectionLabel, revealConfirmation,
 //     passkeyWallets, platformAuthenticatorAvailable, deviceVaultAvailable, passkeyWalletNotice,
 //     loadSigner(signer, {source}), clearKey(), passphraseStrength(p), storeInVault({certPem, passphrase}|{certPem, passkey:true}),
 //     storeDeviceKey({certPem}), unlockFromVault(entryId, {passphrase}), removeFromVault(entryId), refreshVault(),
-//     entriesFor(certPem), newRecoveryCode(), recoveryConfirmationGroups(), checkRecoveryConfirmation(code, indices, answers),
-//     normalizeRecoveryCode(code), formatRecoveryCode(code), chainBackupOwner(), readChainBackup({owner}),
+//     entriesFor(certPem), chainBackupOwner(), chainNotice /* short text after the login's auto-load, or null */,
 //     passkeyLogin({kind, confirmCreate?}), exportPasskeyWallet(password), removePasskeyWallet(credentialId) }
 //
-// The functions that need the certificate (saveKeyToChain, recoverKeyFromChain, storeInVault,
-// storeDeviceKey, entriesFor; exportVault for the file name) take it as `certPem`: this slice does not
-// see the gaiax slice, so compat.js binds gaiax's certificate (.cr/F4.md).
+// The functions that need the certificate (storeInVault, storeDeviceKey, entriesFor; exportVault for
+// the file name) take it as `certPem`: this slice does not see the gaiax slice, so compat.js binds
+// gaiax's certificate (.cr/F4.md). His records are not bound to a certificate (as in his signer).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import * as signerLib from '../../services/signer.js';
 import { getConfig } from '../../api/config.js';
@@ -32,7 +33,8 @@ import { accountsFor } from '../../wallet/evm.js';
 import * as keyVaultLib from '../../vault/keyVault.js';
 import * as walletVaultLib from '../../vault/walletVault.js';
 import * as passkeyLib from '../../vault/passkey.js';
-import * as recoveryLib from '../../vault/recoveryCode.js';
+import * as chainKeyLib from '../../vault/chainKey.js';
+import { looksLikeEnvelope } from '../../vault/envelope.js';
 import { parseCertificateChainToJson, parseLeafCertificate } from '../../services/crypto.js';
 import { passphraseStrength } from '../../vault/passphrase.js';
 import { toPkcs8Pem } from '../../vault/keyImport.js';
@@ -62,6 +64,7 @@ const EMPTY_KEY = Object.freeze({
 
 const INITIAL = Object.freeze({
   ...EMPTY_KEY,
+  chainNotice: null,
   entries: Object.freeze([]),
   passkeyWallets: Object.freeze([]),
   prfAvailable: false,
@@ -99,15 +102,15 @@ const passkeyAttachment = (opts) => (opts?.kind === 'tpm' || opts?.attachment ==
 
 /**
  * The slice's state and actions outside React (testable without a renderer).
- * @param {object} [overrides] replaces any dependency: keyVault, walletVault, passkey, recovery,
- *   signers, getConfig, credentialsStorage, contractAddress, runTx, accountsFor, origin
+ * @param {object} [overrides] replaces any dependency: keyVault, walletVault, passkey, chainKey,
+ *   signers, getConfig, credentialsStorage, contractAddress, runTx, accountsFor, origin, now
  */
 export function createVaultController(overrides = {}) {
   const d = {
     keyVault: keyVaultLib,
     walletVault: walletVaultLib,
     passkey: passkeyLib,
-    recovery: recoveryLib,
+    chainKey: chainKeyLib,
     signers: signerLib,
     getConfig,
     credentialsStorage,
@@ -115,12 +118,12 @@ export function createVaultController(overrides = {}) {
     runTx,
     accountsFor,
     origin: () => globalThis.location?.origin ?? null,
+    now: () => new Date(),
     ...overrides
   };
 
   let signer = null; // the Gaia-X key: only here, never in the snapshot
   let signerOwned = false; // made by this slice (not handed in by loadSigner): wiped when replaced
-  let pendingBackup = null; // {code (normalised), indices}: the recovery code newRecoveryCode() showed
   let session = null;
   let walletAddress = null;
   let state = INITIAL;
@@ -169,13 +172,12 @@ export function createVaultController(overrides = {}) {
 
   /**
    * Locks the tab key: wipes the Signer (F1 clearSigner, also for one handed in by loadSigner, as the
-   * gaiax slice expects) and forgets a recovery code not yet used.
+   * gaiax slice expects).
    */
   function clearKey() {
     wipe(signer);
     signer = null;
     signerOwned = false;
-    pendingBackup = null;
     set(EMPTY_KEY);
   }
 
@@ -305,7 +307,9 @@ export function createVaultController(overrides = {}) {
     }
   }
 
-  // --- CredentialsStorage backup (D7) ---
+  // --- CredentialsStorage and .vault.json: Josep's records (owner's decision 2026-12-14, D7) ---
+  // keyData = his "iv.tag.ciphertext" of the PKCS#8 PEM under the wallet's AES key, which the login
+  // unlocked in src/vault/chainKey.js (browser wallet: his session message; software wallet: "aes256").
 
   async function chainContext() {
     const cfg = await d.getConfig();
@@ -318,7 +322,7 @@ export function createVaultController(overrides = {}) {
   }
 
   /**
-   * The account that owns the backup: the session identity (session.walletAddress), not whichever
+   * The account that owns the record: the session identity (session.walletAddress), not whichever
    * account happens to be connected besides it (a passkey login + '+ MetaMask' keeps the passkey
    * wallet as the owner). Falls back to main, then child, when no account matches.
    */
@@ -341,81 +345,90 @@ export function createVaultController(overrides = {}) {
     }
   }
 
-  /** A fresh recovery code (grouped form, shown once) and the 2 groups the user must re-type. */
-  function newRecoveryCode() {
-    const code = d.recovery.generate();
-    pendingBackup = { code: d.recovery.normalize(code), indices: d.recovery.confirmationGroups() };
-    return code;
+  const ownerOf = (owner) => owner ?? accountOf().address;
+
+  /** Did the login unlock the wallet's AES key for `owner` (default: the identity)? */
+  function vaultKeyReady(owner) {
+    try {
+      return d.chainKey.hasSessionKey(ownerOf(owner));
+    } catch {
+      return false;
+    }
   }
 
-  /** The groups to re-type for the code newRecoveryCode() showed (fresh ones when there is none). */
-  const recoveryConfirmationGroups = () => (pendingBackup ? [...pendingBackup.indices] : d.recovery.confirmationGroups());
-
-  /** Refuses unless the code is the one this slice generated and the user confirmed it (D7). */
-  function confirmedBackupCode({ code, confirmation, acknowledged }) {
-    if (!pendingBackup) throw new VaultError('noRecoveryCode', 'Create a recovery code first');
-    if (code !== undefined && code !== null) {
-      let typed;
-      try {
-        typed = d.recovery.normalize(code);
-      } catch {
-        typed = null;
-      }
-      if (typed !== pendingBackup.code) throw new VaultError('unknownRecoveryCode', 'Use the recovery code this app showed you');
+  /** The key in this tab as his record { keyData, encType, keyType } for `owner`. */
+  async function sealKeyRecord(owner) {
+    const s = requireSigner();
+    const crv = publicJwkOf(s.publicJwk).crv;
+    if (crv !== 'P-256' && crv !== 'P-384') {
+      throw new VaultError('badKey', 'Only secp256r1 (P-256) and secp384r1 (P-384) keys can be saved encrypted');
     }
-    const indices = confirmation?.indices;
-    const sameGroups = Array.isArray(indices) && indices.length === pendingBackup.indices.length
-      && indices.every((v, k) => v === pendingBackup.indices[k]);
-    if (!sameGroups || !d.recovery.checkConfirmation(pendingBackup.code, indices, confirmation?.answers)) {
-      throw new VaultError('confirmationMismatch', 'Re-type the requested groups of the recovery code');
-    }
-    if (acknowledged !== true) {
-      throw new VaultError('notAcknowledged', 'Confirm that you understand the backup is public and permanent');
-    }
-    return pendingBackup.code;
+    const pem = await d.signers.exportablePem(s);
+    if (!pem) throw new VaultError('notExtractable', 'This key is kept by the device and cannot be exported');
+    const keyData = await d.chainKey.sealForSession(owner, pem);
+    return { keyData, encType: d.chainKey.ENC_TYPE, keyType: d.chainKey.keyTypeOf(crv) };
   }
 
   /**
-   * Seals the key under the recovery code from newRecoveryCode() and sends setKey through runTx
-   * (TxConfirmModal, chain re-check). Refused unless `confirmation` re-types the groups
-   * recoveryConfirmationGroups() named and `acknowledged` is true (the red-warning tick); a `code`
-   * passed in must be that same code. The code is forgotten once the transaction succeeds.
-   * @returns {Promise<{hash, receipt}>}
+   * Opens one of his key records (getKey's keyData, or his .vault.json text) with the session key of
+   * `owner` and puts the key in the tab, as an imported key is (setSigner). His keyType is checked
+   * against the key's curve, as his importPrivateKey(pem, expectedCurve) did.
    */
-  async function saveKeyToChain({ code, certPem, confirmation, acknowledged, account: acc } = {}) {
-    const s = requireSigner();
-    const heldCode = confirmedBackupCode({ code, confirmation, acknowledged });
+  async function loadKeyRecord(owner, keyData, keyType, source) {
+    const pem = await d.chainKey.openForSession(owner, keyData);
+    const next = await d.signers.signerFromPem(await toPkcs8Pem(pem));
+    const wrongCurve = recordCurveProblem(next, keyType);
+    if (wrongCurve) {
+      wipe(next);
+      throw new VaultError('badKey', wrongCurve);
+    }
+    return setSigner(next, { source });
+  }
+
+  /**
+   * His records hold a secp256r1 or secp384r1 key whose curve is the stored keyType (his
+   * importPrivateKey(pem, expectedCurve)). Returns the reason a decrypted key is refused, or null.
+   */
+  function recordCurveProblem(next, keyType) {
+    const crv = publicJwkOf(next.publicJwk).crv;
+    if (crv !== 'P-256' && crv !== 'P-384') return `The stored key is not a secp256r1 or secp384r1 key (${crv || publicJwkOf(next.publicJwk).kty})`;
+    const expected = CURVES[keyType] ?? null;
+    if (expected && crv !== expected) return `The stored key is ${crv}, not ${keyType}`;
+    return null;
+  }
+
+  /** His "Save to ... Smart Contract": setKey(record, "AES-256-GCM", keyType) through runTx. */
+  async function saveKeyToChain({ account: acc } = {}) {
     const { chainId, contract, binding } = await chainContext();
     const account = accountOf({ account: acc });
-    const sealed = await d.keyVault.sealForChain(s, { certPem, code: heldCode, chainId, contract, owner: account.address });
-    const tx = await binding.setKeyTx(sealed.encType, sealed.payloadJson, sealed.keyType);
-    const result = await d.runTx({
+    const record = await sealKeyRecord(account.address);
+    const tx = await binding.setKeyTx(record.keyData, record.encType, record.keyType);
+    return d.runTx({
       account,
       chainId,
       to: tx?.to ?? contract,
       data: tx?.data,
       value: tx?.value,
-      describe: { contractName: 'CredentialsStorage', fn: 'setKey', args: [sealed.payloadJson, sealed.encType, sealed.keyType], ...tx?.describe, writesData: true }
+      describe: {
+        contractName: 'CredentialsStorage', fn: 'setKey',
+        args: [`<encrypted private key, ${record.keyData.length} characters>`, record.encType, record.keyType],
+        ...tx?.describe, writesData: false // his save had no "public and permanent" notice (Josep, 2026-12-14)
+      }
     });
-    if (pendingBackup?.code === heldCode) pendingBackup = null;
-    return result;
   }
 
-  /** What is stored for `owner` (default: the connected account), without opening it. */
-  async function readChainBackup({ owner } = {}) {
+  /** His "Recover from Smart Contract": getKey(owner), decrypt with the session key, load. */
+  async function recoverKeyFromChain({ owner } = {}) {
     const { binding } = await chainContext();
-    const who = owner ?? accountOf().address;
-    const record = await binding.getKey(who);
-    const r = d.keyVault.chainRecordOf(record);
-    return { owner: who, status: d.keyVault.classifyChainRecord(record), encType: r.encType, keyType: r.keyType };
-  }
-
-  async function recoverKeyFromChain(code, { certPem, owner } = {}) {
-    const { chainId, contract, binding } = await chainContext();
-    const who = owner ?? accountOf().address;
-    const record = await binding.getKey(who);
-    const next = await d.keyVault.openFromChain(record, { code, chainId, contract, owner: who, certPem });
-    return setSigner(next, { source: 'chain' });
+    const who = ownerOf(owner);
+    const r = await binding.getKey(who);
+    if (!r?.keyData) {
+      throw new VaultError('noRecord', `No encrypted key found in CredentialsStorage Smart Contract for wallet ${who}. Save a key first!`);
+    }
+    if (r.encType && r.encType !== d.chainKey.ENC_TYPE) {
+      throw new VaultError('unsupportedRecord', `The stored record uses encType ${r.encType}, not ${d.chainKey.ENC_TYPE}: not opened.`);
+    }
+    return loadKeyRecord(who, r.keyData, r.keyType, 'chain');
   }
 
   /** setKey("", "", "") through runTx. History stays on chain (the UI says so). */
@@ -432,6 +445,154 @@ export function createVaultController(overrides = {}) {
       describe: { contractName: 'CredentialsStorage', fn: 'setKey', args: ['', '', ''], writesData: false, ...tx?.describe }
     });
   }
+
+  /**
+   * His "Save to Hard Drive (.vault.json)": { contract: 'KeyStorage', owner, keyData, encType,
+   * keyType, publicKeyPem, savedAt } as signerapp-encrypted-<keyType>.vault.json. Returns
+   * { fileName, text }; the caller downloads it.
+   */
+  async function exportKeyFile() {
+    const owner = ownerOf();
+    const record = await sealKeyRecord(owner);
+    const text = JSON.stringify({
+      contract: 'KeyStorage',
+      owner: owner || '',
+      keyData: record.keyData,
+      encType: record.encType,
+      keyType: record.keyType,
+      publicKeyPem: state.gaiaKeyPem,
+      savedAt: d.now().toISOString()
+    }, null, 2);
+    return { fileName: `signerapp-encrypted-${record.keyType}.vault.json`, text };
+  }
+
+  /** 'his' (his .vault.json or a bare record), 'envelope' (a passphrase file of this app) or 'unknown'. */
+  function keyFileKind(text) {
+    const t = String(text ?? '').trim();
+    if (d.chainKey.isRecord(t)) return 'his';
+    if (looksLikeEnvelope(t)) return 'envelope';
+    try {
+      const obj = JSON.parse(t);
+      if (obj && typeof obj === 'object' && typeof obj.keyData === 'string' && d.chainKey.isRecord(obj.keyData)) return 'his';
+    } catch {
+      // not JSON
+    }
+    return 'unknown';
+  }
+
+  /** His "Load from Hard Drive": a .vault.json he (or this app) saved, opened with the session key. */
+  async function openKeyFile(file) {
+    const text = typeof file === 'string' ? file : await file?.text?.();
+    if (typeof text !== 'string' || keyFileKind(text) !== 'his') throw new VaultError('badFile', 'Choose a .vault.json key file');
+    let keyType;
+    try {
+      keyType = JSON.parse(text)?.keyType ?? null;
+    } catch {
+      keyType = null; // a bare record
+    }
+    return loadKeyRecord(ownerOf(), text.trim(), keyType, 'file');
+  }
+
+  /**
+   * At login (his AppContext auto-load): getKey and getPem of `owner`, decrypted with the session key.
+   * The key is loaded as if imported (source 'chain', his "Smart Contract" badge) unless a key is
+   * already in the tab. Returns { key: 'loaded'|'none'|'kept'|'other-wallet'|'unknown-format'|'error'|'locked'|'not-configured',
+   * certificate: { pemData, did } | null } for the caller to load the certificate; a record that
+   * cannot be opened leaves a short chainNotice and loads nothing.
+   */
+  async function autoLoadFromChain(owner) {
+    const who = owner ? String(owner).toLowerCase() : null;
+    const out = { key: 'locked', certificate: null };
+    if (!who) return out;
+    if (!d.chainKey.hasSessionKey(who)) {
+      // The identity changed without a login (the account was switched in the wallet): this account's
+      // Vault Encryption Key was never unlocked, so its records cannot be opened. Say so once.
+      let configured = true;
+      try {
+        await chainContext();
+      } catch {
+        configured = false;
+      }
+      if (configured && walletAddress === who && !d.chainKey.hasSessionKey(who)) {
+        set({ chainNotice: 'This account was not used to log in, so its key on CredentialsStorage is not unlocked: log out and log in again with this account to load it.' });
+      }
+      return out;
+    }
+    let ctx;
+    try {
+      ctx = await chainContext();
+    } catch {
+      return { ...out, key: 'not-configured' };
+    }
+    const stillHere = () => walletAddress === who && d.chainKey.hasSessionKey(who);
+    const notices = [];
+    let unread = false;
+    out.key = 'none';
+    try {
+      const r = await ctx.binding.getKey(owner);
+      if (r?.keyData) {
+        if (r.encType !== d.chainKey.ENC_TYPE) {
+          out.key = 'unknown-format';
+          notices.push(`The key stored on CredentialsStorage for this address uses another format (encType ${r.encType || 'none'}): it was not loaded.`);
+        } else if (signer) {
+          out.key = 'kept';
+        } else {
+          let next = null;
+          try {
+            const pem = await d.chainKey.openForSession(who, r.keyData);
+            next = await d.signers.signerFromPem(await toPkcs8Pem(pem));
+          } catch {
+            out.key = 'other-wallet';
+            notices.push('The key stored on CredentialsStorage for this address was encrypted by another wallet: it was not loaded.');
+          }
+          if (next) {
+            // His auto-load checked the stored keyType against the key, as Recover and Load do.
+            const wrongCurve = recordCurveProblem(next, r.keyType);
+            if (wrongCurve) {
+              wipe(next);
+              out.key = 'unknown-format';
+              notices.push(`${wrongCurve}: the key stored on CredentialsStorage for this address was not loaded.`);
+            } else if (stillHere() && !signer) {
+              await setSigner(next, { source: 'chain' });
+              out.key = 'loaded';
+            } else {
+              wipe(next);
+              out.key = 'kept';
+            }
+          }
+        }
+      }
+    } catch {
+      out.key = 'error';
+      unread = true;
+    }
+    try {
+      const p = await ctx.binding.getPem(owner);
+      if (p?.pemData) {
+        if (p.encType === d.chainKey.ENC_TYPE || d.chainKey.isRecord(p.pemData)) {
+          try {
+            const pemData = await d.chainKey.openForSession(who, p.pemData);
+            const did = d.chainKey.isRecord(p.did) ? await d.chainKey.openForSession(who, p.did) : (p.did || '');
+            out.certificate = { pemData, did };
+          } catch {
+            notices.push('The certificate stored on CredentialsStorage for this address was encrypted by another wallet: it was not loaded.');
+          }
+        } else if (/-----BEGIN CERTIFICATE-----/.test(p.pemData) && !/PRIVATE KEY/.test(p.pemData)) {
+          out.certificate = { pemData: p.pemData, did: p.did || '' }; // his PLAIN records load as they are
+        } else {
+          notices.push(`The certificate stored on CredentialsStorage for this address uses another format (encType ${p.encType || 'none'}): it was not loaded.`);
+        }
+      }
+    } catch {
+      unread = true; // the read failed (network, relay budget): said below, nothing loaded
+    }
+    if (unread) notices.push('Your CredentialsStorage records could not be read now (network busy): try Recover from Smart Contract on the Keys page in a minute.');
+    if (!stillHere()) return { key: out.key === 'loaded' ? 'loaded' : 'kept', certificate: null };
+    if (notices.length) set({ chainNotice: notices.join(' ') });
+    return out;
+  }
+
+  const dismissChainNotice = () => set({ chainNotice: null });
 
   /**
    * PKCS#8 PEM of an in-memory extractable key, only when confirmText is exactly
@@ -488,7 +649,10 @@ export function createVaultController(overrides = {}) {
   /** Locks the tab key when the wallet identity changes or logs out. */
   function onWalletChange(address) {
     const next = address ? String(address).toLowerCase() : null;
-    if (walletAddress && walletAddress !== next) clearKey();
+    if (walletAddress && walletAddress !== next) {
+      clearKey();
+      set({ chainNotice: null });
+    }
     walletAddress = next;
   }
 
@@ -507,16 +671,16 @@ export function createVaultController(overrides = {}) {
     removeFromVault,
     refreshVault,
     entriesFor,
-    newRecoveryCode,
-    recoveryConfirmationGroups,
-    checkRecoveryConfirmation: (code, indices, answers) => d.recovery.checkConfirmation(code, indices, answers),
-    normalizeRecoveryCode: (code) => d.recovery.normalize(code),
-    formatRecoveryCode: (code) => d.recovery.format(code),
     chainBackupOwner,
+    vaultKeyReady,
     saveKeyToChain,
-    readChainBackup,
     recoverKeyFromChain,
     deleteKeyFromChain,
+    exportKeyFile,
+    openKeyFile,
+    keyFileKind,
+    autoLoadFromChain,
+    dismissChainNotice,
     revealKey,
     createPasskeyWallet,
     unlockPasskeyWallet,

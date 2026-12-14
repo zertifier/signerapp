@@ -47,7 +47,7 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
       </div>
 
       {/* Compact single-row pills for the files of the set */}
-      <div style={styles.pills}>
+      <div className="max-lg:!flex-wrap" style={styles.pills}>
         {files.map(filename => {
           const st = hosting[filename];
           const isFound = st?.status === 'found';
@@ -66,6 +66,7 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
               target="_blank"
               rel="noopener noreferrer"
               title={title}
+              className="max-lg:min-h-10 max-sm:!whitespace-normal max-sm:!shrink max-sm:max-w-full max-sm:[overflow-wrap:anywhere]"
               style={{
                 ...styles.pill,
                 background: isFound ? 'rgba(16, 185, 129, 0.06)' : isMissing ? 'rgba(239, 68, 68, 0.06)' : isRateLimited ? 'rgba(245, 158, 11, 0.08)' : '#f8fafc',

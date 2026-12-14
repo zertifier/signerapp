@@ -19,7 +19,7 @@ import { CheckCircle2, Clock, Database, ExternalLink, RefreshCw, Trash2, XCircle
 //   onCheckDid()                 re-checks did.json on the hosting (GET through the resolve relay)
 //   statusBanner: string         his green status line
 //   pem: { stored:boolean, did?:string, state:'ready'|'not-configured'|'no-wallet'|'no-certificate',
-//          onSave(), onDelete(), isSaving, isDeleting } | null   D9 setPem (public data), C6
+//          onSave(), onDelete(), isSaving, isDeleting } | null   D9 setPem (his encrypted record), C6
 //   children                     rendered below (e.g. <HostedFilesRow/>, notices)
 export default function DomainSelector({
   domains = [], domain, onDomainChange, didWeb, didJsonUrl,
@@ -28,7 +28,7 @@ export default function DomainSelector({
 }) {
   const options = domains.length ? domains : (domain ? [domain] : []);
   return (
-    <div className="glass-panel" style={styles.banner}>
+    <div className="glass-panel max-sm:!p-4" style={styles.banner}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
         <label htmlFor="credential-set-domain" style={styles.bannerLabel}>
           <span>🎯 Credential Set to Publish (domain of your certificate)</span>
@@ -46,7 +46,7 @@ export default function DomainSelector({
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <select
           id="credential-set-domain"
-          className="form-select"
+          className="form-select max-lg:!h-auto max-lg:!py-2 max-lg:!leading-normal max-sm:!min-w-0"
           value={domain || ''}
           disabled={options.length < 2 || !onDomainChange}
           onChange={(e) => onDomainChange?.(e.target.value)}
@@ -60,12 +60,12 @@ export default function DomainSelector({
         </select>
 
         {/* Expiry / Validity Selector (3, 6, 12 months) */}
-        <div style={styles.expiryBox}>
+        <div className="max-lg:!h-auto max-lg:flex-wrap max-sm:!min-w-0 max-sm:!w-full" style={styles.expiryBox}>
           <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}>
             <Clock size={15} style={{ color: '#0284c7' }} />
             Expiry:
           </span>
-          <div style={{ display: 'inline-flex', gap: '0.25rem', backgroundColor: '#f1f5f9', padding: '2px', borderRadius: '7px' }}>
+          <div className="max-sm:flex-wrap" style={{ display: 'inline-flex', gap: '0.25rem', backgroundColor: '#f1f5f9', padding: '2px', borderRadius: '7px' }}>
             {[
               { label: '3 months', months: 3 },
               { label: '6 months', months: 6 },
@@ -96,14 +96,14 @@ export default function DomainSelector({
       </div>
 
       {didWeb && (
-        <div style={styles.didBox}>
-          <div style={styles.didRow}>
-            <strong style={styles.didLabel}>Generated DID (did:web):</strong>
+        <div className="max-sm:!px-3" style={styles.didBox}>
+          <div className="max-lg:![word-break:normal] max-lg:[overflow-wrap:anywhere]" style={styles.didRow}>
+            <strong className="max-sm:!min-w-0" style={styles.didLabel}>Generated DID (did:web):</strong>
             <code className="mono-display" style={{ color: '#e11d48', fontWeight: '700', fontSize: '0.84rem' }}>{didWeb}</code>
           </div>
           {didJsonUrl && (
-            <div style={styles.didRow}>
-              <strong style={styles.didLabel}>Public W3C did.json URL:</strong>
+            <div className="max-lg:![word-break:normal] max-lg:[overflow-wrap:anywhere]" style={styles.didRow}>
+              <strong className="max-sm:!min-w-0" style={styles.didLabel}>Public W3C did.json URL:</strong>
               <a href={didJsonUrl} target="_blank" rel="noopener noreferrer" style={styles.link}>
                 {didJsonUrl} <ExternalLink size={12} />
               </a>
@@ -121,8 +121,8 @@ export default function DomainSelector({
               )}
             </div>
           )}
-          <div style={styles.didRow}>
-            <strong style={styles.didLabel}>Validity Period (validUntil):</strong>
+          <div className="max-lg:![word-break:normal] max-lg:[overflow-wrap:anywhere]" style={styles.didRow}>
+            <strong className="max-sm:!min-w-0" style={styles.didLabel}>Validity Period (validUntil):</strong>
             <span style={{ color: '#059669', fontSize: '0.82rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
               <span>{validityMonths || 6} months</span>
               {validity?.validUntil && (
@@ -182,8 +182,8 @@ function DidHostingBadge({ check }) {
 }
 
 // His "Save fullchain.pem & DID to Blockchain" / "Delete fullchain.pem from Blockchain" buttons.
-// D9: the certificate chain and the DID are public data, stored with setPem(pem, "PLAIN", did) and
-// not encrypted; a transaction is sent only from the caller's handler (TxConfirmModal, I9).
+// D9 (owner's decision 2026-12-14): his setPem(encrypt(fullchain.pem), "AES-256-GCM", encrypt(did)) with
+// the wallet's AES key; a transaction is sent only from the caller's handler (TxConfirmModal, I9).
 function PemButtons({ pem }) {
   const reason = {
     'not-configured': 'CredentialsStorage contract not configured on this server',
@@ -198,7 +198,7 @@ function PemButtons({ pem }) {
         type="button"
         onClick={pem.onSave}
         disabled={!canSave}
-        className="btn-primary"
+        className="btn-primary max-sm:!whitespace-normal max-sm:text-left"
         style={{
           ...styles.pillBtn,
           background: pem.stored ? 'linear-gradient(98deg, #059669 0%, #10b981 100%)' : 'linear-gradient(98deg, #10b981 0%, #0d9488 100%)',
@@ -208,7 +208,7 @@ function PemButtons({ pem }) {
           opacity: canSave ? 1 : 0.6,
           boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
         }}
-        title={reason || 'Stores your public fullchain.pem and did:web (public data, not encrypted) with setPem on the Gnosis CredentialsStorage contract. Public and permanent.'}
+        title={reason || 'Encrypts fullchain.pem and did:web with AES-256-GCM using your wallet signature and stores/updates on Gnosis Chain CredentialsStorage smart contract'}
       >
         {pem.isSaving ? (
           <>
@@ -227,7 +227,7 @@ function PemButtons({ pem }) {
           type="button"
           onClick={pem.onDelete}
           disabled={pem.isDeleting || pem.state !== 'ready'}
-          className="btn-secondary"
+          className="btn-secondary max-sm:!whitespace-normal max-sm:text-left"
           style={{
             ...styles.pillBtn,
             background: 'rgba(239, 68, 68, 0.1)',
@@ -235,7 +235,7 @@ function PemButtons({ pem }) {
             border: '1px solid rgba(239, 68, 68, 0.35)',
             cursor: pem.isDeleting ? 'wait' : 'pointer'
           }}
-          title="Sets the stored fullchain.pem and DID to empty strings on the contract. Earlier values stay readable in the chain's history."
+          title="Deletes fullchain.pem and DID from Gnosis Chain smart contract (sets pemData, encType, and did to empty strings)"
         >
           {pem.isDeleting ? (
             <>

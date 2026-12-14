@@ -99,7 +99,8 @@ const render = (ctx, props = {}) => renderWithApp(h(View, props), ctx);
 
 /** The HTML of one proposal card, found by its title. */
 function cardOf(html, title) {
-  const cards = html.split('class="glass-panel"');
+  // Split on the class prefix: the cards also carry responsive classes ("glass-panel max-md:!p-4").
+  const cards = html.split(/class="glass-panel(?:\s[^"]*)?"/);
   const card = cards.find((c) => c.includes(`>${title}<`));
   assert.ok(card, `no card for ${title}`);
   return card;

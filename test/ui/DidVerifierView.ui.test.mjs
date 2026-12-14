@@ -110,6 +110,7 @@ test('first render: his hero, search bar and labels; nothing is asked before a c
   assert.ok(!text.includes(CERTIFIED) && !text.includes(NOT_CERTIFIED), 'no verdict before Verify');
   assert.equal(requests.length, 0, 'no request on render');
   assert.doesNotMatch(html, /:docs:danube:/);
+  assert.ok(!text.includes('Reads the files published for'), 'Josep 2026-12-14: no extra intro under his sentence');
 });
 
 test('certified locally: verdict, Clearing House, Compliance, Valid Until and his drawer sections', async () => {
@@ -123,6 +124,7 @@ test('certified locally: verdict, Clearing House, Compliance, Valid Until and hi
   assert.ok(text.includes('11/03/2027'), 'valid until from the verified compliance.jwt');
   assert.ok(text.includes(`${location.didJsonUrl} (200)`), 'real hosting status');
   assert.ok(text.includes('DID Valid (3/3)') && text.includes('Compliance Trusted (3/3)') && text.includes('Trust Anchors (5/5)'));
+  assert.ok(!text.includes('The verdict above is the check of the published files'), 'Josep 2026-12-14: no explanation under the counters');
   assert.equal(r.vatId, 'ESB05303755', 'VAT number from the published notary credential');
   // What the remote checks were given: the DID, the published compliance.jwt and cert.pem, nothing else.
   const ops = requests.filter(q => q.url === '/signerapp/api/verify').map(q => JSON.parse(q.body));

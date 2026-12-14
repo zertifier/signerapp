@@ -71,9 +71,9 @@ function mockProvider(log) {
   };
 }
 
-test('landing page: his hero, 4 step cards, frameworks row, footer, Connect Identity and the spec inspector (S1, S3)', () => {
+test('landing page: his hero, 4 step cards, frameworks row, footer and Connect Identity (S1)', () => {
   const text = textOf(renderWithApp(h(LandingPage, { connectWallet: () => {} })));
-  for (const s of ['Your Gateway to', 'Sovereign Identity & Data Spaces', 'Connect Identity', 'Inspect Danube SD (JSON-LD)',
+  for (const s of ['Your Gateway to', 'Sovereign Identity & Data Spaces', 'Connect Identity',
     '1) Identity & Keys', '2) Corporate Data & DID', '3) Signature & Credentials', '4) Presentation & Compliance',
     'Gaia-X Trust Framework CD4.0.0', 'Encrypted Key Backup on Gnosis', '© 2026 SignerApp Platform by Zertifier']) {
     assert.ok(text.includes(s), s);
@@ -89,14 +89,11 @@ test('EN/CA toggle switches his strings (S2)', () => {
   assert.match(text, /English/);
 });
 
-test('"Inspect Danube SD (JSON-LD)" opens his schema modal, ids in the /.well-known/ layout (S3, F7)', () => {
-  const html = drive(LandingPage, {}, [click('btn-open-spec-modal')]);
+test('the "Inspect Danube SD (JSON-LD)" button and its schema modal are gone (S3, removed at Josep\'s request 2026-12-14)', () => {
+  const html = renderWithApp(h(LandingPage, { connectWallet: () => {} }));
   const text = textOf(html);
-  assert.match(text, /Gaia-X Danube Self-Description Schema \(2\.5\.0#\)/);
-  assert.match(text, /Copy JSON-LD/);
-  assert.match(text, /https:\/\/zertifier\.com\/\.well-known\/legalPerson\.jwt/);
-  assert.match(text, /"issuer": "did:web:zertifier\.com"/);
-  assert.doesNotMatch(text, /:docs:danube:/);
+  assert.doesNotMatch(text, /Inspect Danube SD|Inspeccionar SD Danube|Copy JSON-LD/);
+  assert.doesNotMatch(html, /btn-open-spec-modal/);
 });
 
 test('Connect Identity: 5 login tiles + the disabled EUDI tile; T&C box unticked by default (D2, D3, S9, S10)', () => {
@@ -114,7 +111,8 @@ test('Connect Identity: 5 login tiles + the disabled EUDI tile; T&C box unticked
   const box = html.match(/<input id="login-terms-accepted"[^>]*>/)[0];
   assert.doesNotMatch(box, /checked/);
   assert.match(text, /I accept the Gaia-X Terms and Conditions/);
-  assert.match(text, /Logging in never signs anything/);
+  assert.match(text, /Logging in signs no credential/);
+  assert.doesNotMatch(text, /never signs anything|only ask you to share/);
 });
 
 test('the T&C box is bound to HEAD termsAccepted (ticked state shown, a tick calls setTermsAccepted(true))', () => {

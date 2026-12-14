@@ -1,14 +1,16 @@
 // The app as test/e2e-chain.mjs drives it, without React and without a browser: the same modules
 // the views call, wired as the hooks wire them.
-//  - actors: his keystore login (src/wallet/login.js createKeystore → connectKeystore); the software
-//    wallet holds one key at a time, so switching actor is a keystore login, as in the app;
+//  - actors: his keystore login (src/wallet/login.js createKeystore → connectKeystore, then
+//    unlockVaultKey as the session slice does: the keystore key signs "aes256" for his
+//    CredentialsStorage records); the software wallet holds one key at a time, so switching actor is
+//    a keystore login, as in the app;
 //  - chainApp(): useChainSlice (src/context/slices/chain.js) without the hook: loadChainData for the
 //    reads, makeSend (accountsFor → runTx → TxConfirmModal bridge) for the writes, chainSliceValue for
 //    the actions the views call (submitAdhesionRequest, createDaoProposal, transferUsdc, …);
 //  - the certificate of each actor is a throwaway self-signed one for its own domain (made here,
 //    deleted after the run); its key never leaves this process and is never printed.
 import crypto from 'node:crypto';
-import { connectKeystore, createKeystore } from '../../src/wallet/login.js';
+import { connectKeystore, createKeystore, unlockVaultKey } from '../../src/wallet/login.js';
 import * as softWallet from '../../src/wallet/softWallet.js';
 import { bindings } from '../../src/contracts/index.js';
 import { chainSliceValue, loadChainData, makeSend } from '../../src/context/slices/chain.js';
@@ -40,8 +42,12 @@ export async function makeActor(name, domain, { sites, visitor }) {
     /** The certificate key as the SigningKeyCard loads it (PEM in this tab). */
     tabSigner: () => signerFromPem(cert.keyPem),
     keyPem: () => cert.keyPem,
-    /** His keystore login with this actor's file and password. */
-    login: () => connectKeystore({ json, password }),
+    /** His keystore login with this actor's file and password (and the Vault Encryption Key, as session.js). */
+    login: async () => {
+      const r = await connectKeystore({ json, password });
+      await unlockVaultKey('keystore', { address: r.address });
+      return r;
+    },
     cleanup: cert.cleanup
   };
 }

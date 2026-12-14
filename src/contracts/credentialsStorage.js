@@ -1,46 +1,51 @@
-// Binding of Josep's CredentialsStorage (already deployed at 0x0289b43Ca55247BE0DB4205F0dF20EE628357617
-// on Gnosis, D7/D9; source in signerapp/contracts/src/CredentialsStorage.sol). Owner: F6.
-// His contract has no events and no delete: deleteKeyTx() writes empty strings, as his KeysView did
-// (history stays on the chain, which the Keys page explains).
+// Binding of Josep's CredentialsStorage (deployed at 0x0289b43Ca55247BE0DB4205F0dF20EE628357617 on
+// Gnosis mainnet, chain 100; source in signerapp/contracts/src/CredentialsStorage.sol). Owner: F6.
+// Records are exactly his (owner's decision 2026-12-14, "exactly his original", D7/D9 of
+// docs/RESTORE-SPEC.md): setKey(keyData, "AES-256-GCM", "secp384r1"|"secp256r1") where keyData is
+// his "iv.tag.ciphertext" (src/vault/chainKey.js encryptRecord of the PKCS#8 PEM), and
+// setPem(record of fullchain.pem, "AES-256-GCM", record of the DID). His contract has no events and
+// no delete: deleteKeyTx() writes setKey("", "", ""), as his KeysView did (history stays on chain).
+// His signer sent these writes with no "public and permanent" notice (Josep, 2026-12-14: that box
+// "no ho fa, ho ha inventat la IA"), so their TxConfirmModal shows none either (writesData: false).
 import abi from './abis/CredentialsStorage.json' with { type: 'json' };
 import { contractOn, contractAddress, ctxOr } from './common.js';
 
 export const KEY = 'credentialsStorage';
 export const NAME = 'CredentialsStorage';
-/** encType of a v2 key backup (§6.1): the payload is the envelope JSON. */
-export const ENC_TYPE_V2 = 'ZX-RC-SCRYPT-A256GCM-v2';
-/** encType of b4 records (signature-derived AES key): never decrypted, "treat as exposed" (D7, N-K5). */
-export const LEGACY_ENC_TYPE = 'AES-256-GCM';
-/** The `v` of an envelope v2 (§6.1, src/vault/envelope.js ENVELOPE_VERSION). */
-export const ENVELOPE_V2 = 'signerapp-envelope-2';
-const ENVELOPE_FIELDS = Object.freeze(['aad', 'cipher', 'ct', 'kdf', 'v']);
+/** His encType for setKey and setPem records. */
+export const ENC_TYPE = 'AES-256-GCM';
+/** His keyType values (keyTypeOf in src/vault/chainKey.js). */
+export const KEY_TYPES = Object.freeze(['secp256r1', 'secp384r1']);
+/** Gnosis mainnet address of his contract (the server configuration names it for chain 100). */
+export const MAINNET_ADDRESS = '0x0289b43Ca55247BE0DB4205F0dF20EE628357617';
+// His record: base64(IV, 12 bytes) "." base64(GCM tag, 16 bytes) "." base64(ciphertext).
+const RECORD_RE = /^[A-Za-z0-9+/]{16}\.[A-Za-z0-9+/]{22}==\.[A-Za-z0-9+/]+={0,2}$/;
+
+/** Is `text` one of his encrypted records ("iv.tag.ciphertext")? */
+export const isEncryptedRecord = (text) => typeof text === 'string' && RECORD_RE.test(text);
 
 /**
- * Refuses anything but a sealed v2 envelope (§6.1, D7) before it is written to a public chain for
- * good (I8): encType must be ENC_TYPE_V2 and the payload the envelope JSON with exactly its fields,
- * a scrypt KDF (recovery code), A256GCM and a non-empty ciphertext; PEM private keys, bare
- * PKCS#8/base64, JWKs and legacy records are refused.
+ * Refuses anything but his setKey record before it is written to a public chain for good:
+ * encType "AES-256-GCM", keyType secp256r1 | secp384r1 and keyData in his "iv.tag.ciphertext"
+ * format (never a PEM, a JWK or any plaintext private key).
  */
-export function checkKeyBackup(encType, payloadJson) {
-  if (encType !== ENC_TYPE_V2) throw new Error(`setKeyTx: refusing encType ${JSON.stringify(encType)} (only ${ENC_TYPE_V2})`);
-  if (typeof payloadJson !== 'string' || !payloadJson) throw new Error('setKeyTx: empty payload');
-  if (/PRIVATE KEY/.test(payloadJson)) throw new Error('setKeyTx: refusing a private key');
-  let env;
-  try {
-    env = JSON.parse(payloadJson);
-  } catch {
-    throw new Error('setKeyTx: the payload is not an envelope v2 (not JSON)');
-  }
-  if (!env || typeof env !== 'object' || Array.isArray(env)) throw new Error('setKeyTx: the payload is not an envelope v2');
-  const fields = Object.keys(env).sort();
-  if (fields.join(',') !== ENVELOPE_FIELDS.join(',')) {
-    throw new Error(`setKeyTx: the payload is not an envelope v2 (fields ${fields.join(', ')})`);
-  }
-  if (env.v !== ENVELOPE_V2) throw new Error('setKeyTx: the payload is not an envelope v2 (version)');
-  if (env.kdf?.type !== 'scrypt') throw new Error('setKeyTx: the on-chain backup must be sealed with the recovery code (scrypt)');
-  if (env.cipher?.type !== 'A256GCM' || typeof env.cipher?.iv !== 'string') throw new Error('setKeyTx: the payload is not an envelope v2 (cipher)');
-  if (typeof env.ct !== 'string' || env.ct.length < 16) throw new Error('setKeyTx: the payload has no ciphertext');
-  if (!env.aad || typeof env.aad !== 'object' || Array.isArray(env.aad)) throw new Error('setKeyTx: the payload is not an envelope v2 (aad)');
+export function checkKeyRecord(keyData, encType, keyType) {
+  if (/PRIVATE KEY/.test(String(keyData))) throw new Error('setKeyTx: refusing a private key');
+  if (encType !== ENC_TYPE) throw new Error(`setKeyTx: refusing encType ${JSON.stringify(encType)} (only ${ENC_TYPE})`);
+  if (!KEY_TYPES.includes(keyType)) throw new Error(`setKeyTx: refusing keyType ${JSON.stringify(keyType)} (secp256r1 or secp384r1)`);
+  if (!isEncryptedRecord(keyData)) throw new Error('setKeyTx: keyData is not an encrypted record (iv.tag.ciphertext)');
+}
+
+/**
+ * Refuses anything but his setPem record: the encrypted fullchain.pem and DID with encType
+ * "AES-256-GCM" (the DID may be empty, as his encryptAes256('') was), or all three empty (delete).
+ */
+export function checkPemRecord(pemData, encType, did) {
+  if ([pemData, encType, did].some((v) => /PRIVATE KEY/.test(String(v)))) throw new Error('setPemTx: refusing a private key');
+  if (pemData === '' && encType === '' && did === '') return;
+  if (encType !== ENC_TYPE) throw new Error(`setPemTx: refusing encType ${JSON.stringify(encType)} (only ${ENC_TYPE})`);
+  if (!isEncryptedRecord(pemData)) throw new Error('setPemTx: pemData is not an encrypted record (iv.tag.ciphertext)');
+  if (did !== '' && !isEncryptedRecord(did)) throw new Error('setPemTx: did is not an encrypted record (iv.tag.ciphertext)');
 }
 
 export const configured = (config, chainId) => contractAddress(config, chainId, KEY) !== null;
@@ -51,41 +56,42 @@ export function forChain(ctx) {
   return {
     get address() { return c().address; },
     configured: () => c().configured,
-    /** @returns {Promise<{keyData:string, encType:string, keyType:string, empty:boolean, legacy:boolean}>} */
+    /** @returns {Promise<{keyData:string, encType:string, keyType:string, empty:boolean}>} */
     async getKey(owner) {
       const r = await c().call('getKey', [owner]);
       const record = { keyData: r.keyData, encType: r.encType, keyType: r.keyType };
-      return { ...record, empty: !record.keyData && !record.encType, legacy: record.encType === LEGACY_ENC_TYPE };
+      return { ...record, empty: !record.keyData };
     },
-    /** setKey(payloadJson, encType, keyType): the sealed v2 envelope (F4 sealForChain). Public and permanent. */
-    setKeyTx(encType, payloadJson, keyType = '') {
-      checkKeyBackup(encType, payloadJson);
-      return c().tx('setKey', [payloadJson, encType, keyType], {
-        describeArgs: [`<encrypted key backup, ${payloadJson.length} characters>`, encType, keyType],
-        writesData: true
+    /** His setKey(keyData, "AES-256-GCM", keyType): the encrypted PKCS#8 PEM. */
+    setKeyTx(keyData, encType, keyType) {
+      checkKeyRecord(keyData, encType, keyType);
+      return c().tx('setKey', [keyData, encType, keyType], {
+        describeArgs: [`<encrypted private key, ${keyData.length} characters>`, encType, keyType],
+        writesData: false
       });
     },
     /** His delete: setKey("", "", ""). Earlier values stay in the chain's history. */
     deleteKeyTx() {
-      return c().tx('setKey', ['', '', ''], { writesData: true });
+      return c().tx('setKey', ['', '', ''], { writesData: false });
     },
-    /** @returns {Promise<{pemData:string, encType:string, did:string, empty:boolean}>} */
+    /** @returns {Promise<{pemData:string, encType:string, did:string, empty:boolean}>} as stored (encrypted) */
     async getPem(owner) {
       const r = await c().call('getPem', [owner]);
       return { pemData: r.pemData, encType: r.encType, did: r.did, empty: !r.pemData };
     },
-    /** setPem(fullchainPem, "PLAIN", "did:web:<domain>") — public data (D9). */
-    setPemTx(pem, encType, did) {
-      if (/PRIVATE KEY/.test(String(pem))) throw new Error('setPemTx: refusing a private key');
-      return c().tx('setPem', [pem, encType, did], { writesData: true });
+    /** His setPem(record of fullchain.pem, "AES-256-GCM", record of the DID); setPem("", "", "") deletes. */
+    setPemTx(pemData, encType, did) {
+      checkPemRecord(pemData, encType, did);
+      const describeArgs = pemData ? [`<encrypted fullchain.pem, ${pemData.length} characters>`, encType, `<encrypted DID, ${did.length} characters>`] : undefined;
+      return c().tx('setPem', [pemData, encType, did], { ...(describeArgs ? { describeArgs } : {}), writesData: false });
     }
   };
 }
 
 const current = forChain(null);
 export const getKey = (owner) => current.getKey(owner);
-export const setKeyTx = (encType, payloadJson, keyType) => current.setKeyTx(encType, payloadJson, keyType);
+export const setKeyTx = (keyData, encType, keyType) => current.setKeyTx(keyData, encType, keyType);
 export const deleteKeyTx = () => current.deleteKeyTx();
 export const getPem = (owner) => current.getPem(owner);
-export const setPemTx = (pem, encType, did) => current.setPemTx(pem, encType, did);
+export const setPemTx = (pemData, encType, did) => current.setPemTx(pemData, encType, did);
 export { abi };

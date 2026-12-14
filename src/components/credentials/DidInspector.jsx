@@ -78,10 +78,10 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
 
   return (
     <div style={styles.overlay} onClick={onClose}>
-      <div className="glass-panel" role="dialog" aria-modal="true" style={styles.panel} onClick={(e) => e.stopPropagation()}>
+      <div className="glass-panel max-sm:!p-4 max-lg:!max-h-[90dvh]" role="dialog" aria-modal="true" style={styles.panel} onClick={(e) => e.stopPropagation()}>
         {/* Modal Header */}
         <div style={styles.header}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={styles.iconBox}><Key style={{ color: '#06b6d4' }} size={20} /></div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -159,9 +159,9 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {/* Status Banner & Action Toolbar */}
               <div style={{ ...styles.foundBar, ...(idMatches ? {} : styles.foundBarWarn) }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: idMatches ? '#10b981' : '#d97706', fontSize: '0.8rem', fontWeight: '700' }}>
+                <div className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: idMatches ? '#10b981' : '#d97706', fontSize: '0.8rem', fontWeight: '700' }}>
                   {idMatches ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
-                  <span>
+                  <span className="max-lg:min-w-0">
                     {result.source === 'pasted' ? 'did.json pasted manually (not read from the server)' : 'did.json found successfully'}
                     {idMatches === false && ` · its id (${doc.id}) is not ${actor.did}`}
                   </span>

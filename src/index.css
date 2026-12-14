@@ -141,6 +141,81 @@ code, pre {
   min-height: 100vh;
   position: relative;
   overflow-y: auto;
+  min-width: 0; /* lets wide children shrink instead of widening the page */
+}
+
+/* Phones and tablets (< 1024 px): the sidebar is a drawer, opened from the header's menu button.
+   App.jsx uses the same breakpoint (useNarrowScreen). */
+.nav-toggle,
+.sidebar-close,
+.sidebar-backdrop {
+  display: none;
+}
+
+.nav-toggle,
+.sidebar-close {
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card-subtle, transparent);
+  color: hsl(var(--color-text-primary));
+  cursor: pointer;
+}
+
+.sidebar-close {
+  margin-left: auto;
+}
+
+@media (max-width: 1023px) {
+  .app-sidebar {
+    max-width: 85vw;
+    overflow-y: auto;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+
+  .app-sidebar.is-open {
+    transform: translateX(0);
+    box-shadow: 0 12px 40px rgba(15, 23, 42, 0.35);
+  }
+
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 99; /* under the sidebar (100) */
+    background: rgba(15, 23, 42, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .sidebar-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .nav-toggle,
+  .sidebar-close {
+    display: inline-flex;
+  }
+
+  .main-content {
+    margin-left: 0;
+    padding: 1rem;
+    width: 100%;
+  }
+}
+
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .app-sidebar,
+  .sidebar-backdrop {
+    transition: none;
+  }
 }
 
 /* Glassmorphism Panel */

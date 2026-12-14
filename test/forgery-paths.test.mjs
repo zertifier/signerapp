@@ -28,9 +28,14 @@ const sources = fs.readdirSync(SRC, { recursive: true })
 const REMOVED = [
   'deriveWeb3Keys', 'deriveRsaKeys', 'deriveP256Keys', 'deriveP384Keys', 'deriveAes256Key', 'signWithRsa', 'rands-2023',
   'Simulated address', 'bafybeic', 'trezor-login:', 'zertifier_governance_authority', 'did:web:zertifier.com:v2:1',
-  ':docs:danube:', '0 errors (Conformant)', 'Approved locally', 'wizard.lab.gaia-x.eu/api', 'personal_sign', 'Hello Gaia-x',
+  ':docs:danube:', '0 errors (Conformant)', 'Approved locally', 'wizard.lab.gaia-x.eu/api',
   'eth_sign"', "eth_sign'", 'signMessage(', 'batchchain.eth', 'simulateFtp'
 ];
+
+// Josep's login signature and the AES key of his CredentialsStorage records (owner's decision
+// 2026-12-14, "exactly his original", D7 of docs/RESTORE-SPEC.md): allowed in this one module only.
+const CHAIN_KEY = 'vault/chainKey.js';
+const norm = (f) => f.split(path.sep).join('/');
 
 // §11.2: false claims (N-HT).
 const FALSE_CLAIMS = [
@@ -50,13 +55,42 @@ test('src/ contains none of the false claims (§11.2, N-HT)', () => {
   assert.deepEqual(found, []);
 });
 
-test('no key is derived from a signature: no keccak256 of a signature, no Math.random in app code (I1)', () => {
+test('no key is derived from a signature outside src/vault/chainKey.js; no Math.random in app code (I1 as amended, D7)', () => {
   const found = [];
   for (const [file, text] of sources) {
-    if (/keccak256\(\s*sig/i.test(text)) found.push(`${file}: keccak256(sig…)`);
+    if (/keccak256\(\s*sig/i.test(text) && norm(file) !== CHAIN_KEY) found.push(`${file}: keccak256(sig…)`);
     if (/Math\.random/.test(text)) found.push(`${file}: Math.random`);
   }
   assert.deepEqual(found, []);
+});
+
+test('"Hello Gaia-x" and personal_sign only in src/vault/chainKey.js, each once as a literal (D7, 2026-12-14)', () => {
+  const where = { 'Hello Gaia-x': [], personal_sign: [] };
+  for (const [file, text] of sources) for (const s of Object.keys(where)) if (text.includes(s)) where[s].push(norm(file));
+  assert.deepEqual(where, { 'Hello Gaia-x': [CHAIN_KEY], personal_sign: [CHAIN_KEY] });
+  const text = sources.find(([f]) => norm(f) === CHAIN_KEY)[1];
+  assert.equal(text.split("'Hello Gaia-x'").length - 1, 1);
+  assert.equal(text.split("'personal_sign'").length - 1, 1);
+});
+
+test('the signature-derived key stays in src/vault/chainKey.js: only the login asks for it, only module memory holds it', () => {
+  // The derivation helpers are used nowhere else in src/.
+  const derivation = /\b(sessionKeyFromSignature|seedSignatureFromSessionSignature|aesKeyFromSeedSignature|vaultKeyFor|signVaultSeed)\b/;
+  const users = sources.filter(([f, text]) => derivation.test(text) && ![CHAIN_KEY, 'wallet/softWallet.js'].includes(norm(f))).map(([f]) => norm(f));
+  assert.deepEqual(users, []);
+  // The signature is requested only from the login path.
+  const askers = sources.filter(([, text]) => /\b(unlockBrowserSession|requestSessionSignature)\b/.test(text)).map(([f]) => norm(f)).sort();
+  assert.deepEqual(askers, [CHAIN_KEY, 'wallet/login.js']);
+  const unlockers = sources.filter(([, text]) => /\bunlockVaultKey\b/.test(text)).map(([f]) => norm(f)).sort();
+  assert.deepEqual(unlockers, ['context/slices/session.js', 'wallet/login.js']);
+  // signVaultSeed (the software wallet's "aes256" signature) is called only by chainKey.js.
+  const seeders = sources.filter(([, text]) => /signVaultSeed\(/.test(text)).map(([f]) => norm(f)).sort();
+  assert.deepEqual(seeders, [CHAIN_KEY, 'wallet/softWallet.js']);
+  // chainKey.js keeps the key in module memory: no storage, no logging, no React, no export of the key.
+  const text = sources.find(([f]) => norm(f) === CHAIN_KEY)[1];
+  assert.doesNotMatch(text, /localStorage\.|sessionStorage\.|indexedDB\.|console\.|from 'react'|exportKey\(/);
+  assert.match(text, /importKey\('raw', raw, \{ name: 'AES-GCM' \}, false,/, 'the AES key is non-extractable');
+  assert.doesNotMatch(text, /export (const|let|function) (held|getSessionKey|sessionVaultKey)\b/);
 });
 
 test('ethers is used through subpath imports only, never a provider or JsonRpcSigner (D13)', () => {

@@ -238,7 +238,7 @@ function HostingPath({ label, file }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
       <strong style={{ minWidth: '110px', color: '#475569' }}>{label}:</strong>
-      <a href={file.url} target="_blank" rel="noopener noreferrer" style={linkStyle(good)}>
+      <a href={file.url} target="_blank" rel="noopener noreferrer" className="max-lg:min-w-0 max-lg:min-h-10" style={linkStyle(good)}>
         {file.url} ({file.status || (file.error ? 'err' : 'not fetched')}) <ExternalLink size={11} />
       </a>
     </div>
@@ -271,7 +271,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Primary Verdict Card — Focused & Scannable */}
       <div
-        className="glass-panel"
+        className="glass-panel max-sm:!p-4"
         style={{
           borderRadius: '16px',
           padding: '1.5rem 1.75rem',
@@ -303,7 +303,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           }}>
             {certified ? <ShieldCheck size={26} /> : <ShieldAlert size={26} />}
           </div>
-          <div style={{ flex: 1, minWidth: '220px' }}>
+          <div className="max-sm:!min-w-0 max-sm:!basis-[calc(100%-4.5rem)]" style={{ flex: 1, minWidth: '220px' }}>
             <h2 style={{
               margin: 0,
               fontSize: '1.2rem',
@@ -323,7 +323,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             )}
           </div>
           {report.location && (
-            <a href={report.location.baseUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0369a1', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+            <a href={report.location.baseUrl} target="_blank" rel="noopener noreferrer" className="max-lg:break-all max-lg:min-w-0 max-lg:min-h-10" style={{ color: '#0369a1', fontSize: '0.8rem', fontFamily: 'var(--font-mono)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
               {report.location.baseUrl} <ExternalLink size={11} />
             </a>
           )}
@@ -340,7 +340,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             <div style={factRowStyle}>
               <div style={factLabelStyle}>
                 <Landmark size={14} style={{ color: '#0284c7' }} />
-                <span>Clearing House</span>
+                <span className="max-lg:!text-xs">Clearing House</span>
               </div>
               <code style={{ fontSize: '0.8rem', fontWeight: '700', color: '#0369a1', wordBreak: 'break-all' }}>
                 {compliance.clearingHouse?.name ? `${compliance.clearingHouse.name} · ` : ''}{compliance.payload.issuer}
@@ -350,13 +350,13 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             <div style={factRowStyle}>
               <div style={factLabelStyle}>
                 <Award size={14} style={{ color: '#10b981' }} />
-                <span>Compliance</span>
+                <span className="max-lg:!text-xs">Compliance</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.82rem', fontWeight: '800', color: '#047857' }}>
                   {[].concat(compliance.payload.type || []).filter(t => t !== 'VerifiableCredential').join(', ')} · {cs['gx:labelLevel'] || '—'}
                 </span>
-                <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
                   ({cs['gx:rulesVersion'] || '—'} · Engine {cs['gx:engineVersion'] || '—'})
                 </span>
               </div>
@@ -365,13 +365,13 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             <div style={factRowStyle}>
               <div style={factLabelStyle}>
                 <Clock size={14} style={{ color: '#6366f1' }} />
-                <span>Valid Until</span>
+                <span className="max-lg:!text-xs">Valid Until</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.86rem', fontWeight: '800', color: '#047857' }}>
                   {dateOf(compliance.payload.validUntil)}
                 </span>
-                <span style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
+                <span className="max-lg:!text-xs" style={{ fontSize: '0.74rem', color: '#64748b', fontWeight: '600' }}>
                   (Issued {dateOf(compliance.payload.validFrom)})
                 </span>
               </div>
@@ -387,30 +387,27 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           paddingTop: '0.75rem',
           borderTop: '1px solid rgba(148, 163, 184, 0.18)'
         }}>
-          <span style={pillStyle(passing(bfDid, bfValid))}>
+          <span className="max-lg:!text-xs" style={pillStyle(passing(bfDid, bfValid))}>
             {passing(bfDid, bfValid) ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
             DID Valid ({scoreOf(bfDid, bfValid)})
           </span>
 
-          <span style={complianceInfo ? infoPillStyle : pillStyle(complianceGood)}>
+          <span className="max-lg:!text-xs" style={complianceInfo ? infoPillStyle : pillStyle(complianceGood)}>
             {complianceGood ? <CheckCircle2 size={12} /> : complianceInfo ? <Info size={12} /> : <XCircle size={12} />}
             Compliance Trusted ({scoreOf(bfVc, bfValid)})
           </span>
 
-          <span style={infoPillStyle}>
+          <span className="max-lg:!text-xs" style={infoPillStyle}>
             <Globe size={12} />
             Trust Anchors ({scoreOf(trustAnchor, trustAnchorValid)})
           </span>
 
           {accredited && (
-            <span style={infoPillStyle}>
+            <span className="max-lg:!text-xs" style={infoPillStyle}>
               <Info size={12} />
               Accredited Gaia-X Trusted Issuer ({tiRoles.map(r => r.role).join(', ')})
             </span>
           )}
-        </div>
-        <div style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))', marginTop: '-0.6rem' }}>
-          The verdict above is the check of the published files in this browser. Basic Functions, Trust Anchor and trusted-issuer answers are information from the nodes named below and never certify a set on their own.
         </div>
       </div>
 
@@ -418,7 +415,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
       <button
         type="button"
         onClick={onToggleMoreInfo}
-        className="glass-panel"
+        className="glass-panel max-sm:!px-4 max-lg:gap-2"
         style={{
           width: '100%',
           display: 'flex',
@@ -435,10 +432,10 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           textAlign: 'left'
         }}
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+        <span className="max-lg:flex-wrap" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
           <FileCheck2 size={17} style={{ color: '#0284c7' }} />
           <span>More information</span>
-          <span style={{ fontSize: '0.74rem', fontWeight: '500', color: 'hsl(var(--color-text-muted))' }}>
+          <span className="max-lg:!text-xs" style={{ fontSize: '0.74rem', fontWeight: '500', color: 'hsl(var(--color-text-muted))' }}>
             Hosting paths · Basic Functions v3 · Trust Anchors v2
           </span>
         </span>
@@ -448,7 +445,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
       {showMoreInfo && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {/* Local checks (HEAD): what the verdict is made of */}
-          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Checked in this browser</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {report.checks.map((c, i) => (
@@ -461,8 +458,8 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                   border: `1px solid ${c.ok ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)'}`
                 }}>
                   {c.ok ? <CheckCircle2 size={16} style={{ color: '#10b981', flexShrink: 0 }} /> : <XCircle size={16} style={{ color: '#ef4444', flexShrink: 0 }} />}
-                  <div>
-                    <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{c.name}</div>
+                  <div className="max-lg:min-w-0">
+                    <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontWeight: '700', fontSize: '0.84rem' }}>{c.name}</div>
                     <div style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-word' }}>{c.detail}</div>
                   </div>
                 </div>
@@ -471,7 +468,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           </div>
 
           {/* Exact Hosting Paths */}
-          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Verified Hosting Paths</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.76rem' }}>
               {report.hosting ? (
@@ -481,7 +478,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                   <HostingPath label="compliance.jwt" file={report.hosting.complianceJwt} />
                 </>
               ) : (
-                <div style={{ color: 'hsl(var(--color-text-muted))' }}>
+                <div className="max-lg:[overflow-wrap:anywhere]" style={{ color: 'hsl(var(--color-text-muted))' }}>
                   {report.did} is not a credential set DID: no published credential set was read for it.
                 </div>
               )}
@@ -494,17 +491,17 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                 </div>
               )}
               {!tiResult && trustedIssuers?.error && (
-                <div style={{ color: '#dc2626' }}>trusted-issuers: {trustedIssuers.error}</div>
+                <div className="max-lg:[overflow-wrap:anywhere]" style={{ color: '#dc2626' }}>trusted-issuers: {trustedIssuers.error}</div>
               )}
             </div>
           </div>
 
           {/* Basic Functions v3 */}
-          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Basic Functions v3 ({bfTotal ?? '—'} nodes)</h3>
-            {bfDid?.error && <div style={{ fontSize: '0.76rem', color: '#dc2626' }}>DID verification: {bfDid.error}</div>}
-            {bfVc?.error && <div style={{ fontSize: '0.76rem', color: '#dc2626' }}>Compliance verification: {bfVc.error}</div>}
-            {bfVc?.skipped && <div style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-muted))' }}>Compliance verification not asked: {bfVc.skipped}</div>}
+            {bfDid?.error && <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: '#dc2626' }}>DID verification: {bfDid.error}</div>}
+            {bfVc?.error && <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: '#dc2626' }}>Compliance verification: {bfVc.error}</div>}
+            {bfVc?.skipped && <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-muted))' }}>Compliance verification not asked: {bfVc.skipped}</div>}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               {bfNodes.map(node => {
                 const didNode = answered(bfDid) ? bfDid.results.find(r => r.id === node.id) : null;
@@ -523,18 +520,18 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                       gap: '0.6rem'
                     }}
                   >
-                    <div>
+                    <div className="max-lg:min-w-0">
                       <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{node.name}</div>
-                      <code style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>{node.upstream}</code>
+                      <code className="max-lg:!text-xs max-lg:break-all" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>{node.upstream}</code>
                     </div>
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                       {didNode && (
-                        <span className={`badge ${bfValid(didNode) ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', ...(!bfValid(didNode) ? failBadge : {}) }}>
+                        <span className={`badge ${bfValid(didNode) ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.7rem', ...(!bfValid(didNode) ? failBadge : {}) }}>
                           DID: {bfValid(didNode) ? 'VALID' : `FAIL (${didNode.status || 'err'})`}
                         </span>
                       )}
                       {vcNode && (
-                        <span className={`badge ${bfValid(vcNode) ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', ...(!bfValid(vcNode) ? failBadge : {}) }}>
+                        <span className={`badge ${bfValid(vcNode) ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.7rem', ...(!bfValid(vcNode) ? failBadge : {}) }}>
                           Compliance: {bfValid(vcNode) ? 'TRUSTED' : `INVALID (${vcNode.status || 'err'})`}
                         </span>
                       )}
@@ -546,10 +543,10 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           </div>
 
           {/* Trust Anchor Registries v2 */}
-          <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+          <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Trust Anchor Registries v2 ({scoreOf(trustAnchor, trustAnchorValid)})</h3>
-            {trustAnchor?.error && <div style={{ fontSize: '0.76rem', color: '#dc2626' }}>{trustAnchor.error}</div>}
-            {trustAnchor?.skipped && <div style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-muted))' }}>Not asked: {trustAnchor.skipped}</div>}
+            {trustAnchor?.error && <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: '#dc2626' }}>{trustAnchor.error}</div>}
+            {trustAnchor?.skipped && <div className="max-lg:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-muted))' }}>Not asked: {trustAnchor.skipped}</div>}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%' }}>
               {(answered(trustAnchor) ? trustAnchor.results : []).map(reg => {
                 const ok = trustAnchorValid(reg);
@@ -570,11 +567,11 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                       gap: '0.6rem'
                     }}
                   >
-                    <div style={{ minWidth: 0, flex: 1 }}>
+                    <div className="max-lg:!flex-[1_1_12rem]" style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{reg.name}</div>
-                      <div style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{reg.upstream}</div>
+                      <div className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{reg.upstream}</div>
                     </div>
-                    <span className={`badge ${ok ? 'badge-success' : ''}`} style={{ fontSize: '0.7rem', fontWeight: '700', ...(!ok ? failBadge : {}) }}>
+                    <span className={`badge ${ok ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.7rem', fontWeight: '700', ...(!ok ? failBadge : {}) }}>
                       {ok ? '200 OK (true)' : `ERR (${reg.status || 'net'})`}
                     </span>
                   </div>
@@ -585,19 +582,19 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
 
           {/* Certified Credentials (compliance.jwt as verified in this browser) */}
           {compliantCredentials.length > 0 && (
-            <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
               <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Certified Credentials</h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                 {compliantCredentials.map((cc, idx) => (
-                  <div key={idx} style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.74rem' }}>
+                  <div key={idx} className="max-lg:!text-xs" style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '0.74rem' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                      <span className="badge badge-primary" style={{ fontSize: '0.68rem' }}>{cc['gx:credentialType']}</span>
-                      <a href={cc.id} target="_blank" rel="noopener noreferrer" style={{ color: '#0369a1', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all' }}>
+                      <span className="badge badge-primary max-lg:!text-xs" style={{ fontSize: '0.68rem' }}>{cc['gx:credentialType']}</span>
+                      <a href={cc.id} target="_blank" rel="noopener noreferrer" className="max-lg:inline-flex max-lg:items-center max-lg:min-h-10 max-lg:min-w-0" style={{ color: '#0369a1', fontFamily: 'var(--font-mono)', textDecoration: 'underline', wordBreak: 'break-all' }}>
                         {cc.id}
                       </a>
                     </div>
                     {(cc.digestSRI || cc['gx:digestSRI']) && (
-                      <div style={{ fontSize: '0.66rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', marginTop: '0.25rem', wordBreak: 'break-all' }}>
+                      <div className="max-lg:!text-xs" style={{ fontSize: '0.66rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', marginTop: '0.25rem', wordBreak: 'break-all' }}>
                         {cc.digestSRI || cc['gx:digestSRI']}
                       </div>
                     )}
@@ -623,7 +620,7 @@ const KIND_LABELS = [
 export function RegistrySyncPanel({ sync, isSyncing, onSync }) {
   const results = sync?.results || [];
   return (
-    <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+    <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -637,7 +634,7 @@ export function RegistrySyncPanel({ sync, isSyncing, onSync }) {
           type="button"
           onClick={onSync}
           disabled={isSyncing}
-          className="btn-secondary"
+          className="btn-secondary max-lg:min-h-10 max-sm:!w-full max-sm:justify-center"
           style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: '700', cursor: isSyncing ? 'wait' : 'pointer' }}
         >
           <RefreshCw size={14} style={isSyncing ? { animation: 'spin 1s linear infinite' } : undefined} />
@@ -646,14 +643,14 @@ export function RegistrySyncPanel({ sync, isSyncing, onSync }) {
       </div>
 
       {sync?.error && (
-        <div style={{ fontSize: '0.78rem', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <AlertTriangle size={14} /> <span>Registry sync failed: {sync.error}</span>
+        <div className="max-lg:!items-start" style={{ fontSize: '0.78rem', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <AlertTriangle size={14} className="max-lg:shrink-0 max-lg:mt-0.5" /> <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">Registry sync failed: {sync.error}</span>
         </div>
       )}
 
       {sync && !sync.error && (
         <>
-          <div style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))' }}>
+          <div className="max-lg:!text-xs" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))' }}>
             Last sync {sync.checkedAt ? new Date(sync.checkedAt).toLocaleTimeString() : '—'} · {score(results, sync.total, r => r.ok)} answering{sync.cached ? ' · from the server cache (at most 10 minutes old)' : ''}
           </div>
           {KIND_LABELS.map(([kind, label]) => {
@@ -661,16 +658,16 @@ export function RegistrySyncPanel({ sync, isSyncing, onSync }) {
             if (group.length === 0) return null;
             return (
               <div key={kind} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                <div style={{ fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b' }}>
+                <div className="max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em', color: '#64748b' }}>
                   {label} ({score(group, group.length, r => r.ok)})
                 </div>
                 {group.map(r => (
                   <div key={`${kind}-${r.id}`} style={{ padding: '0.5rem 0.8rem', borderRadius: '8px', border: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <div>
+                    <div className="max-lg:min-w-0">
                       <div style={{ fontWeight: '700', fontSize: '0.8rem' }}>{r.name}</div>
-                      <code style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-muted))' }}>{r.upstream}</code>
+                      <code className="max-lg:!text-xs max-lg:break-all" style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-muted))' }}>{r.upstream}</code>
                     </div>
-                    <span className={`badge ${r.ok ? 'badge-success' : ''}`} style={{ fontSize: '0.68rem', fontWeight: '700', ...(!r.ok ? failBadge : {}) }}>
+                    <span className={`badge ${r.ok ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.68rem', fontWeight: '700', ...(!r.ok ? failBadge : {}) }}>
                       {r.ok ? `UP (HTTP ${r.status})` : `DOWN (${r.status || 'net'})`}
                     </span>
                   </div>
@@ -694,7 +691,7 @@ export function VatCheckPanel({ initialVat, vat, isCheckingVat, onCheckVat }) {
     onCheckVat(countryCode, number);
   };
   return (
-    <form onSubmit={submit} className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+    <form onSubmit={submit} className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
       <div>
         <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
           <Building2 size={16} style={{ color: '#0284c7' }} /> VAT Number Check (VIES)
@@ -715,7 +712,7 @@ export function VatCheckPanel({ initialVat, vat, isCheckingVat, onCheckVat }) {
         />
         <input
           type="text"
-          className="mono-display"
+          className="mono-display max-sm:![flex:1_1_8rem] max-sm:min-w-0"
           value={number}
           onChange={(e) => setNumber(e.target.value)}
           placeholder="B12345678"
@@ -725,7 +722,7 @@ export function VatCheckPanel({ initialVat, vat, isCheckingVat, onCheckVat }) {
         <button
           type="submit"
           disabled={isCheckingVat || !countryCode || !number}
-          className="btn-secondary"
+          className="btn-secondary max-lg:min-h-10 max-sm:!w-full max-sm:justify-center"
           style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.8rem', fontWeight: '700', cursor: isCheckingVat ? 'wait' : 'pointer' }}
         >
           {isCheckingVat ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Search size={14} />}
@@ -733,19 +730,19 @@ export function VatCheckPanel({ initialVat, vat, isCheckingVat, onCheckVat }) {
         </button>
       </div>
       {vat?.error && (
-        <div style={{ fontSize: '0.78rem', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-          <AlertTriangle size={14} /> <span>VAT check failed: {vat.error}</span>
+        <div className="max-lg:!items-start" style={{ fontSize: '0.78rem', color: '#b91c1c', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <AlertTriangle size={14} className="max-lg:shrink-0 max-lg:mt-0.5" /> <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">VAT check failed: {vat.error}</span>
         </div>
       )}
       {answer && (
         <div style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', border: answer.valid ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(239, 68, 68, 0.35)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <span style={{ ...pillStyle(answer.valid), alignSelf: 'flex-start' }}>
+          <span className="max-lg:!text-xs" style={{ ...pillStyle(answer.valid), alignSelf: 'flex-start' }}>
             {answer.valid ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
             {vat.checked} {answer.valid ? 'VALID (registered)' : 'NOT VALID'}
           </span>
           {answer.name && <div><strong>Name:</strong> {answer.name}</div>}
-          {answer.address && <div><strong>Address:</strong> {answer.address}</div>}
-          <div style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.72rem' }}>
+          {answer.address && <div className="max-lg:[overflow-wrap:anywhere]"><strong>Address:</strong> {answer.address}</div>}
+          <div className="max-lg:!text-xs" style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.72rem' }}>
             Source: {answer.source}{answer.upstream ? ` (${answer.upstream})` : ''} · checked {answer.checkedAt ? new Date(answer.checkedAt).toLocaleString() : '—'}
           </div>
         </div>
@@ -866,9 +863,9 @@ export default function DidVerifierView() {
           marginBottom: '0.75rem'
         }}>
           <ShieldCheck size={13} />
-          <span>Gaia-X Danube · Basic Functions v3</span>
+          <span className="max-lg:!text-xs">Gaia-X Danube · Basic Functions v3</span>
         </div>
-        <h1 style={{
+        <h1 className="max-sm:!text-[1.5rem] max-sm:!leading-tight" style={{
           fontSize: '1.9rem',
           fontWeight: '800',
           fontFamily: 'var(--font-display)',
@@ -883,13 +880,6 @@ export default function DidVerifierView() {
           margin: 0
         }}>
           Check in real time whether a <code>did:web</code> is certified by an official Gaia-X Clearing House.
-        </p>
-        <p style={{
-          color: 'hsl(var(--color-text-muted))',
-          fontSize: '0.78rem',
-          margin: '0.35rem 0 0'
-        }}>
-          Reads the files published for <code>did:web:&lt;domain&gt;</code> (at <code>https://&lt;domain&gt;/.well-known/</code>, or an older <code>did:web:&lt;domain&gt;:credentials:&lt;n&gt;</code>) and verifies every signature, the notary credential and the Clearing House's compliance.jwt in your browser.
         </p>
       </div>
 
@@ -909,7 +899,7 @@ export default function DidVerifierView() {
         >
           <input
             type="text"
-            className="mono-display"
+            className="mono-display max-sm:![flex:1_1_100%] max-sm:min-w-0"
             value={inputDid}
             onChange={(e) => setInputDid(e.target.value)}
             placeholder="did:web:zertifier.com"
@@ -927,7 +917,7 @@ export default function DidVerifierView() {
           <button
             type="submit"
             disabled={isChecking}
-            className="btn-primary"
+            className="btn-primary max-sm:!w-full max-sm:justify-center"
             style={{
               height: '44px',
               padding: '0 1.4rem',
@@ -958,7 +948,7 @@ export default function DidVerifierView() {
         </div>
 
         {errorMsg && (
-          <div style={{
+          <div className="max-lg:!items-start" style={{
             padding: '0.75rem 1rem',
             borderRadius: '10px',
             background: 'rgba(239, 68, 68, 0.08)',
@@ -969,12 +959,12 @@ export default function DidVerifierView() {
             alignItems: 'center',
             gap: '0.5rem'
           }}>
-            <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-            <span>{errorMsg}</span>
+            <AlertTriangle size={16} className="max-lg:mt-px" style={{ flexShrink: 0 }} />
+            <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">{errorMsg}</span>
           </div>
         )}
 
-        <div style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', textAlign: 'center' }}>
+        <div className="max-lg:!text-xs" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', textAlign: 'center' }}>
           Verify also sends the DID, its published cert.pem and compliance.jwt to the Gaia-X Basic Functions nodes and Trust Anchor registries through the SignerApp server.
         </div>
       </form>

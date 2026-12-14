@@ -53,9 +53,23 @@ test('the private key comes only from the vault\'s revealKey, after the typed co
   assert.match(SOURCE, /REVEAL_SECONDS = 30/);
 });
 
-test('the on-chain backup passes the user\'s ticks and re-typed groups to the vault (D7)', () => {
-  assert.match(SOURCE, /vault\.saveKeyToChain\(\{ certPem, confirmation: \{ indices, answers \}, acknowledged \}\)/);
-  assert.match(SOURCE, /acknowledged && backup && wroteDown && confirmed/);
+test('his save dialog: exactly his two options, one-click setKey; no recovery code (D7, owner 2026-12-14)', () => {
+  // His "Save Encrypted Private Key" dialog (b4290ec): Hard Drive (.vault.json) or CredentialsStorage on Gnosis.
+  for (const label of ['Save Encrypted Private Key ({activeKeyType})', 'Save to Hard Drive (.vault.json)',
+    'Save to CredentialsStorage Smart Contract (Gnosis Chain)', 'Saldo de Gas ({chainName}):']) {
+    assert.ok(SOURCE.includes(label), `his label missing: ${label}`);
+  }
+  assert.match(SOURCE, /await vault\.saveKeyToChain\(\);/);
+  assert.match(SOURCE, /await vault\.exportKeyFile\(\);/);
+  // The recovery-code backup (ZX-RC-SCRYPT envelope, re-typed groups, "Public and permanent") is gone.
+  for (const s of ['recovery code', 'Recovery Code', 'recoveryCode', 'ZX-RC-SCRYPT', 'Public and permanent', 'newRecoveryCode',
+    'recoveryConfirmationGroups', 'checkRecoveryConfirmation', 'readChainBackup', 'printRecoveryCode', 'wroteDown']) {
+    assert.ok(!SOURCE.includes(s), `KeysView.jsx contains ${s}`);
+  }
+  // The page never handles the Vault Encryption Key or a signature itself.
+  for (const s of ['sealForSession', 'openForSession', 'unlockBrowserSession', 'signVaultSeed', 'requestSessionSignature']) {
+    assert.ok(!SOURCE.includes(s), `KeysView.jsx contains ${s}`);
+  }
 });
 
 test('his CredentialsStorage.sol text equals the contract source in contracts/src (K11)', () => {
@@ -79,8 +93,8 @@ test('a generated or imported key without a backup this session is not wiped wit
     'Opening this file', 'Unlocking this copy']) {
     assert.ok(SOURCE.includes(`confirmKeyLoss('${action}`), `no confirmation before: ${action}`);
   }
-  // Every successful backup (disk, chain, browser) marks the key as backed up
-  assert.equal(SOURCE.match(/setBackedUpThumbprint\(vault\.jwkThumbprint\)/g)?.length, 3);
+  // Every successful save of his dialog (Hard Drive, Smart Contract) marks the key as backed up
+  assert.equal(SOURCE.match(/setBackedUpThumbprint\(vault\.jwkThumbprint\)/g)?.length, 2);
 });
 
 test('setPem stores did:web:<domain> of the certificate, never the legacy set DID (D9)', () => {
@@ -90,17 +104,16 @@ test('setPem stores did:web:<domain> of the certificate, never the legacy set DI
   assert.match(SOURCE, /handleCertUpload\(`\$\{domain\}-fullchain\.pem`, storedCert\.pemData, \{ domain \}\)/);
 });
 
-test('closing the import and save modals forgets the pasted key and the passphrases (D10)', () => {
+test('closing the import modal forgets the pasted key; his save dialog holds no secret (D10)', () => {
   assert.ok(!SOURCE.includes('setIsImportModalOpen(false)}'), 'an import-modal close path keeps the pasted key');
-  assert.ok(!SOURCE.includes('setIsSaveModalOpen(false)}'), 'a save-modal close path keeps the passphrases');
   assert.match(SOURCE, /const closeImportModal = \(\) => \{\s+setIsImportModalOpen\(false\);\s+setImportInputText\(''\);/);
-  assert.match(SOURCE, /const closeSaveModal = \(\) => \{\s+setIsSaveModalOpen\(false\);\s+setFilePass\(''\);\s+setFilePass2\(''\);/);
+  assert.ok(!/setFilePass|filePass2/.test(SOURCE), 'the save dialog asks for no passphrase any more');
 });
 
 test('every AES-256-GCM claim names the device-kept exception whenever that option is offered (I14)', () => {
   assert.match(SOURCE, /const deviceKeyNote = vault\.deviceVaultAvailable\s+\? ' Except a key kept on this device: that one is a non-extractable key of this browser, with no AES envelope\.'\s+: '';/);
-  for (const claim of ['Every stored copy is encrypted with AES-256-GCM.', 'or from a passkey.', 'your recovery code (smart contract) or a passkey.',
-    'that only you hold.']) {
+  for (const claim of ['Every stored copy is encrypted with AES-256-GCM.', 'before being written to the smart contract or saved to your disk.',
+    'It is unlocked at login and never shown.']) {
     assert.ok(SOURCE.includes(`${claim}{deviceKeyNote}`), `claim without the device exception: ${claim}`);
   }
   assert.match(SOURCE, /vault\.deviceVaultAvailable \? \[\['This device \(non-extractable\)'/);

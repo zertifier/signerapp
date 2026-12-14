@@ -1,9 +1,12 @@
 // Session slice (§3.2, §3.3, D2, D11): the wallet identity (EIP-1193 extension or software wallet),
 // its chain, login and logout, and the pending-wallet-request state shown by App.jsx's overlay.
-// Owner: F2. A login never asks for a signature (I1): an extension login is eth_requestAccounts +
-// eth_chainId; keystore, passkey and TPM logins open a software wallet held in
-// src/wallet/softWallet.js. No key, provider object or secret is in the returned value (I8):
-// getProvider() and getAccounts() are functions.
+// Owner: F2. An extension login is eth_requestAccounts + eth_chainId, then one EIP-191 signature of
+// his session message as in Josep's login (owner's decision 2026-12-14, D7): it unlocks the AES key of
+// his CredentialsStorage records, held in src/vault/chainKey.js only; a rejection fails the login.
+// Keystore, passkey and TPM logins open a software wallet held in src/wallet/softWallet.js, whose
+// key derives that AES key without a prompt. The AES key follows the identity: it is forgotten on
+// logout, account change or disconnect. No key, provider object or secret is in the returned value
+// (I8): getProvider() and getAccounts() are functions.
 //
 // Returned shape (his names from b4 where he had one):
 //   { walletAddress: string|null, walletType: 'metamask'|'trezor'|'passkey'|'tpm'|'keystore'|null,
@@ -34,9 +37,10 @@ import { subscribePending, getPending, cancelPending as cancelPendingRequest, wi
 import { ensureChain, getChainId, watchProvider } from '../../wallet/eip1193.js';
 import {
   WALLET_KINDS, EXTENSION_KINDS, SOFTWARE_KINDS,
-  connectExtension, connectKeystore, connectPasskey,
+  connectExtension, connectKeystore, connectPasskey, unlockVaultKey,
   discoverWallets as discover, createKeystore as createKeystoreFile
 } from '../../wallet/login.js';
+import { keepSessionKeyFor, forgetSessionKeyOf, clearSessionKey } from '../../vault/chainKey.js';
 import { accountsFor } from '../../wallet/evm.js';
 
 const NO_EXTENSION = Object.freeze({ provider: null, providerInfo: null, extensionAddress: null, extensionChainId: null });
@@ -117,6 +121,8 @@ export function useSessionSlice({ config } = {}) {
       setState(next);
     }
     if (lockSoftWallet) softWallet.lock();
+    // The AES key of his records belongs to the login identity only (account change, logout).
+    keepSessionKeyFor(next.walletAddress);
   }, []);
 
   // Wallet events: account and chain changes come from the extension, never from the page.
@@ -137,19 +143,27 @@ export function useSessionSlice({ config } = {}) {
 
     if (EXTENSION_KINDS.includes(kind)) {
       const r = await connectExtension(kind, options);
+      // A new identity signs his session message (his login); "+ MetaMask" next to a software login does not.
+      if (!softLoginOpen(stateRef.current, softWallet.current())) {
+        await unlockVaultKey(kind, { provider: r.provider, address: r.address });
+      }
       const ext = { provider: r.provider, providerInfo: r.info, extensionAddress: r.address, extensionChainId: r.chainId };
       apply((prev, held) => reduceExtensionLogin(prev, kind, ext, held));
       return { address: r.address };
     }
 
     const { address } = kind === 'keystore' ? await connectKeystore(options) : await connectPasskey(kind, options);
-    apply((prev) => reduceSoftwareLogin(prev, kind, address));
+    // The child wallet of an extension identity keeps the identity's key; a new identity derives its own.
+    const prev = stateRef.current;
+    if (!(isExtensionLogin(prev) && prev.provider)) await unlockVaultKey(kind, { address });
+    apply((p) => reduceSoftwareLogin(p, kind, address));
     return { address };
   }, [apply]);
 
   const disconnectWallet = useCallback(() => {
     cancelPendingRequest();
     apply(reduceDisconnect);
+    clearSessionKey();
   }, [apply]);
 
   const switchToGnosis = useCallback(async () => {
@@ -160,6 +174,17 @@ export function useSessionSlice({ config } = {}) {
     const id = await getChainId(provider);
     apply((prev) => (prev.provider === provider ? reduceChain(prev, id) : keep(prev)));
   }, [state.provider, chainParams, defaultChainId, apply]);
+
+  // A software login ends when its wallet is locked elsewhere (F4, Lock): the AES key goes with it.
+  const identityAddress = isSoftwareLogin(state)
+    ? (soft && soft.address === state.walletAddress ? state.walletAddress : null)
+    : (state.provider ? state.walletAddress : null);
+  const previousIdentity = useRef(identityAddress);
+  useEffect(() => {
+    const before = previousIdentity.current;
+    previousIdentity.current = identityAddress;
+    if (before && before !== identityAddress) forgetSessionKeyOf(before);
+  }, [identityAddress]);
 
   const discoverWallets = useCallback(() => discover(), []);
   const createKeystore = useCallback((password, onProgress) => createKeystoreFile(password, onProgress), []);

@@ -44,7 +44,8 @@ test('C5 DomainSelector: his banner, the certificate domains, did:web and the .w
   const text = textOf(html);
   has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example', 'https://acme.example/.well-known/did.json', 'Save fullchain.pem & DID to Blockchain']);
   assert.match(html, /<option value="www.acme.example"/);
-  assert.doesNotMatch(text, /encrypted/i, 'the PEM record is public data (D9)');
+  // His setPem: fullchain.pem and the DID encrypted with the wallet's AES key (D9, owner 2026-12-14).
+  assert.match(html, /title="Encrypts fullchain\.pem and did:web with AES-256-GCM using your wallet signature/);
 });
 
 test('C6 DomainSelector: with the legacy set loaded the fullchain.pem & DID buttons say why nothing is stored', () => {
@@ -58,7 +59,7 @@ test('C6 DomainSelector: with the legacy set loaded the fullchain.pem & DID butt
   assert.ok(html.includes(`title="${title}"`), 'the Save button names the reason');
   const save = /<button[^>]*title="Only your own did:web[^"]*"[^>]*>/.exec(html)?.[0] || '';
   assert.match(save, /disabled=""/, 'Save is disabled');
-  const del = /<button[^>]*title="Sets the stored fullchain.pem[^"]*"[^>]*>/.exec(html)?.[0] || '';
+  const del = /<button[^>]*title="Deletes fullchain.pem and DID[^"]*"[^>]*>/.exec(html)?.[0] || '';
   assert.match(del, /disabled=""/, 'Delete is disabled too');
   // The other states keep their own reasons; ready has none.
   assert.ok(render(h(C('DomainSelector'), { ...props, pem: { stored: false, state: 'no-wallet', onSave() {} } })).includes('title="Connect a wallet on Gnosis to write on-chain"'));

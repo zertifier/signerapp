@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  checkDist, dynamicBans, dynamicHostBans, FORBIDDEN_IN_BUNDLE, FORBIDDEN_IN_APP_CODE, REQUIRED_IN_BUNDLE, STORAGE_KEYS
+  checkDist, dynamicBans, dynamicHostBans, FORBIDDEN_IN_BUNDLE, FORBIDDEN_IN_APP_CODE, ONCE_IN_APP_CODE, REQUIRED_IN_BUNDLE, STORAGE_KEYS
 } from '../scripts/check-dist.mjs';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'signerapp-check-dist-'));
@@ -56,6 +56,23 @@ test('FORBIDDEN_IN_APP_CODE fires in the app chunks only, never in vendor-*', ()
     assert.ok(run(fixture({ assets: { 'rolldown-runtime-x.js': s } })).some(p => p.includes(s)), `${s} in another non-vendor chunk`);
     assert.deepEqual(run(fixture({ assets: { 'vendor-b.js': s } })), [], `${s} is allowed in vendor-*`);
   }
+});
+
+test('Josep\'s login signature (D7, 2026-12-14): "Hello Gaia-x" and personal_sign once each, together in one app chunk', () => {
+  assert.deepEqual(ONCE_IN_APP_CODE, ['Hello Gaia-x', 'personal_sign']);
+  const login = 'r({method:"personal_sign",params:[h(u("Hello Gaia-x")),a]})';
+  // His login in one app chunk (src/vault/chainKey.js), ethers' personal_sign in vendor-*: allowed.
+  assert.deepEqual(run(fixture({ assets: { 'index-a.js': login, 'vendor-b.js': 'personal_sign' } })), []);
+  // A second use anywhere, in another chunk, in vendor-*, CSS or index.html: refused.
+  assert.ok(run(fixture({ assets: { 'index-a.js': login + ';personal_sign' } })).some(p => p.includes('"personal_sign" appears 2 times')));
+  assert.ok(run(fixture({ assets: { 'index-a.js': login, 'keys-b.js': '"Hello Gaia-x"' } })).some(p => p.includes('"Hello Gaia-x" appears 2 times')));
+  assert.ok(run(fixture({ assets: { 'index-a.js': 'personal_sign', 'keys-b.js': '"Hello Gaia-x"' } })).some(p => p.includes('different chunks')));
+  assert.ok(run(fixture({ assets: { 'vendor-b.js': '"Hello Gaia-x"' } })).some(p => p.startsWith('vendor-b.js') && p.includes('Hello Gaia-x')));
+  assert.ok(run(fixture({ assets: { 'index-c.css': '/* Hello Gaia-x */' } })).some(p => p.startsWith('index-c.css')));
+  const html = CLEAN_HTML.replace('</body>', '<p>Hello Gaia-x</p></body>');
+  assert.ok(run(fixture({ html })).some(p => p.startsWith('index.html') && p.includes('Hello Gaia-x')));
+  // eth_sign and signMessage( stay banned in app code.
+  for (const s of ['"eth_sign"', 'signMessage(']) assert.ok(FORBIDDEN_IN_APP_CODE.includes(s), s);
 });
 
 test('removed storage keys are banned as string literals, not as the patterns that delete them', () => {
