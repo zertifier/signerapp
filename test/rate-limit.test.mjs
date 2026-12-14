@@ -104,11 +104,12 @@ test('Retry-After values and hosted file states', () => {
   assert.equal(hostedFileStatus(null), 'error');
 });
 
-test('every backend call goes through the limiter; the folder check is debounced and pooled', () => {
+test('every backend call goes through the limiter; the hosted-file check is pooled', () => {
   const api = fs.readFileSync(new URL('../src/services/api.js', import.meta.url), 'utf8');
   assert.doesNotMatch(api.replace(/globalThis\.fetch/g, ''), /[^.\w]fetch\(/, 'api.js must call apiFetch, not fetch');
   const view = fs.readFileSync(new URL('../src/components/DidCredentialsView.jsx', import.meta.url), 'utf8');
-  assert.match(view, /HOSTING_CHECK_DEBOUNCE_MS = 500/);
+  // No folder number to type any more: the check runs when the set's URL changes (domain or certificate).
+  assert.doesNotMatch(view, /credentialSubpath|HOSTING_CHECK_DEBOUNCE_MS/);
   assert.match(view, /mapWithConcurrency\(CREDENTIAL_FILES, MAX_CONCURRENT_REQUESTS/);
   assert.doesNotMatch(view, /Promise\.all\(CREDENTIAL_FILES/);
 });

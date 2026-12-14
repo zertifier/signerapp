@@ -9,7 +9,8 @@ import { fetchPublicText as fetchText, resolveDidDocument } from '../services/ap
 import { celebrate } from '../services/confetti';
 
 /**
- * Checks the set published for a credentials DID, in the browser: did.json, cert.pem, every
+ * Checks the set published for a credentials DID (did:web:<domain>, or the legacy
+ * did:web:<domain>:credentials:<n>), in the browser: did.json, cert.pem, every
  * signature, the notary credential and compliance.jwt (signed by a listed Clearing House for this
  * set). Only public files are read, through /signerapp/api/resolve; nothing is submitted anywhere.
  */
@@ -119,7 +120,7 @@ export default function DidVerifierView() {
           fontSize: '0.92rem',
           margin: 0
         }}>
-          Checks the files published for a <code>did:web:&lt;domain&gt;:credentials:&lt;n&gt;</code>: every signature, the notary credential and the Clearing House's compliance.jwt.
+          Checks the files published for a <code>did:web:&lt;domain&gt;</code> (at <code>https://&lt;domain&gt;/.well-known/</code>, or an older <code>did:web:&lt;domain&gt;:credentials:&lt;n&gt;</code>): every signature, the notary credential and the Clearing House's compliance.jwt.
         </p>
       </div>
 
@@ -142,7 +143,7 @@ export default function DidVerifierView() {
             className="mono-display"
             value={inputDid}
             onChange={(e) => setInputDid(e.target.value)}
-            placeholder="did:web:zertifier.com:credentials:1"
+            placeholder="did:web:zertifier.com"
             aria-label="Participant DID (did:web)"
             style={{
               flex: '1 1 320px',

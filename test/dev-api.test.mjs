@@ -31,12 +31,12 @@ const NOTARY_QS = new URLSearchParams({
   notary: 'notary-deltadao-v2',
   type: 'vat-id',
   value: 'ESB05303755',
-  vcId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt',
-  subjectId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt#cs'
+  vcId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt',
+  subjectId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt#cs'
 });
 
 test('https URL rules match lib.php', () => {
-  assert.equal(isHttpsUrl('https://zertifier.com/credentials/1/did.json'), true);
+  assert.equal(isHttpsUrl('https://zertifier.com/.well-known/did.json'), true);
   assert.equal(isHttpsUrl('https://zertifier.com:443/x.json'), true);
   assert.equal(isHttpsUrl('http://zertifier.com/x.json'), false);
   assert.equal(isHttpsUrl('https://zertifier.com:8443/x.json'), false);
@@ -68,8 +68,8 @@ test('notary: only allowlisted notaries, valid numbers and https ids', async () 
   assert.equal(res.headers.get('access-control-allow-origin'), null);
   assert.equal(calls[0].url,
     'https://www.delta-dao.com/notary/v2/registration-numbers/vat-id/ESB05303755'
-    + '?vcId=https%3A%2F%2Fzertifier.com%2Fcredentials%2F1%2FlegalRegistrationNumber.jwt'
-    + '&subjectId=https%3A%2F%2Fzertifier.com%2Fcredentials%2F1%2FlegalRegistrationNumber.jwt%23cs');
+    + '?vcId=https%3A%2F%2Fzertifier.com%2F.well-known%2FlegalRegistrationNumber.jwt'
+    + '&subjectId=https%3A%2F%2Fzertifier.com%2F.well-known%2FlegalRegistrationNumber.jwt%23cs');
 
   for (const [k, v] of [['notary', 'https://evil.example'], ['type', 'nope'], ['value', '../../x'], ['vcId', 'http://x.example/a.jwt']]) {
     const qs = new URLSearchParams(NOTARY_QS);
@@ -82,18 +82,21 @@ test('notary: only allowlisted notaries, valid numbers and https ids', async () 
 
 test('resolve: https documents ending in .json, .jwt or .pem only', async () => {
   calls.length = 0;
-  const ok = await fetch(`${base}/signerapp/api/resolve?url=${encodeURIComponent('https://zertifier.com/credentials/1/did.json')}`);
-  assert.equal(ok.status, 200);
+  // The set in /.well-known/, and a legacy set in credentials/<n>/, which stays readable.
+  for (const url of ['https://zertifier.com/.well-known/did.json', 'https://zertifier.com/credentials/1/did.json']) {
+    const ok = await fetch(`${base}/signerapp/api/resolve?url=${encodeURIComponent(url)}`);
+    assert.equal(ok.status, 200, url);
+  }
   for (const url of ['https://zertifier.com/', 'https://zertifier.com/index.html', 'http://zertifier.com/did.json', 'https://localhost:8080/did.json']) {
     const res = await fetch(`${base}/signerapp/api/resolve?url=${encodeURIComponent(url)}`);
     assert.equal(res.status, 400, url);
   }
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });
 
 test('compliance: POST of a compact JWT as application/vp+jwt to an allowlisted Clearing House', async () => {
   calls.length = 0;
-  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/credentials/1/compliance.jwt' });
+  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/compliance.jwt' });
   let res = await fetch(`${base}/signerapp/api/compliance?${qs}`, { method: 'POST', headers: { 'Content-Type': 'application/vp+jwt' }, body: 'x.y.z' });
   assert.equal(res.status, 200);
   assert.equal(calls[0].method, 'POST');
@@ -186,7 +189,7 @@ test('relayed answers carry the rebuilt type, attachment, sandbox CSP and CORP',
   const types = ['application/json;,text/html', 'application/x-x509-ca-cert', 'application/did+json; charset=utf-8'];
   let i = 0;
   await withApi(async () => ({ status: 200, type: types[i++], body: Buffer.from('{}') }), async (url) => {
-    const target = `${url}/signerapp/api/resolve?url=${encodeURIComponent('https://zertifier.com/credentials/1/did.json')}`;
+    const target = `${url}/signerapp/api/resolve?url=${encodeURIComponent('https://zertifier.com/.well-known/did.json')}`;
     const got = [];
     for (let n = 0; n < types.length; n++) {
       const res = await fetch(target);
@@ -212,7 +215,7 @@ test('navigations and same-site requests are refused; a third concurrent request
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   await withApi(async () => { await gate; return { status: 200, type: 'application/json', body: Buffer.from('{}') }; }, async (url) => {
-    const target = `${url}/signerapp/api/resolve?url=${encodeURIComponent('https://zertifier.com/credentials/1/did.json')}`;
+    const target = `${url}/signerapp/api/resolve?url=${encodeURIComponent('https://zertifier.com/.well-known/did.json')}`;
     try {
       for (const headers of [{ 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate' }, { 'Sec-Fetch-Site': 'same-site' }, { 'Sec-Fetch-Dest': 'document' }]) {
         assert.equal((await rawGet(target, headers)).status, 403, JSON.stringify(headers));

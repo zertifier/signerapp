@@ -5,17 +5,25 @@ import crypto from 'node:crypto';
 import {
   buildDidWeb,
   createVcJwt,
+  didWebToDocumentUrl,
   extractJwkFromCertificate,
   generateDidDocument,
+  parseCredentialsDid,
+  parseLegacyCredentialsDid,
   parsePrivateKey,
   parseLeafCertificate,
   publicJwkFromPrivateKey,
+  renderLegalPersonCredential,
+  renderTermsAndConditionsCredential,
   renderVerifiablePresentation,
   samePublicKey,
   stringToBase64Url
 } from '../src/services/crypto.js';
 import {
   credentialSetLocation,
+  legacyCredentialSetLocation,
+  locationFromBaseUrl,
+  locationFromDid,
   computeValidity,
   credentialSetFiles,
   decodeJwt,
@@ -28,16 +36,33 @@ import {
   CREDENTIAL_FILES
 } from '../src/services/credentialSet.js';
 import fs from 'node:fs';
-import { NOW, fixture, makeThrowawayCert, derLookingEcKeyPem, findProofKeys } from './helpers.mjs';
+import { NOW, fixture, makeThrowawayCert, makeThrowawayNotary, derLookingEcKeyPem, findProofKeys } from './helpers.mjs';
 
-const NOTARY_DID = 'did:web:www.delta-dao.com:notary:v2';
-const notaryJwt = fixture('notary-vatid-set1.jwt').trim();
-const notaryDidDoc = JSON.parse(fixture('deltadao-notary-did.json'));
-const resolveDidDocument = async (did) => {
-  if (did !== NOTARY_DID) throw new Error(`unexpected DID lookup ${did}`);
-  return notaryDidDoc;
+// deltaDAO's genuine notary credential was issued for Zertifier's legacy set
+// https://zertifier.com/credentials/1/: it is only verified here, never signed into a new set.
+const GENUINE_NOTARY_DID = 'did:web:www.delta-dao.com:notary:v2';
+const genuineJwt = fixture('notary-vatid-set1.jwt').trim();
+const genuineDidDoc = JSON.parse(fixture('deltadao-notary-did.json'));
+const legacy = legacyCredentialSetLocation('zertifier.com', 1);
+const genuine = {
+  notaryDid: GENUINE_NOTARY_DID,
+  vcId: legacy.notaryVcId,
+  subjectId: legacy.notarySubjectId,
+  type: 'vat-id',
+  value: 'ESB05303755'
 };
-const location = credentialSetLocation('zertifier.com', 1);
+
+// Sets are signed for https://zertifier.com/.well-known/, with a throwaway notary's credential for it.
+const location = credentialSetLocation('zertifier.com');
+const testNotary = makeThrowawayNotary();
+const NOTARY_DID = testNotary.did;
+const notaryJwt = testNotary.sign({ vcId: location.notaryVcId, subjectId: location.notarySubjectId });
+const notaries = [{ id: 'notary-test', did: NOTARY_DID }];
+const resolveDidDocument = async (did) => {
+  if (did === GENUINE_NOTARY_DID) return genuineDidDoc;
+  if (did === NOTARY_DID) return testNotary.didDocument;
+  throw new Error(`unexpected DID lookup ${did}`);
+};
 const expected = {
   notaryDid: NOTARY_DID,
   vcId: location.notaryVcId,
@@ -49,67 +74,105 @@ const expected = {
 const p384 = makeThrowawayCert({ curve: 'P-384' });
 after(() => p384.cleanup());
 
-test('DID and URLs for zertifier.com, folder 1', () => {
-  assert.equal(buildDidWeb('zertifier.com', '1'), 'did:web:zertifier.com:credentials:1');
-  assert.deepEqual(
-    { did: location.did, baseUrl: location.baseUrl, kid: location.kid, didJsonUrl: location.didJsonUrl,
-      notaryVcId: location.notaryVcId, notarySubjectId: location.notarySubjectId, presentationUrl: location.presentationUrl },
-    {
-      did: 'did:web:zertifier.com:credentials:1',
-      baseUrl: 'https://zertifier.com/credentials/1/',
-      kid: 'did:web:zertifier.com:credentials:1#X509-JWK',
-      didJsonUrl: 'https://zertifier.com/credentials/1/did.json',
-      notaryVcId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt',
-      notarySubjectId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt#cs',
-      presentationUrl: 'https://zertifier.com/credentials/1/verifiablePresentation.jwt'
-    }
-  );
-  assert.equal(buildDidWeb('https://Zertifier.com/x', 7), 'did:web:zertifier.com:credentials:7');
-  // No DID without a real domain or a positive folder number, and no old paths.
-  for (const [domain, n] of [['', '1'], ['zertifier.com', '0'], ['zertifier.com', 'main'], ['zertifier.com', 'docs:danube:zertifier:1'], ['not a domain', '1']]) {
-    assert.equal(buildDidWeb(domain, n), '', `${domain} ${n}`);
+test('DID and URLs for zertifier.com: one set in /.well-known/', () => {
+  assert.equal(buildDidWeb('zertifier.com'), 'did:web:zertifier.com');
+  assert.deepEqual(location, {
+    did: 'did:web:zertifier.com',
+    domain: 'zertifier.com',
+    legacy: false,
+    baseUrl: 'https://zertifier.com/.well-known/',
+    kid: 'did:web:zertifier.com#X509-JWK',
+    didJsonUrl: 'https://zertifier.com/.well-known/did.json',
+    presentationUrl: 'https://zertifier.com/.well-known/verifiablePresentation.jwt',
+    notaryVcId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt',
+    notarySubjectId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt#cs',
+    complianceVcId: 'https://zertifier.com/.well-known/compliance.jwt'
+  });
+  // did:web resolution finds did.json where the set puts it.
+  assert.equal(didWebToDocumentUrl(location.did), location.didJsonUrl);
+  assert.equal(buildDidWeb('https://Zertifier.com/x'), 'did:web:zertifier.com');
+  // No DID without a real domain: there is no fallback.
+  for (const domain of ['', 'not a domain', 'zertifier', '*.']) assert.equal(buildDidWeb(domain), '', domain);
+  assert.throws(() => credentialSetLocation(''), /certificate's domain/);
+  assert.deepEqual(locationFromDid('did:web:zertifier.com'), location);
+  assert.deepEqual(locationFromBaseUrl('https://zertifier.com/.well-known/'), location);
+  assert.deepEqual(parseCredentialsDid('did:web:zertifier.com'), { domain: 'zertifier.com' });
+  for (const did of ['did:web:zertifier.com:credentials:1', 'did:web:zertifier.com:docs:danube', 'did:web:Zertifier.com', 'did:key:z6Mk', '']) {
+    assert.equal(parseCredentialsDid(did), null, did);
   }
-  assert.throws(() => credentialSetLocation('', '1'), /certificate's domain/);
+  for (const url of ['https://zertifier.com/.well-known/acme-challenge/', 'https://zertifier.com/', 'http://zertifier.com/.well-known/']) {
+    assert.throws(() => locationFromBaseUrl(url), /Not the URL of a credential set/, url);
+  }
+  assert.throws(() => locationFromDid('did:web:zertifier.com:docs:danube:zertifier:1'), /Not a credential set DID/);
+});
+
+test('the legacy layout: did:web:<domain>:credentials:<n> at https://<domain>/credentials/<n>/', () => {
+  assert.deepEqual(legacy, {
+    did: 'did:web:zertifier.com:credentials:1',
+    domain: 'zertifier.com',
+    legacy: true,
+    baseUrl: 'https://zertifier.com/credentials/1/',
+    kid: 'did:web:zertifier.com:credentials:1#X509-JWK',
+    didJsonUrl: 'https://zertifier.com/credentials/1/did.json',
+    presentationUrl: 'https://zertifier.com/credentials/1/verifiablePresentation.jwt',
+    notaryVcId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt',
+    notarySubjectId: 'https://zertifier.com/credentials/1/legalRegistrationNumber.jwt#cs',
+    complianceVcId: 'https://zertifier.com/credentials/1/compliance.jwt'
+  });
+  assert.equal(didWebToDocumentUrl(legacy.did), legacy.didJsonUrl);
+  assert.deepEqual(parseLegacyCredentialsDid(legacy.did), { domain: 'zertifier.com', n: '1' });
+  assert.equal(parseLegacyCredentialsDid('did:web:zertifier.com'), null);
+  assert.equal(parseLegacyCredentialsDid('did:web:zertifier.com:credentials:0'), null);
+  assert.deepEqual(locationFromDid(legacy.did), legacy);
+  assert.deepEqual(locationFromBaseUrl('https://zertifier.com/credentials/1/'), legacy);
+  assert.throws(() => legacyCredentialSetLocation('zertifier.com', 'main'), /Not a legacy credentials folder/);
 });
 
 test('the genuine notary credential is accepted, byte for byte', async () => {
-  const accepted = await verifyNotaryCredential(notaryJwt, expected, { resolveDidDocument, now: NOW });
-  assert.equal(accepted.jwt, notaryJwt);
+  const accepted = await verifyNotaryCredential(genuineJwt, genuine, { resolveDidDocument, now: NOW });
+  assert.equal(accepted.jwt, genuineJwt);
   assert.equal(accepted.header.alg, 'PS256');
   assert.equal(accepted.payload.credentialSubject['gx:vatID'], 'ESB05303755');
+  // The throwaway notary's credential for the new layout is accepted the same way.
+  assert.equal((await verifyNotaryCredential(notaryJwt, expected, { resolveDidDocument, now: NOW })).jwt, notaryJwt);
 });
 
 test('a tampered notary credential is rejected', async () => {
-  const [h, p, s] = notaryJwt.split('.');
-  const payload = JSON.parse(Buffer.from(p, 'base64url'));
-  payload.name = 'VAT ID (edited)';
-  const tampered = `${h}.${stringToBase64Url(JSON.stringify(payload))}.${s}`;
-  await assert.rejects(verifyNotaryCredential(tampered, expected, { resolveDidDocument, now: NOW }), /signature does not verify/);
+  for (const [jwt, exp] of [[genuineJwt, genuine], [notaryJwt, expected]]) {
+    const [h, p, s] = jwt.split('.');
+    const payload = JSON.parse(Buffer.from(p, 'base64url'));
+    payload.name = 'VAT ID (edited)';
+    const tampered = `${h}.${stringToBase64Url(JSON.stringify(payload))}.${s}`;
+    await assert.rejects(verifyNotaryCredential(tampered, exp, { resolveDidDocument, now: NOW }), /signature does not verify/);
+  }
 });
 
 test('notary credentials for another number, id or subject are rejected', async () => {
   const opts = { resolveDidDocument, now: NOW };
-  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, value: 'ESB00000000' }, opts), /registration number/);
-  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, vcId: 'https://zertifier.com/credentials/2/legalRegistrationNumber.jwt' }, opts), /id is/);
-  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, subjectId: 'https://zertifier.com/credentials/2/legalRegistrationNumber.jwt#cs' }, opts), /credentialSubject\.id/);
+  await assert.rejects(verifyNotaryCredential(genuineJwt, { ...genuine, value: 'ESB00000000' }, opts), /registration number/);
+  // The legacy set's credential is not one for the /.well-known/ set, and the other way round.
+  await assert.rejects(verifyNotaryCredential(genuineJwt, { ...genuine, vcId: location.notaryVcId }, opts), /id is/);
+  await assert.rejects(verifyNotaryCredential(genuineJwt, { ...genuine, subjectId: location.notarySubjectId }, opts), /credentialSubject\.id/);
+  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, vcId: legacy.notaryVcId }, opts), /id is/);
+  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, subjectId: 'https://other.example/.well-known/legalRegistrationNumber.jwt#cs' }, opts), /credentialSubject\.id/);
   // Another notary selected: the expected issuer follows the selection.
-  await assert.rejects(verifyNotaryCredential(notaryJwt, { ...expected, notaryDid: 'did:web:gx-notary.gxdch.dih.telekom.com:v2' }, opts), /header iss/);
-  await assert.rejects(verifyNotaryCredential(notaryJwt, expected, { resolveDidDocument, now: new Date('2027-03-12T00:00:00Z') }), /expired/);
+  await assert.rejects(verifyNotaryCredential(genuineJwt, { ...genuine, notaryDid: 'did:web:gx-notary.gxdch.dih.telekom.com:v2' }, opts), /header iss/);
+  await assert.rejects(verifyNotaryCredential(genuineJwt, genuine, { resolveDidDocument, now: new Date('2027-03-12T00:00:00Z') }), /expired/);
 });
 
 test('a forged ES384 "notary" credential is rejected', async () => {
   // The live set's fallback: signed by the participant under deltaDAO's DID.
   await assert.rejects(
-    verifyNotaryCredential(fixture('forged-notary-cred1.jwt'), expected, { resolveDidDocument, now: NOW }),
+    verifyNotaryCredential(fixture('forged-notary-cred1.jwt'), genuine, { resolveDidDocument, now: NOW }),
     /Notary credential rejected/
   );
   // The same forgery with every id right: only the signature check can catch it.
-  const payload = decodeJwt(notaryJwt).payload;
-  const header = { alg: 'ES384', typ: 'vc+jwt', cty: 'vc', iss: NOTARY_DID, kid: `${NOTARY_DID}#X509-JWK` };
+  const payload = decodeJwt(genuineJwt).payload;
+  const header = { alg: 'ES384', typ: 'vc+jwt', cty: 'vc', iss: GENUINE_NOTARY_DID, kid: `${GENUINE_NOTARY_DID}#X509-JWK` };
   const input = `${stringToBase64Url(JSON.stringify(header))}.${stringToBase64Url(JSON.stringify(payload))}`;
   const sig = crypto.sign('sha384', Buffer.from(input), { key: p384.keyPem, dsaEncoding: 'ieee-p1363' }).toString('base64url');
   await assert.rejects(
-    verifyNotaryCredential(`${input}.${sig}`, expected, { resolveDidDocument, now: NOW }),
+    verifyNotaryCredential(`${input}.${sig}`, genuine, { resolveDidDocument, now: NOW }),
     /alg ES384 does not match the RSA key/
   );
 });
@@ -192,8 +255,15 @@ test('a signed set: headers, issuers, links and no proof blocks', async () => {
     assert.deepEqual(findProofKeys(decodeJwt(f.content).payload), [], f.name);
   }
   const readme = files.find(f => f.name === 'README.txt').content;
-  assert.match(readme, /curl -X POST https:\/\/uploader\.zdevutils\.com\/upload -H "Authorization: Bearer \$API_SECRET_KEY" -F folder=1 /);
-  assert.doesNotMatch(readme, /\/docs\b|docs:danube|ftp/i);
+  assert.match(readme, /^Gaia-X credential set for did:web:zertifier\.com$/m);
+  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/$/m);
+  // Only the hosted files are listed for publishing, not the .json copies.
+  for (const name of CREDENTIAL_FILES) assert.match(readme, new RegExp(`^  ${name.replace('.', '\\.')}$`, 'm'), name);
+  assert.doesNotMatch(readme, /^  legalPerson\.json$/m);
+  assert.match(readme, /Access-Control-Allow-Origin: \*/);
+  assert.match(readme, /acme-challenge/);
+  // No uploader, API key, folder number or old path.
+  assert.doesNotMatch(readme, /curl|uploader|API_SECRET_KEY|Bearer|folder=|\/credentials\/|\/docs\b|docs:danube|ftp/i);
 });
 
 test('a published set is loaded only if every file verifies', async () => {
@@ -219,7 +289,7 @@ test('a published set is loaded only if every file verifies', async () => {
       return hosted[url];
     },
     resolveDidDocument,
-    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    notaries,
     now: NOW
   });
 
@@ -302,12 +372,29 @@ test('createVcJwt refuses to sign rather than produce a wrong JWT', () => {
   // Another issuer (e.g. the notary): never signed with our key.
   assert.throws(() => createVcJwt({ credential: { ...vc, issuer: NOTARY_DID }, issuerDid: NOTARY_DID, privateKeyPem: p384.keyPem, certificatePem: p384.certPem }), /Refusing to sign/);
   assert.throws(() => createVcJwt({ credential: { ...vc, issuer: NOTARY_DID }, issuerDid: did, privateKeyPem: p384.keyPem, certificatePem: p384.certPem }), /Refusing to sign/);
+  // The legacy layout is never signed, even with the right key and domain.
+  assert.throws(() => createVcJwt({ credential: { ...vc, issuer: legacy.did }, issuerDid: legacy.did, privateKeyPem: p384.keyPem, certificatePem: p384.certPem }), /legacy credentials\/<n> layout is read-only/);
+  // Nor a DID on a domain the certificate does not name.
+  assert.throws(() => createVcJwt({ credential: { ...vc, issuer: 'did:web:other.example' }, issuerDid: 'did:web:other.example', privateKeyPem: p384.keyPem, certificatePem: p384.certPem }), /not a credentials DID on a domain of the certificate/);
   // No key, or a key of another certificate: no all-zero signature, an error.
   assert.throws(() => createVcJwt({ credential: vc, issuerDid: did, privateKeyPem: '', certificatePem: p384.certPem }), /No signing key/);
   assert.throws(() => createVcJwt({ credential: vc, issuerDid: did, privateKeyPem: p384.keyPem, certificatePem: fixture('zertifier-cert.pem') }), /does not belong to the certificate/);
   assert.throws(() => createVcJwt({ credential: vc, issuerDid: did, privateKeyPem: p384.keyPem }), /certificate/);
   // did.json is built from the certificate and must match the signing key.
   assert.throws(() => generateDidDocument(did, publicJwkFromPrivateKey(p384.keyPem), fixture('zertifier-cert.pem')), /not the certificate key/);
+});
+
+test('a wildcard certificate signs only as a DID one label below it', () => {
+  const wild = makeThrowawayCert({ sans: 'DNS:*.example.com' });
+  try {
+    const sign = (did) => createVcJwt({ credential: { issuer: did, id: 'x' }, issuerDid: did, privateKeyPem: wild.keyPem, certificatePem: wild.certPem });
+    assert.equal(sign('did:web:a.example.com').header.iss, 'did:web:a.example.com');
+    for (const did of ['did:web:a.b.example.com', 'did:web:example.com', 'did:web:aexample.com']) {
+      assert.throws(() => sign(did), /not a credentials DID on a domain of the certificate/, did);
+    }
+  } finally {
+    wild.cleanup();
+  }
 });
 
 test('the presentation only envelopes signed JWTs, never re-signs', () => {
@@ -381,7 +468,7 @@ test('a published set is refused once expired, or when the presentation does not
       return hosted[url];
     },
     resolveDidDocument,
-    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    notaries,
     now
   });
   await load(files);
@@ -409,4 +496,53 @@ test('a published set is refused once expired, or when the presentation does not
   // The same file twice instead of the terms.
   const doubled = resignVp(p => { p.verifiableCredential[1] = { ...p.verifiableCredential[0] }; });
   await assert.rejects(load({ ...files, [vpUrl]: doubled }), /byte for byte/);
+});
+
+test('a legacy set is loaded and verified, but never signed or exported', async () => {
+  // Signing and exporting refuse the legacy layout before anything else.
+  const genuineNotary = await verifyNotaryCredential(genuineJwt, genuine, { resolveDidDocument, now: NOW });
+  await assert.rejects(signCredentialSet({
+    location: legacy, privateKeyPem: p384.keyPem, certPem: p384.certPem,
+    orgName: 'ZERTIFIER SL', countryCode: 'ES', notary: genuineNotary, months: 6, now: NOW
+  }), /legacy credentials\/<n> layout are read-only, nothing is signed/);
+
+  // A legacy set signed elsewhere (here with node:crypto, as set 1 was signed outside the app).
+  const signEs384 = (payload, isPresentation = false) => {
+    const header = { alg: 'ES384', typ: isPresentation ? 'vp+jwt' : 'vc+jwt', cty: isPresentation ? 'vp' : 'vc', iss: legacy.did, kid: legacy.kid };
+    const input = `${stringToBase64Url(JSON.stringify(header))}.${stringToBase64Url(JSON.stringify(payload))}`;
+    return `${input}.${crypto.sign('sha384', Buffer.from(input), { key: p384.keyPem, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+  };
+  const dates = { creation_datetime: '2026-12-11T11:58:00Z', expedition_datetime: '2027-03-11T09:43:34Z' };
+  const legalPerson = signEs384(renderLegalPersonCredential({ did: legacy.did, company_name: 'ZERTIFIER SL', country_code: 'ES', ...dates }));
+  const termsAndConditions = signEs384(renderTermsAndConditionsCredential({ did: legacy.did, ...dates }));
+  const verifiablePresentation = signEs384(renderVerifiablePresentation({
+    did: legacy.did, legalPersonCredential: legalPerson, termsAndConditionsCredential: termsAndConditions,
+    legalRegistrationNumberCredential: genuineJwt, ...dates
+  }), true);
+  const jwts = { legalPerson, termsAndConditions, legalRegistrationNumber: genuineJwt, verifiablePresentation };
+  const didDocument = generateDidDocument(legacy.did, null, p384.certPem);
+  assert.throws(() => credentialSetFiles({ did: legacy.did, didDocument, certPem: p384.certPem, jwts, now: NOW }), /read-only, nothing is exported/);
+
+  const hosted = {
+    [`${legacy.baseUrl}did.json`]: JSON.stringify(didDocument),
+    [`${legacy.baseUrl}cert.pem`]: p384.certPem,
+    ...Object.fromEntries(Object.entries(jwts).map(([name, jwt]) => [`${legacy.baseUrl}${name}.jwt`, jwt]))
+  };
+  const published = await fetchPublishedCredentialSet(locationFromDid(legacy.did), {
+    fetchText: async (url) => {
+      if (!(url in hosted)) throw new Error(`${url}: HTTP 404`);
+      return hosted[url];
+    },
+    resolveDidDocument,
+    notaries: [{ id: 'notary-deltadao-v2', did: GENUINE_NOTARY_DID }],
+    now: NOW
+  });
+  assert.equal(published.didDocument.id, legacy.did);
+  assert.equal(published.jwts.legalRegistrationNumber, genuineJwt);
+  assert.equal(published.complianceError, 'compliance.jwt is not published');
+  // The same files are not a set for did:web:zertifier.com.
+  const moved = Object.fromEntries(Object.entries(hosted).map(([url, text]) => [url.replace(legacy.baseUrl, location.baseUrl), text]));
+  await assert.rejects(fetchPublishedCredentialSet(location, {
+    fetchText: async (url) => moved[url], resolveDidDocument, notaries: [{ id: 'notary-deltadao-v2', did: GENUINE_NOTARY_DID }], now: NOW
+  }), /did\.json has id did:web:zertifier\.com:credentials:1, expected did:web:zertifier\.com/);
 });

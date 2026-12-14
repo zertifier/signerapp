@@ -7,7 +7,7 @@
 // the modules are also shown to call nothing but /signerapp/api):
 //   1. a throwaway P-384 key and self-signed certificate (made here, deleted afterwards);
 //   2. ONE real request to the deltaDAO notary through BASE_URL/signerapp/api/notary, for
-//      VAT ESB05303755 with vcId/subjectId under https://zertifier.com/credentials/1/;
+//      VAT ESB05303755 with vcId/subjectId under https://zertifier.com/.well-known/;
 //      set E2E_NOTARY_JWT=<file> to reuse a saved answer instead (no notary request then);
 //   3. the answer checked by verifyNotaryCredential, the notary's did.json fetched through
 //      BASE_URL/signerapp/api/resolve;
@@ -16,10 +16,11 @@
 //      file list, every JWT's signature (node:crypto, not the app's code), the registration
 //      number link, the presentation's contents and the dates; then the app's own
 //      published-set check runs over the ZIP's files.
-// The notary's set is https://zertifier.com/credentials/1/, so the set signed here is that one
-// too: the app refuses a notary credential issued for another set, and refuses to sign as a DID
-// on a domain the certificate does not name (both checked below with a fake domain). The
-// throwaway certificate therefore names zertifier.com. Nothing is uploaded or submitted: the ZIP
+// The notary's set is https://zertifier.com/.well-known/ (did:web:zertifier.com), so the set signed
+// here is that one too: the app refuses a notary credential issued for another set, refuses to sign
+// as a DID on a domain the certificate does not name (both checked below with a fake domain) and
+// never signs in the legacy layout did:web:<domain>:credentials:<n>. The throwaway certificate
+// therefore names zertifier.com. Nothing is uploaded or submitted: the ZIP
 // is written to a temporary folder and deleted (E2E_KEEP=1 keeps it in test/harness/run/e2e/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -110,9 +111,10 @@ test('sign, validate and export a credential set through the deployed backend', 
   const leaf = parseLeafCertificate(cert.certPem);
   const domain = defaultDidDomain(didDomainCandidates(leaf.dnsNames));
   assert.equal(domain, DOMAIN);
-  const did = buildDidWeb(domain, '1');
-  assert.equal(did, 'did:web:zertifier.com:credentials:1');
+  const did = buildDidWeb(domain);
+  assert.equal(did, 'did:web:zertifier.com');
   const location = locationFromDid(did);
+  assert.equal(location.baseUrl, 'https://zertifier.com/.well-known/');
   const key = parsePrivateKey(cert.keyPem);
   assert.equal(key.alg, 'ES384');
   assert.ok(samePublicKey(publicJwkFromPrivateKey(key), extractJwkFromCertificate(cert.certPem)));
@@ -153,13 +155,22 @@ test('sign, validate and export a credential set through the deployed backend', 
 
   // The app's guards that keep the set on zertifier.com (no network).
   await assert.rejects(signCredentialSet({
-    location: credentialSetLocation(FAKE_DOMAIN, '1'), privateKeyPem: fake.keyPem, certPem: fake.certPem,
+    location: credentialSetLocation(FAKE_DOMAIN), privateKeyPem: fake.keyPem, certPem: fake.certPem,
     orgName: 'x', countryCode: 'ES', notary, now
   }), /issued for another credential set/);
   assert.throws(() => createVcJwt({
     credential: renderTermsAndConditionsCredential({ did, base_url: location.baseUrl, creation_datetime: '2026-01-01T00:00:00Z', expedition_datetime: '2027-01-01T00:00:00Z' }),
     issuerDid: did, privateKeyPem: fake.keyPem, certificatePem: fake.certPem
   }), /not a credentials DID on a domain of the certificate/);
+  // The legacy layout is read-only, even on the certificate's own domain and with its key.
+  const legacy = locationFromDid('did:web:zertifier.com:credentials:1');
+  await assert.rejects(signCredentialSet({
+    location: legacy, privateKeyPem: cert.keyPem, certPem: cert.certPem, orgName: 'x', countryCode: 'ES', notary, now
+  }), /read-only/);
+  assert.throws(() => createVcJwt({
+    credential: renderTermsAndConditionsCredential({ did: legacy.did, base_url: legacy.baseUrl, creation_datetime: '2026-01-01T00:00:00Z', expedition_datetime: '2027-01-01T00:00:00Z' }),
+    issuerDid: legacy.did, privateKeyPem: cert.keyPem, certificatePem: cert.certPem
+  }), /read-only/);
 
   // Export the ZIP as the Credentials page does, then read it back with unzip(1).
   const jwts = {
@@ -169,7 +180,7 @@ test('sign, validate and export a credential set through the deployed backend', 
     verifiablePresentation: set.verifiablePresentation.jwt
   };
   const files = credentialSetFiles({ did, didDocument: set.didDocument, certPem: set.certPem, jwts, clearingHouses: endpoints.clearingHouses, now });
-  const zipName = `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}_${location.n}.zip`;
+  const zipName = `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`;
   const zipPath = path.join(zipDir, zipName);
   fs.writeFileSync(zipPath, Buffer.from(await generateZipBlob(files).arrayBuffer()));
   execFileSync('unzip', ['-tq', zipPath]);
@@ -188,8 +199,8 @@ test('sign, validate and export a credential set through the deployed backend', 
   for (const [name, content] of Object.entries(zip)) assert.ok(!/PRIVATE KEY/.test(content), `${name} holds no private key`);
   assert.equal(zip['cert.pem'], cert.certPem.endsWith('\n') ? cert.certPem : `${cert.certPem}\n`);
   assert.match(zip['README.txt'], new RegExp(`Publish these files at ${location.baseUrl.replace(/[.]/g, '\\.')}`));
-  assert.match(zip['README.txt'], /folder=1/);
-  assert.ok(!/Bearer [A-Za-z0-9]{8,}/.test(zip['README.txt']), 'no API key in README.txt');
+  for (const name of CREDENTIAL_FILES) assert.ok(zip['README.txt'].includes(`\n  ${name}\n`), `README.txt lists ${name}`);
+  assert.ok(!/curl|uploader|API_SECRET_KEY|Bearer|folder=|\/credentials\//.test(zip['README.txt']), 'no uploader, key or folder in README.txt');
 
   // did.json: our DID, one key, the certificate's.
   const didJson = JSON.parse(zip['did.json']);

@@ -14,7 +14,7 @@ const DOCKERFILE = read('../../website/Dockerfile');
 const ENDPOINTS = JSON.parse(read('../endpoints.json'));
 const php = (route) => read(`../../website/signerapp-api/${route}.php`);
 
-const SET = 'https://zertifier.com/credentials/1/';
+const SET = 'https://zertifier.com/.well-known/';
 const VP = 'eyJhbGciOiJFUzM4NCJ9.e30.c2ln';
 const recorded = [];
 let api;

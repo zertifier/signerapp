@@ -4,6 +4,21 @@ import {
   Copy, Check, Key, Globe, HelpCircle, Lock
 } from 'lucide-react';
 
+// Serves only the credential set's files in /.well-known/ (with CORS and their types), so other
+// paths there, such as acme-challenge/ for the SSL certificate, keep their own handling. Exact
+// matches (location =) win over every prefix and regex location, whatever their order.
+const WELL_KNOWN_FILES = ['did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt',
+  'legalRegistrationNumber.jwt', 'verifiablePresentation.jwt', 'compliance.jwt'];
+const NGINX_HEADERS = `types { application/json json; application/pem-certificate-chain pem; application/jwt jwt; }
+    add_header Access-Control-Allow-Origin * always;
+    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+    add_header Access-Control-Allow-Headers * always;
+    add_header X-Content-Type-Options nosniff always;
+    if ($request_method = OPTIONS) { return 204; }`;
+const NGINX_SNIPPET = WELL_KNOWN_FILES
+  .map(f => `location = /.well-known/${f} {\n    ${NGINX_HEADERS}\n}`)
+  .join('\n');
+
 export default function HowToView({ setCurrentView }) {
   // Accordion state for guides (all collapsed by default)
   const [openSections, setOpenSections] = useState({
@@ -205,13 +220,17 @@ export default function HowToView({ setCurrentView }) {
                 1. Required Web Server Path (Gaia-X Danube)
               </div>
               <p style={styles.stepText}>
-                Each credential set is published in its own folder <code>credentials/&lt;n&gt;/</code> (n = 1, 2, ...) of the certificate's domain. Set <code>1</code> of <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com:credentials:1</code>, which resolves to:
+                The credential set is published in the <code>.well-known/</code> folder of the certificate's domain, the folder that also holds <code>acme-challenge/</code> for the SSL certificate. <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com</code>, which resolves to:
               </p>
               <div style={styles.codeSnippetBox}>
-                <code>https://yourcompany.com/credentials/1/did.json</code>
+                <code>https://yourcompany.com/.well-known/did.json</code>
               </div>
               <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
-                The Credentials page exports the folder as a ZIP whose README.txt has the upload command for the uploader (<code>folder=&lt;n&gt;</code>, API key from <code>$API_SECRET_KEY</code>).
+                The files are <code>did.json</code>, <code>cert.pem</code>, <code>legalPerson.jwt</code>, <code>termsAndConditions.jwt</code>, <code>legalRegistrationNumber.jwt</code>, <code>verifiablePresentation.jwt</code> and, once a Clearing House issued it, <code>compliance.jwt</code>.
+                A domain has one set: a renewal replaces the files. The Credentials page exports them as a ZIP whose README.txt lists them.
+              </p>
+              <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
+                Sets published earlier at <code>credentials/&lt;n&gt;/</code> (DID <code>did:web:yourcompany.com:credentials:&lt;n&gt;</code>) can still be verified, but nothing new is signed for them.
               </p>
             </div>
 
@@ -224,7 +243,7 @@ export default function HowToView({ setCurrentView }) {
               </p>
               <ul style={{ fontSize: '0.82rem', lineHeight: '1.6', margin: '0.4rem 0 0.8rem 1.25rem', color: 'hsl(var(--color-text-secondary))' }}>
                 <li><strong>CORS:</strong> <code>Access-Control-Allow-Origin: *</code></li>
-                <li><strong>Content-Type:</strong> <code>application/json</code> or <code>application/did+json</code></li>
+                <li><strong>Content-Type:</strong> <code>application/json</code> (or <code>application/did+json</code>) for did.json, <code>application/jwt</code> for the .jwt files, <code>application/pem-certificate-chain</code> for cert.pem</li>
                 <li><strong>HTTPS:</strong> Must be served with a valid TLS certificate matching your domain.</li>
               </ul>
 
@@ -234,7 +253,7 @@ export default function HowToView({ setCurrentView }) {
                 </span>
                 <button
                   type="button"
-                  onClick={() => copyToClipboard(`location ^~ /credentials/ {\n    add_header Access-Control-Allow-Origin * always;\n    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;\n    types {\n        application/json json;\n        text/plain jwt pem;\n    }\n}`, 'nginx-conf')}
+                  onClick={() => copyToClipboard(NGINX_SNIPPET, 'nginx-conf')}
                   style={styles.copyBtn}
                 >
                   {copiedCode === 'nginx-conf' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
@@ -243,15 +262,13 @@ export default function HowToView({ setCurrentView }) {
               </div>
 
               <pre style={styles.codeBlock} className="mono-display">
-{`location ^~ /credentials/ {
-    add_header Access-Control-Allow-Origin * always;
-    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
-    types {
-        application/json json;
-        text/plain jwt pem;
-    }
-}`}
+{NGINX_SNIPPET}
               </pre>
+              <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
+                It matches only the set's file names, so <code>/.well-known/acme-challenge/</code> (SSL renewals) is served as before.
+                Exact matches take priority over the server's other <code>location</code> blocks, such as one that denies dotfiles.
+                Their <code>add_header</code> lines replace the server-level ones for these files: repeat inside them any you want here too, such as HSTS.
+              </p>
             </div>
           </div>
         )}

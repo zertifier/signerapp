@@ -4,7 +4,7 @@ import {
   Landmark, RefreshCw, Shield, AlertTriangle, Trash2, XCircle, ExternalLink, Clock, KeyRound, Building
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
+import { ZERTIFIER_DANUBE_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
@@ -13,6 +13,7 @@ import {
   credentialSetFiles,
   decodeJwt,
   fetchPublishedCredentialSet,
+  locationFromBaseUrl,
   locationFromDid,
   verifyJwsWithJwk,
   verifyNotaryCredential,
@@ -21,10 +22,6 @@ import {
 import { fetchPublicText as fetchText, resolvePublic, resolveDidDocument, submitToClearingHouse } from '../services/api';
 import { hostedFileStatus, mapWithConcurrency, MAX_CONCURRENT_REQUESTS } from '../services/rateLimit';
 import { celebrate } from '../services/confetti';
-
-// How long the folder number must stay unchanged before its files are checked (each check is a
-// backend request, and the backend limits them per visitor).
-const HOSTING_CHECK_DEBOUNCE_MS = 500;
 
 const TERMS_URL = 'https://gaia-x.gitlab.io/technical-committee/service-characteristics-working-group/service-characteristics/enums/GaiaXTermsAndConditions/';
 
@@ -78,7 +75,6 @@ export default function DidCredentialsView({ setCurrentView }) {
     credentialNotice,
     clearingHouses, selectedCH, setSelectedCH,
     notaries, selectedNotary, setSelectedNotary,
-    credentialSubpath, setCredentialSubpath,
     credentialValidityMonths, setCredentialValidityMonths,
     generateCredentials,
     importNotaryCredential,
@@ -103,7 +99,7 @@ export default function DidCredentialsView({ setCurrentView }) {
   // ---------------------------------------------------------------- hosting status (read-only GETs)
   // { [filename]: { status: 'checking'|'found'|'missing'|'rate-limited'|'error', httpStatus } }
   // At most MAX_CONCURRENT_REQUESTS checks run at once (nginx allows two per visitor); a newer check
-  // (another folder number) stops an older one from starting further requests.
+  // (another domain or set) stops an older one from starting further requests.
   const [hosting, setHosting] = useState({});
   const [isCheckingHosting, setIsCheckingHosting] = useState(false);
   const hostingRun = useRef(0);
@@ -128,17 +124,17 @@ export default function DidCredentialsView({ setCurrentView }) {
   const baseUrl = location?.baseUrl;
   useEffect(() => {
     if (!baseUrl) return undefined;
-    // Typing a folder number changes baseUrl on every keystroke: check only once it settles.
-    const timer = setTimeout(() => checkHosting(baseUrl), HOSTING_CHECK_DEBOUNCE_MS);
+    // Checked once the URL changes (another domain or certificate), right after this render.
+    const timer = setTimeout(() => checkHosting(baseUrl), 0);
     return () => {
       clearTimeout(timer);
-      hostingRun.current++; // stop the check of the previous folder
+      hostingRun.current++; // stop the check of the previous set
       setIsCheckingHosting(false);
     };
   }, [baseUrl, checkHosting]);
 
   const [isLoadingPublished, setIsLoadingPublished] = useState(false);
-  // Loads and verifies the set published at https://<domain>/credentials/<n>/ (nothing is signed).
+  // Loads and verifies the set published at https://<domain>/.well-known/ (nothing is signed).
   const handleLoadPublishedSet = async () => {
     if (!location) return;
     setIsLoadingPublished(true);
@@ -147,6 +143,25 @@ export default function DidCredentialsView({ setCurrentView }) {
       showTempStatus(`Loaded and verified the credential set published at ${location.baseUrl}`);
     } catch (err) {
       showTempStatus(`Could not load the published set: ${err.message}`);
+    } finally {
+      setIsLoadingPublished(false);
+    }
+  };
+
+  // Loads Zertifier's legacy set (https://zertifier.com/credentials/1/) to look at and verify only:
+  // it is never exported, submitted or signed again. Its published certificate replaces the loaded one.
+  const handleLoadLegacySet = async () => {
+    const legacyDomain = locationFromBaseUrl(ZERTIFIER_DANUBE_CREDENTIALS.baseUrl).domain;
+    if (x509Cert?.content && !certDomains?.includes(legacyDomain)
+      && !window.confirm(`The legacy set's certificate (${legacyDomain}) replaces the loaded one, and the loaded key is not used with it. Continue?`)) {
+      return;
+    }
+    setIsLoadingPublished(true);
+    try {
+      await loadPublishedCredentialSet(ZERTIFIER_DANUBE_CREDENTIALS.baseUrl);
+      showTempStatus(`Loaded and verified the legacy set published at ${ZERTIFIER_DANUBE_CREDENTIALS.baseUrl}/ (read-only)`);
+    } catch (err) {
+      showTempStatus(`Could not load the legacy set: ${err.message}`);
     } finally {
       setIsLoadingPublished(false);
     }
@@ -169,13 +184,13 @@ export default function DidCredentialsView({ setCurrentView }) {
 
   const handleSign = async () => {
     if (presentationVP?._fromProdBundle
-      && !window.confirm('The published set is loaded. Signing creates a new set (new dates, a new notary credential) that replaces it here and must be uploaded before it is submitted. Continue?')) {
+      && !window.confirm('The published set is loaded. Signing creates a new set (new dates, a new notary credential) that replaces it here and must be published before it is submitted. Continue?')) {
       return;
     }
     setIsSigning(true);
     try {
       const vp = await generateCredentials();
-      if (vp) showTempStatus('Credential set signed. Download the ZIP and upload its files before submitting it.');
+      if (vp) showTempStatus('Credential set signed. Download the ZIP and publish its files at https://<domain>/.well-known/ before submitting it.');
     } finally {
       setIsSigning(false);
     }
@@ -212,7 +227,7 @@ export default function DidCredentialsView({ setCurrentView }) {
 
   // ---------------------------------------------------------------- export
   const handleDownloadZip = () => {
-    if (!isCredentialsSigned || !location) return;
+    if (!isCredentialsSigned || !location || location.legacy) return;
     try {
       const files = credentialSetFiles({
         did: didWeb,
@@ -227,7 +242,7 @@ export default function DidCredentialsView({ setCurrentView }) {
         },
         clearingHouses
       });
-      downloadBlob(generateZipBlob(files), `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}_${location.n}.zip`);
+      downloadBlob(generateZipBlob(files), `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`);
     } catch (err) {
       alert(`Cannot export the credential set: ${err.message}`);
     }
@@ -251,7 +266,7 @@ export default function DidCredentialsView({ setCurrentView }) {
   // The Clearing House's answer is kept only if it is a compliance credential for this set.
   const submitPublishedPresentation = async () => {
     const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
-    if (!currentCH || !location) return;
+    if (!currentCH || !location || location.legacy) return;
     setIsSubmittingCH(true);
     setComplianceError(null);
     setSubmissionLogs([]);
@@ -264,12 +279,12 @@ export default function DidCredentialsView({ setCurrentView }) {
       try {
         published = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses });
       } catch (err) {
-        throw new Error(`The published set is not complete or does not verify (${err.message}). Upload the ZIP first.`, { cause: err });
+        throw new Error(`The published set is not complete or does not verify (${err.message}). Publish the ZIP's files at ${location.baseUrl} first.`, { cause: err });
       }
       const vpJwt = published.jwts.verifiablePresentation;
       const local = presentationVP?._jwt?.jwt;
       if (local && local !== vpJwt) {
-        throw new Error('Upload the ZIP first: the published presentation differs from the one shown here.');
+        throw new Error(`Publish the ZIP's files at ${location.baseUrl} first: the published presentation differs from the one shown here.`);
       }
       addLog('The published files verify' + (local ? ' and are the ones shown here.' : '.'), 'success');
       if (!local) await loadPublishedCredentialSet(location.baseUrl);
@@ -289,7 +304,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       if (issued.header.iss !== currentCH.did) throw new Error(`The answer is signed by ${issued.header.iss}, not by ${currentCH.did}.`);
       const types = [].concat(issued.payload.type).join(', ');
       addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering this set's three credentials. Valid until ${issued.payload.validUntil}.`, 'success');
-      addLog(`Download the ZIP again (it now includes compliance.jwt) and upload compliance.jwt to ${location.baseUrl}`, 'info');
+      addLog(`Download the ZIP again (it now includes compliance.jwt) and publish compliance.jwt in ${location.baseUrl}`, 'info');
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
       celebrate({ particleCount: 120 });
     } catch (err) {
@@ -388,29 +403,29 @@ export default function DidCredentialsView({ setCurrentView }) {
         <h1 style={styles.title}>Credentials Management</h1>
         <p style={styles.subtitle}>
           Sign the Gaia-X Danube credential set of your organisation with your certificate&apos;s key, export it for
-          {' '}<code>https://&lt;domain&gt;/credentials/&lt;n&gt;/</code> and submit the published presentation to a Clearing House.
+          {' '}<code>https://&lt;domain&gt;/.well-known/</code> (DID <code>did:web:&lt;domain&gt;</code>) and submit the published presentation to a Clearing House.
         </p>
       </div>
 
-      {/* Credential folder, validity and hosted files */}
+      {/* Where the set lives, validity and hosted files */}
       <div className="glass-panel" style={styles.banner}>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <label style={styles.inlineLabel}>
-            <span style={{ whiteSpace: 'nowrap' }}>Credentials folder n</span>
-            <input
-              type="number"
-              min="1"
-              step="1"
-              className="form-input"
-              value={credentialSubpath}
-              onChange={(e) => setCredentialSubpath(e.target.value)}
-              title="The set is published at https://<domain>/credentials/<n>/"
-              style={{ width: '110px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
-            />
+            <span style={{ whiteSpace: 'nowrap' }}>Published at</span>
             <code style={{ fontSize: '0.76rem', color: '#64748b', wordBreak: 'break-all' }}>
               {location ? location.baseUrl : 'no domain in the certificate'}
             </code>
           </label>
+          <button
+            type="button"
+            onClick={handleLoadLegacySet}
+            disabled={isLoadingPublished}
+            title={`Loads and verifies the older set at ${ZERTIFIER_DANUBE_CREDENTIALS.baseUrl}/ (DID ${ZERTIFIER_DANUBE_CREDENTIALS.did}) to look at only: it is not exported, submitted or signed`}
+            style={styles.miniBtn}
+          >
+            <Download size={11} />
+            <span>{isLoadingPublished ? 'Loading...' : 'Load legacy Zertifier set'}</span>
+          </button>
           {certDomains?.length > 1 && (
             <label style={styles.inlineLabel}>
               <span style={{ whiteSpace: 'nowrap' }}>Domain</span>
@@ -481,6 +496,15 @@ export default function DidCredentialsView({ setCurrentView }) {
                 {credentialSetInfo?.published && <span style={{ color: '#64748b', fontWeight: '500' }}> · published set; the expiry setting applies only when you sign a new set</span>}
               </span>
             </div>
+            {location.legacy && (
+              <div style={{ fontSize: '0.78rem', color: '#b45309', display: 'flex', gap: '0.4rem' }}>
+                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span>
+                  This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported or submitted.
+                  Signing creates the set of <code>did:web:{location.domain}</code> at <code>https://{location.domain}/.well-known/</code>.
+                </span>
+              </div>
+            )}
             {signedMonthsDiffer && (
               <div style={{ fontSize: '0.78rem', color: '#b45309' }}>The expiry setting changed: sign again to apply it.</div>
             )}
@@ -680,7 +704,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                 rows={3}
                 value={notaryPaste}
                 onChange={(e) => setNotaryPaste(e.target.value)}
-                placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this folder)"
+                placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
                 style={{ fontSize: '0.72rem' }}
               />
               <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
@@ -699,10 +723,12 @@ export default function DidCredentialsView({ setCurrentView }) {
               </h3>
               {isCredentialsSigned && (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button onClick={handleDownloadZip} title="did.json, cert.pem, the JWTs, .json copies and README.txt with the upload command" style={styles.zipBtn}>
-                    <Download size={15} />
-                    <span>Download (.zip)</span>
-                  </button>
+                  {!location?.legacy && (
+                    <button onClick={handleDownloadZip} title="did.json, cert.pem, the JWTs, .json copies and README.txt with the publishing instructions" style={styles.zipBtn}>
+                      <Download size={15} />
+                      <span>Download (.zip)</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) clearCredentials(); }}
                     title="Clear everything from this tab"
@@ -736,7 +762,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                         <div style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
                           {complianceError
                             ? `${complianceError.status ? `HTTP ${complianceError.status} · ` : ''}${complianceError.message.slice(0, 400)}`
-                            : 'Not issued yet: upload the set, then submit the published presentation below.'}
+                            : 'Not issued yet: publish the set, then submit the published presentation below.'}
                         </div>
                       </div>
                       {complianceError && (
@@ -764,16 +790,16 @@ export default function DidCredentialsView({ setCurrentView }) {
             )}
             <button
               onClick={submitPublishedPresentation}
-              disabled={isSubmittingCH || !location}
+              disabled={isSubmittingCH || !location || location.legacy}
               className="btn-primary"
-              style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)', opacity: (isSubmittingCH || !location) ? 0.55 : 1 }}
+              style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)', opacity: (isSubmittingCH || !location || location.legacy) ? 0.55 : 1 }}
               title={location ? `Verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
             >
               {isSubmittingCH ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCheck size={16} />}
               <span>{isSubmittingCH ? 'Connecting to Clearing House...' : 'Submit the published presentation'}</span>
             </button>
             <p style={styles.hint}>
-              Only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'the credentials folder'} is submitted,
+              Only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/'} is submitted,
               after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
             </p>
             {x509Cert && !x509Cert.isEvSsl && (

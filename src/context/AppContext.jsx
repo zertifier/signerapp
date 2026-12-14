@@ -6,19 +6,17 @@ import {
   defaultDidDomain,
   didWebToDocumentUrl,
   buildDidWeb,
-  normalizeCredentialIndex,
   normalizeDomain,
-  parseCredentialsDid,
+  parseLegacyCredentialsDid,
   parsePrivateKey,
   extractJwkFromCertificate,
   publicJwkFromPrivateKey,
   samePublicKey,
-  OFFICIAL_DANUBE_TERMS_HASH,
-  ZERTIFIER_DANUBE_CREDENTIALS
+  OFFICIAL_DANUBE_TERMS_HASH
 } from '../services/crypto';
 import {
   credentialSetLocation,
-  locationFromDid,
+  locationFromBaseUrl,
   decodeJwt,
   fetchPublishedCredentialSet,
   verifyNotaryCredential,
@@ -37,12 +35,13 @@ const credentialFromJwt = (jwt) => {
   return { ...payload, _jwt: { jwt: jwt.trim(), header, payload, signature, parts: { headerB64: parts[0], payloadB64: parts[1], signatureB64: parts[2] } } };
 };
 
-// Older versions kept private keys (signerapp_vault_*), on-chain key records, wallet logins and
-// per-wallet certificates and credentials in localStorage. Nothing reads them any more: remove them.
+// Older versions kept private keys (signerapp_vault_*), on-chain key records, wallet logins,
+// per-wallet certificates and credentials and the credentials folder number (gaia_danube_subpath)
+// in localStorage. Nothing reads them any more: remove them.
 const LEGACY_STORAGE_KEYS = [
   /^signerapp_vault_/, /^zetagate_vault_/, /^signerapp_gnosis_/, /^zetagate_gnosis_/, /^zx_passkey/,
   /^loire_trezor_/, /^gaia_cert_/, /^gaia_vc_/, /^gaia_did_web_/, /^gaia_dao_/, /^gaia_adhesion_requests$/,
-  /^gaia_dev_mode$/
+  /^gaia_dev_mode$/, /^gaia_danube_subpath$/
 ];
 function removeLegacyStorage() {
   try {
@@ -114,7 +113,9 @@ export const AppProvider = ({ children }) => {
   // Public certificate chain only (loadCertificateChain refuses key material):
   // { filename, content, fingerprint, isEvSsl, keyType, curve, publicKeyJwk, notAfter }
   const [x509Cert, setX509Cert] = useState(null);
-  const [didWeb, setDidWeb] = useState('');
+  // DID of a loaded set in the legacy layout (did:web:<domain>:credentials:<n>), shown and verified
+  // but never signed; null otherwise.
+  const [legacySetDid, setLegacySetDid] = useState(null);
 
   // The certificate's private key: held in React state for this tab only, never stored anywhere,
   // gone on reload. { privateKeyPem, alg, publicJwk, certFingerprint } (SHA-256 of the certificate's DER)
@@ -129,15 +130,11 @@ export const AppProvider = ({ children }) => {
   const [presentationVP, setPresentationVP] = useState(null);
   const [complianceVC, setComplianceVC] = useState(null);
   const [isCredentialsSigned, setIsCredentialsSigned] = useState(false);
-  // { did, baseUrl, n, didDocument, certPem, validity: { validFrom, validUntil, limitedBy }, published? }
+  // { did, baseUrl, legacy, didDocument, certPem, validity: { validFrom, validUntil, limitedBy }, published? }
   const [credentialSetInfo, setCredentialSetInfo] = useState(null);
   const [credentialError, setCredentialError] = useState(null);
   const [credentialNotice, setCredentialNotice] = useState(null);
 
-  // Credentials folder number n: the set lives at https://<domain>/credentials/<n>/
-  const [credentialSubpath, setCredentialSubpathState] = useState(
-    () => normalizeCredentialIndex(localStorage.getItem('gaia_danube_subpath')) || '1'
-  );
   const [credentialValidityMonths, setCredentialValidityMonthsState] = useState(() => {
     const saved = parseInt(localStorage.getItem('gaia_credential_validity_months'), 10);
     return [3, 6, 12].includes(saved) ? saved : 6;
@@ -152,29 +149,17 @@ export const AppProvider = ({ children }) => {
   }, []);
 
   // Domain of the DID: one of the certificate's own names only (never a guessed or default one).
-  const didDomain = normalizeDomain(certDomain) || parseCredentialsDid(didWeb)?.domain || '';
+  const didDomain = normalizeDomain(certDomain);
+  // The set lives at https://<domain>/.well-known/ with DID did:web:<domain>. A loaded legacy set
+  // keeps its own DID while its domain is the one chosen.
+  const ownDid = buildDidWeb(didDomain);
+  const didWeb = legacySetDid && parseLegacyCredentialsDid(legacySetDid)?.domain === didDomain ? legacySetDid : ownDid;
 
   // Picks which of the certificate's names the DID uses (when it names several).
   const setDidDomain = useCallback((domain) => {
     const host = normalizeDomain(domain);
     if (host && certDomains.includes(host)) setCertDomain(host);
   }, [certDomains]);
-
-  const updateCredentialSubpath = useCallback((subpath, customDomain = null) => {
-    const n = normalizeCredentialIndex(subpath);
-    if (!n) return didWeb;
-    setCredentialSubpathState(n);
-    localStorage.setItem('gaia_danube_subpath', n);
-    const newDid = buildDidWeb(customDomain || didDomain, n);
-    setDidWeb(newDid);
-    return newDid;
-  }, [didDomain, didWeb]);
-
-  // Keep didWeb = did:web:<certificate domain>:credentials:<n>.
-  useEffect(() => {
-    const expected = buildDidWeb(didDomain, credentialSubpath);
-    if (didWeb !== expected) setDidWeb(expected);
-  }, [didWeb, didDomain, credentialSubpath]);
 
   const dropCredentials = useCallback(() => {
     setLegalPersonVC(null);
@@ -231,8 +216,8 @@ export const AppProvider = ({ children }) => {
     const domains = didDomainCandidates(leaf.dnsNames);
     const wanted = normalizeDomain(options.domain);
     const certDomainName = wanted && domains.includes(wanted) ? wanted : defaultDidDomain(domains);
-    const computedDid = buildDidWeb(certDomainName, credentialSubpath);
-    setDidWeb(computedDid);
+    const computedDid = buildDidWeb(certDomainName);
+    setLegacySetDid(null);
     setCertDomains(domains);
     setLrnType(details?.lrnType || 'vatID');
     setOrgName(details?.orgName || '');
@@ -248,7 +233,7 @@ export const AppProvider = ({ children }) => {
     setLrnValue(details?.registrationNumber || '');
 
     return { filename, pem, fingerprint, details, domains, isEvSsl: certInfoObj.isEvSsl, computedDid, x509Cert: certInfoObj };
-  }, [credentialSubpath]);
+  }, []);
 
   // Loads the certificate's private key for this session. Only an unencrypted PEM key
   // (PKCS#8, SEC1 or PKCS#1) whose public key is the certificate's is accepted.
@@ -294,7 +279,8 @@ export const AppProvider = ({ children }) => {
     }, { resolveDidDocument });
   };
 
-  // Signs the credential set of didWeb (https://<domain>/credentials/<n>/). Runs only on a button press:
+  // Signs the credential set of did:web:<domain> (https://<domain>/.well-known/), never a legacy one.
+  // Runs only on a button press:
   //  1. the registration number credential comes from the selected notary (or options.notaryJwt),
   //     and is used only if it verifies; a still-valid one for the same set is reused;
   //  2. legal person, terms and conditions and the presentation are signed with the certificate's key.
@@ -306,10 +292,10 @@ export const AppProvider = ({ children }) => {
       if (!x509Cert?.content) throw new Error('Load the X.509 certificate first.');
       if (!activeSigningKey) throw new Error("Load the certificate's private key first (Certificate page).");
       if (!termsAccepted) throw new Error('Accept the Gaia-X Terms and Conditions first: the set includes your signed acceptance.');
-      if (!didWeb) {
+      if (!ownDid) {
         throw new Error('No DID: the certificate names no domain (subjectAltName), so there is nowhere to publish the credentials.');
       }
-      const location = locationFromDid(didWeb);
+      const location = credentialSetLocation(didDomain);
       const country = hqCountry || legalCountry;
       if (!country) throw new Error('The country is missing (the certificate has no C=).');
       const type = notaryTypeForLrnType(lrnType);
@@ -371,9 +357,10 @@ export const AppProvider = ({ children }) => {
       const vp = credentialFromJwt(set.verifiablePresentation.jwt);
       setPresentationVP(vp);
       setComplianceVC(null);
+      setLegacySetDid(null);
       setCredentialSetInfo({
         did: location.did,
-        n: location.n,
+        legacy: false,
         baseUrl: location.baseUrl,
         didDocument: set.didDocument,
         certPem: set.certPem,
@@ -400,13 +387,12 @@ export const AppProvider = ({ children }) => {
     return vp ? { success: true, credential: decodeJwt(jwt).payload } : { success: false, error: 'See the error above.' };
   };
 
-  // Loads a published set (https://<domain>/credentials/<n>/) to look at it, export it or submit it.
+  // Loads a published set (https://<domain>/.well-known/) to look at it, export it or submit it.
+  // A legacy set (https://<domain>/credentials/<n>/) is loaded to look at and verify only.
   // Every file is checked: our JWTs against the published did.json, the notary's against its notary.
   // Nothing is signed, and the terms acceptance of this session is not changed.
-  const loadPublishedCredentialSet = useCallback(async (baseUrl = ZERTIFIER_DANUBE_CREDENTIALS.baseUrl) => {
-    const m = /^https:\/\/([^/]+)\/credentials\/([1-9][0-9]*)\/?$/.exec(baseUrl || '');
-    if (!m) throw new Error(`Not a credentials folder URL: ${baseUrl}`);
-    const location = credentialSetLocation(m[1], m[2]);
+  const loadPublishedCredentialSet = useCallback(async (baseUrl) => {
+    const location = locationFromBaseUrl(baseUrl);
     const published = await fetchPublishedCredentialSet(location, {
       fetchText: fetchPublicText,
       resolveDidDocument,
@@ -418,7 +404,7 @@ export const AppProvider = ({ children }) => {
     if (!certInfo.domains.includes(location.domain)) {
       throw new Error(`The published certificate does not name ${location.domain}.`);
     }
-    updateCredentialSubpath(location.n, location.domain);
+    setLegacySetDid(location.legacy ? location.did : null);
     const vp = credentialFromJwt(published.jwts.verifiablePresentation);
     setLegalPersonVC(credentialFromJwt(published.jwts.legalPerson));
     setIssuerTermsVC(credentialFromJwt(published.jwts.termsAndConditions));
@@ -427,7 +413,7 @@ export const AppProvider = ({ children }) => {
     setComplianceVC(published.compliance ? credentialFromJwt(published.compliance) : null);
     setCredentialSetInfo({
       did: location.did,
-      n: location.n,
+      legacy: location.legacy,
       baseUrl: location.baseUrl,
       didDocument: published.didDocument,
       certPem: published.certPem,
@@ -436,7 +422,7 @@ export const AppProvider = ({ children }) => {
     });
     setIsCredentialsSigned(true);
     return { success: true, did: location.did };
-  }, [handleCertUpload, notaries, clearingHouses, updateCredentialSubpath]);
+  }, [handleCertUpload, notaries, clearingHouses]);
 
   const clearCredentials = () => {
     dropCredentials();
@@ -446,7 +432,7 @@ export const AppProvider = ({ children }) => {
     setSigningKey(null);
     setTermsAccepted(false);
     setX509Cert(null);
-    setDidWeb('');
+    setLegacySetDid(null);
     setCertDomain('');
     setOrgName('');
     setLrnValue('');
@@ -492,7 +478,6 @@ export const AppProvider = ({ children }) => {
     clearingHouses, selectedCH, setSelectedCH,
     notaries, selectedNotary, setSelectedNotary,
 
-    credentialSubpath, setCredentialSubpath: updateCredentialSubpath,
     credentialValidityMonths, setCredentialValidityMonths,
 
     generateCredentials,

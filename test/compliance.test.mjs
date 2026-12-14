@@ -11,11 +11,12 @@ import {
   decodeJwt,
   credentialSetFiles,
   credentialSetLocation,
+  legacyCredentialSetLocation,
   fetchPublishedCredentialSet,
   signCredentialSet,
   verifyNotaryCredential
 } from '../src/services/credentialSet.js';
-import { NOW, fixture, makeThrowawayCert } from './helpers.mjs';
+import { NOW, fixture, makeThrowawayCert, makeThrowawayNotary } from './helpers.mjs';
 
 // A throwaway "Clearing House": its own key, did.json and allowlist entry. Nothing is sent anywhere.
 const CH_DID = 'did:web:compliance.example.test:v2';
@@ -25,19 +26,21 @@ const chJwk = crypto.createPublicKey(chCert.certPem).export({ format: 'jwk' });
 const chDidDoc = { id: CH_DID, verificationMethod: [{ id: `${CH_DID}#key`, type: 'JsonWebKey', controller: CH_DID, publicKeyJwk: chJwk }] };
 const clearingHouses = [{ id: 'ch-test', name: 'Test CH', did: CH_DID }];
 
-const NOTARY_DID = 'did:web:www.delta-dao.com:notary:v2';
-const notaryDidDoc = JSON.parse(fixture('deltadao-notary-did.json'));
+// The set at https://zertifier.com/.well-known/, with a throwaway notary's credential for it.
+const location = credentialSetLocation('zertifier.com');
+const testNotary = makeThrowawayNotary();
+const NOTARY_DID = testNotary.did;
+const notaryJwt = testNotary.sign({ vcId: location.notaryVcId, subjectId: location.notarySubjectId });
 const resolveDidDocument = async (did) => {
-  if (did === NOTARY_DID) return notaryDidDoc;
+  if (did === NOTARY_DID) return testNotary.didDocument;
   if (did === CH_DID) return chDidDoc;
   throw new Error(`unexpected DID lookup ${did}`);
 };
 
-const location = credentialSetLocation('zertifier.com', 1);
 const own = makeThrowawayCert({ curve: 'P-384' });
 after(() => own.cleanup());
 
-const notaryFor = (now) => verifyNotaryCredential(fixture('notary-vatid-set1.jwt').trim(), {
+const notaryFor = (now) => verifyNotaryCredential(notaryJwt, {
   notaryDid: NOTARY_DID, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type: 'vat-id', value: 'ESB05303755'
 }, { resolveDidDocument, now });
 const signSet = async (now, orgName = 'ZERTIFIER SL') => signCredentialSet({
@@ -111,7 +114,9 @@ test('a compliance credential is accepted only from a listed CH, for this set, w
   assert.equal(ok.clearingHouse.id, 'ch-test');
 
   await assert.rejects(checkComplianceCredential(good, { ...opts, clearingHouses: [] }), /not a listed Clearing House/);
-  await assert.rejects(checkComplianceCredential(signCompliance({ id: 'https://zertifier.com/credentials/2/compliance.jwt' }), opts), /id is/);
+  // The legacy set's compliance.jwt id on the same domain is not this set's.
+  await assert.rejects(checkComplianceCredential(signCompliance({ id: legacyCredentialSetLocation('zertifier.com', 1).complianceVcId }), opts), /id is/);
+  await assert.rejects(checkComplianceCredential(signCompliance({ id: 'https://other.example/.well-known/compliance.jwt' }), opts), /id is/);
   await assert.rejects(checkComplianceCredential(signCompliance({ issuer: 'did:web:other.example' }), opts), /issuer/);
   await assert.rejects(
     checkComplianceCredential(signCompliance({ credentialSubject: { 'gx:compliantCredentials': [{ id: `${location.baseUrl}legalPerson.jwt` }] } }), opts),
@@ -136,8 +141,8 @@ test('a compliance credential issued before the presentation, or for other crede
 });
 
 test('an old compliance.jwt left on the server is not accepted for a re-signed set', async () => {
-  // Reviewer's scenario: set A gets a compliance credential, the folder is re-signed (set B) and
-  // uploaded, and A's compliance.jwt is still on the server.
+  // Reviewer's scenario: set A gets a compliance credential, the set is renewed (set B) and
+  // published over it in /.well-known/, and A's compliance.jwt is still on the server.
   const oldCompliance = signCompliance();
   const later = new Date('2026-12-20T12:00:00Z');
   const setB = await signSet(later, 'ZERTIFIER, S.L.');
@@ -149,7 +154,7 @@ test('an old compliance.jwt left on the server is not accepted for a re-signed s
       return hosted[url];
     },
     resolveDidDocument,
-    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    notaries: [{ id: 'notary-test', did: NOTARY_DID }],
     clearingHouses,
     now: later
   });
@@ -162,7 +167,7 @@ test('an old compliance.jwt left on the server is not accepted for a re-signed s
   );
 });
 
-test('the ZIP carries compliance.jwt for this set and the README uploads it', async () => {
+test('the ZIP carries compliance.jwt for this set and the README publishes it', async () => {
   const base = { did: location.did, didDocument: set.didDocument, certPem: set.certPem, clearingHouses, now: opts.now };
 
   const without = credentialSetFiles({ ...base, jwts });
@@ -172,7 +177,9 @@ test('the ZIP carries compliance.jwt for this set and the README uploads it', as
   const files = credentialSetFiles({ ...base, jwts: { ...jwts, compliance } });
   assert.equal(files.find(f => f.name === 'compliance.jwt').content, compliance);
   const readme = files.find(f => f.name === 'README.txt').content;
-  assert.match(readme, /for f in [^\n]*compliance\.jwt/);
+  assert.match(readme, /^  compliance\.jwt$/m);
+  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/$/m);
+  assert.doesNotMatch(without.find(f => f.name === 'README.txt').content, /^  compliance\.jwt$/m);
 
   // Not for this set, or not from a listed CH: refused rather than exported.
   assert.throws(() => credentialSetFiles({ ...base, jwts: { ...jwts, compliance: signCompliance({ id: 'https://x.example/compliance.jwt' }) } }), /compliance/i);
@@ -186,7 +193,7 @@ test('the ZIP carries compliance.jwt for this set and the README uploads it', as
       return hosted[url];
     },
     resolveDidDocument,
-    notaries: [{ id: 'notary-deltadao-v2', did: NOTARY_DID }],
+    notaries: [{ id: 'notary-test', did: NOTARY_DID }],
     clearingHouses,
     now: opts.now
   });

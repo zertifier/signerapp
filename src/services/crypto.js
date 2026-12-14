@@ -12,7 +12,8 @@ export const OFFICIAL_LOIRE_TERMS_HASH_384 = '1520041685d5768df32bc79075ae7f77a1
 export const ALT_LOIRE_TERMS_HASH = '4bd7554097444c960292b4726c2efa1373485e8a5565d94d41195214c5e0ceb3';
 export const EV_SSL_OID = '2.23.140.1.1';
 
-// Zertifier's published Danube set (FNMT EV-SSL 2026 · ES384), hosted under /credentials/<n>/
+// Zertifier's published Danube set (FNMT EV-SSL 2026 · ES384), in the legacy layout
+// https://<domain>/credentials/<n>/: read and verified only, never signed again.
 export const ZERTIFIER_DANUBE_CREDENTIALS = {
   did: 'did:web:zertifier.com:credentials:1',
   baseUrl: 'https://zertifier.com/credentials/1',
@@ -27,7 +28,7 @@ export const ZERTIFIER_DANUBE_CREDENTIALS = {
 
 // Template for gx:LegalPerson Verifiable Credential according to Gaia-X Trust Framework (Danube · 2.5.0#)
 // Ids are the URLs of the published files, as in the set a Clearing House accepted on 2026-11-30.
-// {base_url} is https://<domain>/credentials/<n>/ (with the trailing slash).
+// {base_url} is https://<domain>/.well-known/ (with the trailing slash).
 export const LEGAL_PERSON_VC_TEMPLATE = {
   "@context": [
     "https://www.w3.org/ns/credentials/v2",
@@ -342,10 +343,17 @@ export function createVcJwt({
   const key = parsePrivateKey(privateKeyPem);
   const certJwk = certificatePem ? extractJwkFromCertificate(certificatePem) : null;
   if (!certJwk) throw new Error('Signing needs the X.509 certificate of the key');
-  // "Our own DID" is did:web:<a domain the certificate names>:credentials:<n>: never a notary's or anyone else's.
+  // "Our own DID" is did:web:<a domain the certificate names>: never a notary's or anyone else's,
+  // and never the legacy did:web:<domain>:credentials:<n> (those sets are only read).
+  if (parseLegacyCredentialsDid(issuerDid)) {
+    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>`);
+  }
   const own = parseCredentialsDid(issuerDid);
   const certDomains = parseLeafCertificate(certificatePem).dnsNames;
-  if (!own || !certDomains.some(name => name === own.domain || (name.startsWith('*.') && own.domain.endsWith(name.slice(1))))) {
+  // A wildcard name (*.example.com) covers exactly one more label, as in TLS.
+  const covers = (name, host) => name === host || (name.startsWith('*.') && host.endsWith(name.slice(1))
+    && /^[^.]+$/.test(host.slice(0, host.length - name.length + 1)));
+  if (!own || !certDomains.some(name => covers(name, own.domain))) {
     throw new Error(`Refusing to sign as ${issuerDid}: not a credentials DID on a domain of the certificate (${certDomains.join(', ') || 'none'})`);
   }
   if (!samePublicKey(publicJwkFromPrivateKey(key), certJwk)) {
@@ -1299,8 +1307,8 @@ export function parseLeafCertificate(pemOrDer) {
 
 /**
  * Resolves a W3C did:web identifier to its public document URL (no .well-known for path DIDs):
- * - Root: did:web:zertifier.com -> https://zertifier.com/.well-known/did.json
- * - Credential set: did:web:zertifier.com:credentials:1 -> https://zertifier.com/credentials/1/did.json
+ * - Credential set: did:web:zertifier.com -> https://zertifier.com/.well-known/did.json
+ * - Legacy set: did:web:zertifier.com:credentials:1 -> https://zertifier.com/credentials/1/did.json
  * @param {string} didWeb
  * @returns {string} URL to did.json
  */
@@ -1315,18 +1323,6 @@ export function didWebToDocumentUrl(didWeb) {
   }
   const path = subparts.join('/');
   return `https://${domain}/${path}/did.json`;
-}
-
-/**
- * Credential sets live at https://<domain>/credentials/<n>/ (n = 1, 2, ...),
- * so their DID is did:web:<domain>:credentials:<n>.
- */
-export const DID_PATH_ROOT = 'credentials';
-
-/** Returns n as a string when it is a positive integer, otherwise null. */
-export function normalizeCredentialIndex(sub) {
-  const s = String(sub ?? '').trim();
-  return /^[1-9][0-9]{0,5}$/.test(s) ? s : null;
 }
 
 /** Lower-case host name without scheme, path, port or a leading "*."; '' if it is not a DNS name. */
@@ -1360,23 +1356,31 @@ export function defaultDidDomain(candidates) {
 }
 
 /**
- * did:web:<domain>:credentials:<n>  ->  https://<domain>/credentials/<n>/did.json
- * Returns '' when the domain or the folder number is not valid: there is no fallback domain.
+ * A domain has one credential set, at https://<domain>/.well-known/, so its DID is did:web:<domain>
+ * (did.json at https://<domain>/.well-known/did.json). A renewal replaces it.
+ * Returns '' when the domain is not valid: there is no fallback domain.
  */
-export function buildDidWeb(domain, subpath = '1') {
+export function buildDidWeb(domain) {
   const host = normalizeDomain(domain);
-  const n = normalizeCredentialIndex(subpath);
-  if (!host || !n) return '';
-  return `did:web:${host}:${DID_PATH_ROOT}:${n}`;
+  return host ? `did:web:${host}` : '';
 }
 
-/** { domain, n } for did:web:<domain>:credentials:<n>, otherwise null. */
+/** { domain } for did:web:<domain>, otherwise null. Only these DIDs are signed. */
 export function parseCredentialsDid(did) {
-  const m = /^did:web:([a-z0-9.-]+):credentials:([1-9][0-9]{0,5})$/.exec(did || '');
-  return m && normalizeDomain(m[1]) === m[1] ? { domain: m[1], n: m[2] } : null;
+  const m = /^did:web:([a-z0-9.-]+)$/.exec(did || '');
+  return m && normalizeDomain(m[1]) === m[1] ? { domain: m[1] } : null;
 }
 
 export const isCredentialsDid = (did) => parseCredentialsDid(did) !== null;
+
+/**
+ * { domain, n } for the legacy did:web:<domain>:credentials:<n> (https://<domain>/credentials/<n>/),
+ * otherwise null. Sets in that layout are read and verified, never signed.
+ */
+export function parseLegacyCredentialsDid(did) {
+  const m = /^did:web:([a-z0-9.-]+):credentials:([1-9][0-9]{0,5})$/.exec(did || '');
+  return m && normalizeDomain(m[1]) === m[1] ? { domain: m[1], n: m[2] } : null;
+}
 
 /** Folder that holds a did:web's did.json, with a trailing slash. */
 export function didWebToBaseUrl(did) {

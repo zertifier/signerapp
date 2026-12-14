@@ -13,10 +13,10 @@ export const fixture = (name) => fs.readFileSync(path.join(FIXTURES, name), 'utf
 export const NOW = new Date('2026-12-11T12:00:00Z');
 
 /**
- * Self-signed certificate for zertifier.com with a fresh key, or with `keyPem` when given.
- * @param {{ curve?: 'P-256'|'P-384'|'RSA', days?: number, keyPem?: string }} opts
+ * Self-signed certificate for zertifier.com (or the `sans` names) with a fresh key, or with `keyPem` when given.
+ * @param {{ curve?: 'P-256'|'P-384'|'RSA', days?: number, keyPem?: string, sans?: string }} opts
  */
-export function makeThrowawayCert({ curve = 'P-384', days = 365, keyPem } = {}) {
+export function makeThrowawayCert({ curve = 'P-384', days = 365, keyPem, sans = 'DNS:zertifier.com' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'signerapp-test-'));
   const keyFile = path.join(dir, 'key.pem');
   const certFile = path.join(dir, 'cert.pem');
@@ -28,7 +28,7 @@ export function makeThrowawayCert({ curve = 'P-384', days = 365, keyPem } = {}) 
     'req', '-x509', ...keyArgs,
     '-out', certFile, '-nodes', '-days', String(days),
     '-subj', '/CN=zertifier.com/O=ZERTIFIER SL/C=ES',
-    '-addext', 'subjectAltName=DNS:zertifier.com'
+    '-addext', `subjectAltName=${sans}`
   ], { stdio: 'ignore' });
   return {
     dir,
@@ -68,4 +68,29 @@ export function findProofKeys(value, at = '$') {
     ]);
   }
   return [];
+}
+
+/**
+ * A throwaway "notary": its own P-256 key and did.json, nothing sent anywhere. sign() returns a
+ * registration number credential shaped like deltaDAO's (notary-vatid-set1.jwt: same number and
+ * dates) for the ids of another set, since the genuine one was issued for the legacy layout.
+ * @param {string} did
+ */
+export function makeThrowawayNotary(did = 'did:web:notary.example.test:v2') {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const kid = `${did}#key`;
+  const didDocument = {
+    id: did,
+    verificationMethod: [{ id: kid, type: 'JsonWebKey', controller: did, publicKeyJwk: publicKey.export({ format: 'jwk' }) }],
+    assertionMethod: [kid]
+  };
+  const template = JSON.parse(Buffer.from(fixture('notary-vatid-set1.jwt').trim().split('.')[1], 'base64url'));
+  const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const sign = ({ vcId, subjectId, ...overrides }) => {
+    const header = { alg: 'ES256', typ: 'vc+jwt', cty: 'vc', iss: did, kid };
+    const payload = { ...template, id: vcId, issuer: did, credentialSubject: { ...template.credentialSubject, id: subjectId }, ...overrides };
+    const input = `${b64(header)}.${b64(payload)}`;
+    return `${input}.${crypto.sign('sha256', Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
+  };
+  return { did, didDocument, sign };
 }

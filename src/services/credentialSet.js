@@ -1,12 +1,15 @@
 // Builds, checks and exports one Gaia-X Danube credential set:
-//   https://<domain>/credentials/<n>/  with DID did:web:<domain>:credentials:<n>
+//   https://<domain>/.well-known/  with DID did:web:<domain> (one set per domain, a renewal replaces it)
 //   did.json, cert.pem, legalPerson.jwt, termsAndConditions.jwt,
-//   legalRegistrationNumber.jwt (the notary's JWT, byte for byte), verifiablePresentation.jwt
-// Only credentials issued by our own DID are ever signed here.
+//   legalRegistrationNumber.jwt (the notary's JWT, byte for byte), verifiablePresentation.jwt,
+//   and compliance.jwt once a Clearing House issued it.
+// Only credentials issued by our own DID are ever signed here. Sets in the legacy layout
+// https://<domain>/credentials/<n>/ (did:web:<domain>:credentials:<n>) are read and verified only.
 import forge from 'node-forge';
 import {
   buildDidWeb,
   parseCredentialsDid,
+  parseLegacyCredentialsDid,
   createVcJwt,
   renderLegalPersonCredential,
   renderTermsAndConditionsCredential,
@@ -28,9 +31,7 @@ export const CREDENTIAL_FILES = [
   'verifiablePresentation.jwt'
 ];
 
-export const UPLOADER_URL = 'https://uploader.zdevutils.com/upload';
-
-// File name of each credential in https://<domain>/credentials/<n>/: the ids inside the credentials
+// File name of each credential in https://<domain>/.well-known/: the ids inside the credentials
 // point at these names, so downloads must use them too.
 export const HOSTED_FILE_NAMES = {
   lp: 'legalPerson.jwt',
@@ -40,16 +41,11 @@ export const HOSTED_FILE_NAMES = {
   compliance: 'compliance.jwt'
 };
 
-/** Every DID, URL and id of the set at https://<domain>/credentials/<n>/. */
-export function credentialSetLocation(domain, n) {
-  const did = buildDidWeb(domain, n);
-  if (!did) throw new Error(`Cannot build a DID: need the certificate's domain and a folder number (got "${domain}", "${n}")`);
-  const parsed = parseCredentialsDid(did);
-  const baseUrl = `https://${parsed.domain}/credentials/${parsed.n}/`;
+function locationOf(did, domain, baseUrl, legacy) {
   return {
     did,
-    domain: parsed.domain,
-    n: parsed.n,
+    domain,
+    legacy,
     baseUrl,
     kid: `${did}#X509-JWK`,
     didJsonUrl: `${baseUrl}did.json`,
@@ -61,11 +57,48 @@ export function credentialSetLocation(domain, n) {
   };
 }
 
-export function locationFromDid(did) {
+/** Every DID, URL and id of the set at https://<domain>/.well-known/ (DID did:web:<domain>). */
+export function credentialSetLocation(domain) {
+  const did = buildDidWeb(domain);
+  if (!did) throw new Error(`Cannot build a DID: need the certificate's domain (got "${domain}")`);
   const parsed = parseCredentialsDid(did);
-  if (!parsed) throw new Error(`Not a credentials DID (did:web:<domain>:credentials:<n>): ${did || '(empty)'}`);
-  return credentialSetLocation(parsed.domain, parsed.n);
+  return locationOf(did, parsed.domain, `https://${parsed.domain}/.well-known/`, false);
 }
+
+/** The same for a legacy set at https://<domain>/credentials/<n>/: for reading and verifying only. */
+export function legacyCredentialSetLocation(domain, n) {
+  const did = `did:web:${domain}:credentials:${n}`;
+  const parsed = parseLegacyCredentialsDid(did);
+  if (!parsed) throw new Error(`Not a legacy credentials folder: "${domain}", "${n}"`);
+  return locationOf(did, parsed.domain, `https://${parsed.domain}/credentials/${parsed.n}/`, true);
+}
+
+/** The location of a set's DID: did:web:<domain>, or the legacy did:web:<domain>:credentials:<n>. */
+export function locationFromDid(did) {
+  const own = parseCredentialsDid(did);
+  if (own) return credentialSetLocation(own.domain);
+  const legacy = parseLegacyCredentialsDid(did);
+  if (legacy) return legacyCredentialSetLocation(legacy.domain, legacy.n);
+  throw new Error(`Not a credential set DID (did:web:<domain>, or did:web:<domain>:credentials:<n> for an older set): ${did || '(empty)'}`);
+}
+
+/** The location of a published set's base URL: https://<domain>/.well-known/ or https://<domain>/credentials/<n>/. */
+export function locationFromBaseUrl(baseUrl) {
+  const url = String(baseUrl || '');
+  const own = /^https:\/\/([^/]+)\/\.well-known\/?$/.exec(url);
+  if (own && parseCredentialsDid(`did:web:${own[1]}`)) return credentialSetLocation(own[1]);
+  const legacy = /^https:\/\/([^/]+)\/credentials\/([1-9][0-9]*)\/?$/.exec(url);
+  if (legacy && parseLegacyCredentialsDid(`did:web:${legacy[1]}:credentials:${legacy[2]}`)) {
+    return legacyCredentialSetLocation(legacy[1], legacy[2]);
+  }
+  throw new Error(`Not the URL of a credential set: ${url || '(empty)'}`);
+}
+
+const refuseLegacy = (location, what) => {
+  if (location?.legacy || !parseCredentialsDid(location?.did)) {
+    throw new Error(`${location?.did || 'This DID'} is not did:web:<domain>: sets in the legacy credentials/<n> layout are read-only, nothing is ${what} for them`);
+  }
+};
 
 /** Decodes a compact JWS; header and payload are read as UTF-8 JSON. */
 export function decodeJwt(jwt) {
@@ -264,6 +297,7 @@ export async function signCredentialSet({
   months = 6,
   now = new Date()
 }) {
+  refuseLegacy(location, 'signed');
   if (!orgName) throw new Error('The organisation name is missing');
   if (notary?.payload?.credentialSubject?.id !== location.notarySubjectId) {
     throw new Error('The notary credential was issued for another credential set');
@@ -464,7 +498,7 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
   const expected = Object.keys(COVERED_FILES).map(ownId).sort();
   if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
   // A Clearing House answers only after the presentation was signed and published: an older
-  // compliance credential belongs to an earlier signing of this folder.
+  // compliance credential belongs to an earlier signing of this set.
   const vpFrom = Date.parse(decodeJwt(credentials.verifiablePresentation).payload.validFrom);
   const issued = Date.parse(payload.validFrom);
   if (!Number.isFinite(issued)) fail('it has no validFrom');
@@ -500,29 +534,34 @@ export async function checkComplianceCredential(jwt, { location, clearingHouses,
   return { jwt: decoded.jwt, header, payload: decoded.payload, clearingHouse };
 }
 
-/** README.txt for the ZIP: where the files go and how to upload them. The API key stays a placeholder. */
-export function uploadInstructions({ did, baseUrl, n, validFrom, validUntil, limitedBy, files }) {
-  const names = files.filter(f => f !== 'README.txt').join(' ');
+/** README.txt for the ZIP: where the files go and how they must be served. */
+export function publishInstructions({ did, baseUrl, validFrom, validUntil, limitedBy, files }) {
+  const hosted = files.filter(f => CREDENTIAL_FILES.includes(f) || f === 'compliance.jwt');
   return `Gaia-X credential set for ${did}
 
 Publish these files at ${baseUrl}
-(folder ${n} of the credentials volume). Upload them with the uploader;
-the API key is never written to any file, set it in your shell first:
+(the web root's .well-known folder; did:web reads ${baseUrl}did.json):
 
-  export API_SECRET_KEY='...'
-  for f in ${names}; do
-    curl -X POST ${UPLOADER_URL} -H "Authorization: Bearer $API_SECRET_KEY" -F folder=${n} -F "file=@$f"
-  done
+  ${hosted.join('\n  ')}
+
+They replace the set published there before (one set per domain). Leave
+the rest of .well-known alone (acme-challenge/ renews the SSL certificate).
+Serve them over HTTPS with Access-Control-Allow-Origin: * and these types:
+  did.json  application/json
+  *.jwt     application/jwt
+  cert.pem  application/pem-certificate-chain
 
 ${files.includes('compliance.jwt') ? `compliance.jwt is the Clearing House's answer for this set: it is in the
-list above, so the set is complete once these files are uploaded.` : `Then check that ${baseUrl}did.json is served, and use
+list above, so the set is complete once these files are published.` : `Then check that ${baseUrl}did.json is served, and use
 "Submit the published presentation" in the app to send
 ${baseUrl}verifiablePresentation.jwt to a Clearing House. When it is
 accepted, download the ZIP again: it then includes compliance.jwt,
-which you upload the same way.`}
+which you publish in the same folder. A compliance.jwt left there by the
+previous set does not count for this one: delete it or let it be replaced.`}
 
 Validity: ${validFrom} to ${validUntil}${limitedBy ? ` (end set by the ${limitedBy})` : ''}.
-The .json files are copies of the JWT payloads, for reading only: the .jwt files are the credentials.
+The other .json files are copies of the JWT payloads, for reading only:
+the .jwt files are the credentials. They need not be published.
 `;
 }
 
@@ -535,6 +574,7 @@ The .json files are copies of the JWT payloads, for reading only: the .jwt files
  */
 export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHouses = [], now = new Date() }) {
   const location = locationFromDid(did);
+  refuseLegacy(location, 'exported');
   if (didDocument?.id !== did) throw new Error('did.json does not belong to this DID');
   if (!certPem) throw new Error('cert.pem is missing');
   const names = ['legalPerson', 'termsAndConditions', 'legalRegistrationNumber', 'verifiablePresentation'];
@@ -561,10 +601,9 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
   }
   files.push({
     name: 'README.txt',
-    content: uploadInstructions({
+    content: publishInstructions({
       did,
       baseUrl: location.baseUrl,
-      n: location.n,
       validFrom: vp.validFrom,
       validUntil: vp.validUntil,
       files: files.map(f => f.name)

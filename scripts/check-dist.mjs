@@ -20,7 +20,8 @@ export const FORBIDDEN_IN_BUNDLE = [
   '/api/proxy-notary',
   'register on the Blockchain', // claims about features that do not exist
   '100% safe',
-  'Zero Private Keys'
+  'Zero Private Keys',
+  'uploader.zdevutils.com'     // the export used to name one uploader; sets are now published at /.well-known/
 ];
 
 /** Problems in an index.html: inline scripts, and scripts, styles or icons from other origins. */
