@@ -43,6 +43,53 @@ export const NETWORK_CHECK_TIMEOUT_MS = 10000;
 export const WEB3_DOMAIN = Object.freeze({ name: 'SignerApp did:pkh credential', version: '1', chainId: 100 });
 export const WEB3_NAMES = Object.freeze(['legalPerson', 'termsAndConditions', 'verifiablePresentation']);
 
+// ---------------------------------------------------------------------------------------------
+// did:pkh "web3" variants (D26) belong to the set they copy. Moved here from
+// src/context/slices/gaiaxExtras.js (which re-exports them) so this module can filter what it saves
+// and restores without an import cycle.
+
+/** JWT claims of the X.509 credential that do not belong in a JSON credential issued by the wallet. */
+export const JWT_CLAIMS = Object.freeze(['iss', 'sub', 'aud', 'iat', 'nbf', 'exp', 'jti', 'cnf']);
+
+/**
+ * The unsigned did:pkh copy of a signed X.509 credential: its payload, JWT claims removed, issued
+ * by the wallet's did:pkh, with its own id (a fragment of the original id). Pure.
+ */
+export function web3CredentialFrom(jwt, name, issuerDid) {
+  const { payload } = decodeJwt(jwt);
+  const credential = JSON.parse(JSON.stringify(payload));
+  for (const claim of JWT_CLAIMS) delete credential[claim];
+  delete credential.proof;
+  credential.id = `${payload.id || `urn:signerapp:${name}`}#did-pkh`;
+  credential.issuer = issuerDid;
+  return credential;
+}
+
+/**
+ * True when `variant` is the did:pkh copy of `jwt`: its contents (without the proof) are exactly
+ * web3CredentialFrom(jwt) issued by the variant's did:pkh. A variant of an earlier set (another
+ * LegalPerson, Terms or presentation) does not match. Pure.
+ */
+export function web3VariantMatches(variant, jwt, name) {
+  if (!variant || typeof variant !== 'object' || !jwt || typeof variant.issuer !== 'string') return false;
+  try {
+    const content = { ...variant };
+    delete content.proof;
+    return canonicalJson(content) === canonicalJson(web3CredentialFrom(jwt, name, variant.issuer));
+  } catch {
+    return false;
+  }
+}
+
+/** Only the variants that are copies of `jwts` (the set shown now); the others are left out. Pure. */
+export function currentWeb3Variants(variants, jwts) {
+  const out = {};
+  for (const name of WEB3_NAMES) {
+    if (web3VariantMatches(variants?.[name], jwts?.[name], name)) out[name] = variants[name];
+  }
+  return out;
+}
+
 const MAX_DRAFTS = 100;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -270,14 +317,17 @@ export function snapshotFromState({ gaiax = {}, web3, sections = {}, carry = nul
   const drafts = sections.so ? sections.so.drafts : carry?.so?.drafts;
   const signed = sections.so ? sections.so.signed : (sameIdentity ? carry.so?.signed : null);
   const adhesion = sections.adhesion || (sameIdentity ? carry.adhesion : null) || {};
-  const ownWeb3 = cleanWeb3(web3);
+  // Only the did:pkh variants that are copies of the set being saved (D26): a variant of an earlier
+  // LegalPerson, Terms or presentation is never written, whichever source it comes from.
+  const forSet = (v) => currentWeb3Variants(cleanWeb3(v), { legalPerson: jwts.lp, termsAndConditions: jwts.tc, verifiablePresentation: jwts.vp });
+  const ownWeb3 = forSet(web3);
   return {
     cert: pem ? { pem, fileName: String(gaiax.x509Cert.filename || 'certificate.pem') } : null,
     domain: normalizeDomain(gaiax.certDomain) || '',
     validity: validity || months ? { ...(validity || {}), ...(months ? { months } : {}) } : null,
     jwts,
     compliance,
-    web3: Object.keys(ownWeb3).length ? ownWeb3 : cleanWeb3(sections.web3 || (carry?.web3 ?? null)),
+    web3: Object.keys(ownWeb3).length ? ownWeb3 : forSet(sections.web3 || (carry?.web3 ?? null)),
     so: { drafts: cleanDrafts(drafts), signed: cleanSignedOfferings(signed) },
     adhesion: cleanJwtMap(adhesion, SPACE_RE)
   };
@@ -680,17 +730,29 @@ export async function restorePublicData(text, {
   }
   if (isPlainObject(blob.validity)) data.validity = JSON.parse(JSON.stringify(blob.validity));
 
-  // Web3 variants: signed by this wallet.
+  // Web3 variants: signed by this wallet (and, below, copies of the restored set).
+  const signedWeb3 = {};
   for (const name of WEB3_NAMES) {
     const variant = blob.web3?.[name];
     if (variant === undefined || variant === null) continue;
     try {
       await verifyWeb3(variant, { address, now });
-      data.web3[name] = JSON.parse(JSON.stringify(variant));
+      signedWeb3[name] = JSON.parse(JSON.stringify(variant));
     } catch (err) {
       drop(`web3 ${name}`, err.message);
     }
   }
+  // D26: a variant is kept only if it is the did:pkh copy of the set restored with it (checked, or
+  // kept unchecked in `held`); without a set none is.
+  const keepWeb3For = (set) => {
+    const matching = currentWeb3Variants(signedWeb3, set
+      ? { legalPerson: set.lp, termsAndConditions: set.tc, verifiablePresentation: set.vp }
+      : {});
+    for (const name of Object.keys(signedWeb3)) {
+      if (matching[name]) data.web3[name] = matching[name];
+      else drop(`web3 ${name}`, set ? 'not a copy of the restored credential set' : 'its credential set was not restored');
+    }
+  };
 
   // The certificate (public chain only) and the DID's domain.
   const anySigned = isJwt(blob.jwts?.lp) || isJwt(blob.jwts?.tc) || isJwt(blob.jwts?.lrn) || isJwt(blob.jwts?.vp)
@@ -727,6 +789,7 @@ export async function restorePublicData(text, {
   }
   if (!ctx) {
     if (anySigned) drop('signed credentials', 'there is no certificate (with a domain) to check them against');
+    keepWeb3For(null);
     return result();
   }
 
@@ -767,6 +830,8 @@ export async function restorePublicData(text, {
       }
     }
   }
+
+  keepWeb3For(setOk || setHeld ? jwts : null);
 
   const compliance = jwtOrNull(blob.compliance);
   if (compliance) {

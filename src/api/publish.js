@@ -85,6 +85,61 @@ export function publishableFiles(files) {
   return { files: out, skipped };
 }
 
+/** publish.php's per-host limit: 3 uploads per host per hour, whoever asks. */
+export const PUBLISH_HOST_UPLOADS_PER_HOUR = 3;
+
+/**
+ * The upload requests for `files` ([{name, text}]): one request when they fit in MAX_FILES,
+ * otherwise as few requests of at most MAX_FILES files as needed, each carrying did.json (the
+ * server requires it in every upload: it binds the certificate to the host). The credential set's
+ * own files go first, so the set is always in the first request; the Service Offering and
+ * adhesion files (any number of them, D18) follow.
+ * @returns {Array<Array<{ name: string, text: string }>>}
+ */
+export function publishBatches(files, max = MAX_FILES) {
+  const list = [...(files || [])];
+  if (list.length === 0) return [];
+  const rank = (f) => (FIXED_FILES.includes(f.name) ? FIXED_FILES.indexOf(f.name) : FIXED_FILES.length);
+  list.sort((a, b) => rank(a) - rank(b)); // stable: the extras keep their order
+  if (list.length <= max) return [list];
+  const did = list.find(f => f.name === 'did.json');
+  const rest = did ? list.filter(f => f !== did) : list;
+  const per = did ? max - 1 : max;
+  const out = [];
+  for (let i = 0; i < rest.length; i += per) out.push(did ? [did, ...rest.slice(i, i + per)] : rest.slice(i, i + per));
+  return out;
+}
+
+/**
+ * Uploads `files` in publishBatches() requests, one after the other: each request is authorised
+ * by its own 5-minute JWS (`authorize(batch)`, signed on the same click, I3) and sent with
+ * publish(). Stops at the first refused request; what earlier requests uploaded is still returned
+ * (with `error`) so it can be read back. `onBatch` is told about each step for the log.
+ * @param {{ files: Array<{name: string, text: string}>, authorize: (batch: Array) => Promise<string>,
+ *   request: object, onBatch?: Function, send?: typeof publish }} args
+ * @returns {Promise<{ results: Array, requests: number, error?: Error }>}
+ */
+export async function publishInBatches({ files, authorize, request, onBatch, send = publish }) {
+  const batches = publishBatches(files);
+  if (batches.length === 0) throw new PublishError('Nothing to publish');
+  const results = [];
+  for (let i = 0; i < batches.length; i++) {
+    const step = { index: i, count: batches.length, files: batches[i] };
+    try {
+      onBatch?.({ ...step, phase: 'authorize' });
+      const authzJws = await authorize(batches[i]);
+      onBatch?.({ ...step, phase: 'upload' });
+      const out = await send({ ...request, authzJws, files: batches[i] });
+      onBatch?.({ ...step, phase: 'done', results: out.results });
+      results.push(...out.results);
+    } catch (err) {
+      if (results.length === 0) throw err;
+      return { results, requests: i, error: err };
+    }
+  }
+  return { results, requests: batches.length };
+}
+
 /** The authorisation payload for these files (pure apart from hashing). */
 export async function publishAuthzPayload({ host, files, audience, now = Date.now(), jti = randomJti() }) {
   const iat = Math.floor(now / 1000);

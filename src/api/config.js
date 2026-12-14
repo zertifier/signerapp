@@ -23,14 +23,16 @@ const isAddress = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v);
  *   dedicatedOrigin: string|null,
  *   spaces: { [space: string]: { agreementUrl: string, agreementSha256: string, published: boolean } },
  *   publish: { sftp: boolean },
- *   oceanPortalUrl: string
+ *   oceanPortalUrl: string,
+ *   probe: { providerNodes: Array<{ id: string, name: string }> }
  * }} ServerConfigPublic
  */
 
 /**
  * The answer of /config in the ServerConfigPublic shape, whatever the server sent: feature flags are
  * booleans (absent = off), a contract address that is not 0x + 40 hex digits is null, deployBlock is a
- * block number or null, chains are keyed by their numeric id. Unknown top-level fields are kept.
+ * block number or null, chains are keyed by their numeric id, probe.providerNodes holds only { id, name }
+ * string pairs (the node's URL and paths stay on the server, D24). Unknown top-level fields are kept.
  * @returns {ServerConfigPublic}
  */
 export function normalizeConfig(raw) {
@@ -55,6 +57,11 @@ export function normalizeConfig(raw) {
     };
   }
   const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
+  // The provider nodes the Data Provider view may test (F3b, D24): ids and names only. A node without
+  // a string id is dropped; a missing name falls back to the id.
+  const providerNodes = (isObject(src.probe) && Array.isArray(src.probe.providerNodes) ? src.probe.providerNodes : [])
+    .filter((n) => isObject(n) && typeof n.id === 'string' && n.id !== '')
+    .map((n) => ({ id: n.id, name: typeof n.name === 'string' && n.name !== '' ? n.name : n.id }));
   return {
     ...src,
     chains,
@@ -64,7 +71,8 @@ export function normalizeConfig(raw) {
     dedicatedOrigin: str(src.dedicatedOrigin),
     spaces: isObject(src.spaces) ? src.spaces : {},
     publish: { sftp: isObject(src.publish) && src.publish.sftp === true },
-    oceanPortalUrl: str(src.oceanPortalUrl)
+    oceanPortalUrl: str(src.oceanPortalUrl),
+    probe: { providerNodes }
   };
 }
 

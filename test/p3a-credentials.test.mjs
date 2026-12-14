@@ -111,8 +111,8 @@ test('C15: the lab verdict belongs to the text (and lab key) it was computed for
 
 // Every panel must be reachable in the app: imported, directly or through other modules, from
 // DidCredentialsView.jsx (P3b mounts them). ModalShell and ActorPanel are building blocks of other
-// panels. A todo until P3b lands (review of P3a round 1); INT-B drops the todo at integration.
-test('every credentials panel is mounted from DidCredentialsView.jsx (directly or transitively)', { todo: 'P3b mounts the panels; INT-B makes this live' }, () => {
+// panels. Live since INT-B (wave 3): P3b mounts every panel (review of P3a round 1).
+test('every credentials panel is mounted from DidCredentialsView.jsx (directly or transitively)', () => {
   const SRC = path.join(DIR, '..', '..');
   const resolve = (from, spec) => {
     const base = path.resolve(path.dirname(from), spec);

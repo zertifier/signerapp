@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import { createSignerappApi, loadServerConfig, UpstreamError } from '../dev/signerapp-api.mjs';
-import { resetHealthCache, pemCertificates } from '../dev/api/verify.mjs';
+import { resetHealthCache, pemCertificates, fetchAll } from '../dev/api/verify.mjs';
 import { didWebDocumentUrl } from '../dev/api/mydid.mjs';
 
 const endpoints = JSON.parse(fs.readFileSync(new URL('../endpoints.json', import.meta.url), 'utf8'));
@@ -25,9 +25,16 @@ async function start(serverConfig) {
   const api = createSignerappApi({
     endpoints,
     serverConfig,
+    // The router's fetchPinned() rules on the responder's answer: HEAD reads no body; a body above
+    // maxBytes is refused, or with truncate cut to maxBytes and marked truncated (fetchAll passes
+    // maxBytes and truncate straight through and cuts nothing itself).
     fetch: async (req) => {
       calls.push(req);
-      return responder(req);
+      const r = await responder(req);
+      const body = req.method === 'HEAD' ? Buffer.alloc(0) : Buffer.from(r.body ?? '');
+      if (body.length <= req.maxBytes) return { truncated: false, ...r, body };
+      if (!req.truncate) throw new UpstreamError('upstream response too large');
+      return { ...r, body: body.subarray(0, req.maxBytes), truncated: true };
     }
   });
   const server = http.createServer((req, res) => api(req, res, () => { res.statusCode = 418; res.end(); }));
@@ -241,11 +248,13 @@ test('probe endpoint: the node\'s base + allowed path, selected headers only, fi
     body: Buffer.from('y'.repeat(10_000))
   });
   const path = `/api/services/initialize?documentId=${DID}&serviceId=${'b'.repeat(64)}&consumerAddress=0x${'c'.repeat(40)}&fileIndex=0`;
-  const r = await post('probe', { op: 'endpoint', node: 'empower-x', path, method: 'HEAD', bearer: 'a.b.c' });
+  let r = await post('probe', { op: 'endpoint', node: 'empower-x', path, bearer: 'a.b.c' });
   assert.equal(r.status, 200);
   assert.equal(calls[0].url, `https://node.empower-x.io${path}`);
-  assert.equal(calls[0].method, 'HEAD');
+  assert.equal(calls[0].method, 'GET');
   assert.equal(calls[0].headers.Authorization, 'Bearer a.b.c');
+  // fetchAll hands the limit and truncate to the router's fetch, which cuts (dev mirror of fetch_pinned_multi()).
+  assert.deepEqual([calls[0].maxBytes, calls[0].truncate], [4096, true]);
   assert.deepEqual(r.json, {
     status: 401,
     headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer' },
@@ -253,6 +262,27 @@ test('probe endpoint: the node\'s base + allowed path, selected headers only, fi
     truncated: true,
     upstream: 'node.empower-x.io'
   });
+  r = await post('probe', { op: 'endpoint', node: 'empower-x', path, method: 'HEAD', bearer: 'a.b.c' });
+  assert.equal(calls[1].method, 'HEAD');
+  assert.deepEqual(r.json, {
+    status: 401,
+    headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer' },
+    bodyExcerpt: '',
+    truncated: false,
+    upstream: 'node.empower-x.io'
+  });
+});
+
+test('fetchAll passes maxBytes and truncate straight to the router\'s fetch and cuts nothing itself (.cr/F3b.md §2)', async () => {
+  const seen = [];
+  const big = Buffer.from('z'.repeat(5000));
+  const fake = async (req) => { seen.push(req); return { status: 200, type: 'text/plain', headers: { 'www-authenticate': 'Bearer' }, body: big, truncated: false }; };
+  const r = await fetchAll(fake, { a: { method: 'GET', url: 'https://node.empower-x.io/', maxBytes: 4096, truncate: true }, b: { method: 'HEAD', url: 'https://node.empower-x.io/', maxBytes: 0 } }, 1000);
+  assert.deepEqual(seen.map(x => [x.method, x.maxBytes, x.truncate]), [['GET', 4096, true], ['HEAD', 0, false]]);
+  assert.equal(r.a.body.length, 5000, 'whatever the fetch answers is passed on as it is');
+  assert.deepEqual([r.a.truncated, r.a.headers['www-authenticate']], [false, 'Bearer']);
+  const failing = await fetchAll(async () => { throw new Error('socket hang up'); }, { x: { method: 'GET', url: 'https://node.empower-x.io/', maxBytes: 1 } }, 1000);
+  assert.deepEqual(failing.x, { error: 'upstream request failed' });
 });
 
 test('probe ddo: GET <ocean node>/api/aquarius/assets/ddo/<did>, up to 64 KiB; no answer is 502', async () => {

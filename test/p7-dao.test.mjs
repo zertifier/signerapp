@@ -33,36 +33,51 @@ test('b4 simulated paths are gone from the view (D15, I11, D30, §11)', () => {
   assert.match(CODE, /from 'lucide-react'/);
 });
 
-test('the view reaches the chain only through useApp(), the rpc relay for reads, and pure contract helpers (§3.2 rules, I9, I11)', () => {
+test('the view reaches the chain only through useApp(); it reads nothing itself (§3.2 rules, §4, I9, I11)', () => {
   const imports = [...CODE.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
   for (const from of imports) {
     assert.ok(
-      ['react', 'lucide-react', 'ethers/abi', '../context/AppContext', '../contracts/dataSpaceDao.js', '../api/rpc.js',
-        '../services/confetti.js', './common/ExplorerLink.jsx', './common/ChainGuard.jsx'].includes(from),
+      ['react', 'lucide-react', '../context/AppContext', '../services/api', '../services/adhesionChecks.js',
+        '../services/confetti.js', './common/ExplorerLink.jsx', './common/ChainGuard.jsx', './dataspaces/CredentialCheckBadge.jsx'].includes(from),
       `unexpected import ${from}`
     );
   }
-  // From the binding module only its ABI (a constant); from the relay only the batch reader.
-  assert.match(CODE, /^import \{ abi as daoAbi \} from '\.\.\/contracts\/dataSpaceDao\.js';$/m);
-  assert.match(CODE, /^import \{ rpcBatch, MAX_BATCH \} from '\.\.\/api\/rpc\.js';$/m);
+  // From the API module only the public did.json / cert.pem fetchers of the applicant credential check (I5).
+  assert.match(CODE, /^import \{ fetchPublicText, resolveDidDocument \} from '\.\.\/services\/api';$/m);
+  // No balance reader of its own: balances are useApp().daoBalances, the vote gate proposal.snapshotBalance (§4).
+  assert.doesNotMatch(CODE, /rpcBatch|MAX_BATCH|eth_call|balanceAt|balanceOf\b|encodeFunctionData|readDaoBalances|ethers\/abi/);
+  assert.match(CODE, /const daoBalances = app\.daoBalances \?\? \{\};/);
+  assert.match(CODE, /snapshotBalance=\{proposal\.snapshotBalance\}/);
+  assert.match(CODE, /const daoContractAddress = app\.daoContractAddress \?\? null;/);
+  assert.doesNotMatch(CODE, /chain\.contracts\?\.dataSpaceDao/, 'no fallback to slice internals for the DAO address');
   assert.doesNotMatch(CODE, /wallet\/|sendTransaction|eth_sendTransaction|runTx\(/, 'writes go through the slice (runTx, TxConfirmModal)');
-  // The only calls the view encodes itself are the two view functions, sent as eth_call.
-  const fns = [...CODE.matchAll(/'(balanceOf|balanceAt|[a-zA-Z]+)' : '(balanceOf|balanceAt)'/g)].flatMap((m) => [m[1], m[2]]);
-  assert.deepEqual([...new Set(fns)].sort(), ['balanceAt', 'balanceOf']);
-  assert.deepEqual([...new Set([...CODE.matchAll(/method: '(\w+)'/g)].map((m) => m[1]))], ['eth_call']);
-  for (const fn of ['balanceOf', 'balanceAt']) {
-    assert.equal(D.getFunction(fn).stateMutability, 'view', `${fn} is a view function (relay read list)`);
-  }
   for (const action of ['createDaoProposal(', 'voteOnProposal', 'executeDaoProposal', 'transferDaoTokens(']) {
     assert.ok(CODE.includes(action), `view calls ${action}`);
   }
+});
+
+test('a member balance missing from daoBalances is NOT READ, never 0 or burned (I10)', () => {
+  const fn = CODE.slice(CODE.indexOf('const balanceOfMember'), CODE.indexOf('};', CODE.indexOf('const balanceOfMember')));
+  assert.match(fn, /typeof n === 'number' && Number\.isFinite\(n\) \? n : null/);
+  assert.match(CODE, /tokenCount === null \? \(\s*<span className="badge badge-warning"[^>]*>NOT READ<\/span>/);
+});
+
+test('applicant credential (N-A4): the claimed DID gets the Data Spaces verification beside it', () => {
+  assert.match(CODE, /makeKeyResolver\(\{ resolveDidDocument, fetchText: fetchPublicText \}\)/);
+  assert.match(CODE, /await verifyAdhesionJwt\(request, \{ space, resolveKey \}\)/);
+  assert.match(CODE, /`\$\{checkKeyOf\(request\)\}\|\$\{stripHex\(space\.agreementSha256\)\}`/, 'once per request content and pin');
+  assert.match(CODE, /<CredentialCheckBadge check=\{claimChecks\[key\] \?\? claimResults\.get\(key\)\} label="adhesion credential"/);
+  // The DID's note defers to the badge where the credential is checked (I10), "not verified here" otherwise.
+  assert.match(CODE, /const memberBadge = member\.didClaimed && member\.didRequest \? claimBadge\(member\.didRequest\) : null;\n\s*const claimedNote = memberBadge \? CLAIMED_CHECKED : CLAIMED;/);
+  assert.match(CODE, /Claimed DID: \{member\.did\} \(\{claimedNote\}\)\n\s*<\/span>\n\s*\{memberBadge && <span[^>]*>\{memberBadge\}<\/span>\}/);
 });
 
 test('J6: who may vote is the balance at the proposal snapshot (block before ProposalCreated), as vote() checks it', () => {
   const sol = fs.readFileSync(new URL('../contracts/src/DataSpaceDao.sol', import.meta.url), 'utf8');
   assert.match(sol, /p\.snapshot = SafeCast\.toUint48\(block\.number - 1\)/);
   assert.match(sol, /upperLookupRecent\(p\.snapshot\) == 0\) revert NoVotingPower/);
-  assert.match(CODE, /block: Number\(p\.created\.blockNumber\) - 1/, 'the view asks balanceAt(identity, created.blockNumber - 1)');
+  // The chain slice reads balanceAt(identity, created.blockNumber - 1) as proposal.snapshotBalance (§4).
+  assert.match(CODE, /const snapshotBlock = proposal\.created\?\.blockNumber \? Number\(proposal\.created\.blockNumber\) - 1 : null;/);
   assert.match(CODE, /snapshotKnown \? snapshotBalance >= 1/, 'a known snapshot balance decides, whatever the current balance');
 });
 

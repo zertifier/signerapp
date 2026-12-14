@@ -5,9 +5,10 @@
 // Remote answers are information only: "Certified" comes from HEAD's local compliance check, never
 // from these results, and trusted-issuer membership never upgrades anything (D22, N-V1, N-V2).
 //
-// Also home of relayPost()/RelayError, used by the vat, mydid and probe clients (one limiter for the
-// four relays: at most two requests in flight, a short 429 retried, see services/rateLimit.js).
-import { createApiFetch, retryAfterMs } from '../services/rateLimit.js';
+// Also home of relayPost()/RelayError, used by the vat, mydid and probe clients. Requests go through
+// the app-wide apiFetch (services/rateLimit.js): at most two in flight across the whole app, a short
+// 429 retried.
+import { apiFetch, retryAfterMs } from '../services/rateLimit.js';
 
 export const API_BASE = '/signerapp/api';
 export const VERIFY_OPS = ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health'];
@@ -23,8 +24,6 @@ export class RelayError extends Error {
     this.notEnabled = status === 501;
   }
 }
-
-const apiFetch = createApiFetch();
 
 /**
  * POST to /signerapp/api/<name> and return the relay's JSON answer; any other status than 2xx

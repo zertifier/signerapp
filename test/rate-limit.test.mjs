@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  createApiFetch, createLimiter, hostedFileStatus, mapWithConcurrency, retryAfterMs, MAX_CONCURRENT_REQUESTS
+  apiFetch, createApiFetch, createLimiter, hostedFileStatus, mapWithConcurrency, retryAfterMs, MAX_CONCURRENT_REQUESTS
 } from '../src/services/rateLimit.js';
+import { relayFetch } from '../src/api/rpc.js';
 
 const response = (status, retryAfter) => ({ status, headers: { get: (h) => (h.toLowerCase() === 'retry-after' ? retryAfter ?? null : null) } });
 const tick = () => new Promise(resolve => setTimeout(resolve, 1));
@@ -112,6 +113,38 @@ test('every backend call goes through the limiter; the hosted-file check is pool
   assert.doesNotMatch(view, /credentialSubpath|HOSTING_CHECK_DEBOUNCE_MS/);
   assert.match(view, /mapWithConcurrency\(CREDENTIAL_FILES, MAX_CONCURRENT_REQUESTS/);
   assert.doesNotMatch(view, /Promise\.all\(CREDENTIAL_FILES/);
+});
+
+test('one app-wide limiter: api.js, verify.js and rpc.js share the apiFetch of rateLimit.js (F3a §2, F3b §6)', async () => {
+  assert.equal(relayFetch, apiFetch, 'rpc.js relayFetch (also config.js) is the shared instance');
+  for (const file of ['services/api.js', 'api/verify.js', 'api/rpc.js', 'api/config.js']) {
+    const text = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /createApiFetch\(/, `${file} must use the shared apiFetch, not its own limiter`);
+  }
+  assert.match(fs.readFileSync(new URL('../src/services/api.js', import.meta.url), 'utf8'), /import \{[^}]*\bapiFetch\b[^}]*\} from '\.\/rateLimit\.js'/);
+  assert.match(fs.readFileSync(new URL('../src/api/verify.js', import.meta.url), 'utf8'), /import \{[^}]*\bapiFetch\b[^}]*\} from '\.\.\/services\/rateLimit\.js'/);
+  // publish and gas requests keep their own one-at-a-time limiter (their own nginx pools).
+  for (const file of ['api/publish.js', 'api/gasRequest.js']) {
+    const text = fs.readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.match(text, /createApiFetch\(\{ max: 1 \}\)/, `${file} keeps its own max-1 limiter`);
+  }
+  // The shared instance itself holds at most two in flight, whoever calls it.
+  const realFetch = globalThis.fetch;
+  let active = 0;
+  let peak = 0;
+  globalThis.fetch = async () => {
+    active++;
+    peak = Math.max(peak, active);
+    await tick();
+    active--;
+    return response(200);
+  };
+  try {
+    await Promise.all([...Array.from({ length: 3 }, () => apiFetch('/signerapp/api/resolve')), ...Array.from({ length: 3 }, () => relayFetch('/signerapp/api/rpc'))]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(peak, MAX_CONCURRENT_REQUESTS);
 });
 
 test('confetti runs on the main thread only (the CSP blocks blob: workers)', () => {

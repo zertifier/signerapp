@@ -11,11 +11,11 @@ import { SigningKey } from 'ethers/crypto';
 import { computeAddress } from 'ethers/transaction';
 import { Interface } from 'ethers/abi';
 import { mockProvider, mockRelay } from './mocks/eip1193.mjs';
-import { runTx, TxError } from '../src/wallet/txFlow.js';
+import { TxError } from '../src/wallet/txFlow.js';
 import { setTxConfirmPresenter } from '../src/wallet/txConfirm.js';
 import { extensionAccount, softwareAccount } from '../src/wallet/evm.js';
 import * as softWallet from '../src/wallet/softWallet.js';
-import { chainSliceValue, pickAccount } from '../src/context/slices/chain.js';
+import { chainSliceValue, makeSend } from '../src/context/slices/chain.js';
 import { bindings } from '../src/contracts/index.js';
 import erc20Abi from '../src/contracts/abis/ERC20.json' with { type: 'json' };
 
@@ -34,28 +34,27 @@ beforeEach(() => {
 });
 
 /**
- * The chain slice value with a copy of useChainSlice's `send` (pickAccount → runTx), on mocks: the
- * hook's own `send` takes no rpc/allowedChainIds options to inject the mocks (.cr/P5.md §5 asks F6
- * for an exported makeSend). The view → transferXdai/transferUsdc(to, amount, source) wiring is
- * checked in test/ui/TokensView.ui.test.mjs (transferPlan / sendTransfer).
+ * The chain slice value with useChainSlice's own `send` (makeSend: pickAccount → runTx), on mocks:
+ * the accounts and runTx's relay/chain options are injected (.cr/P5.md §5). The view →
+ * transferXdai/transferUsdc(to, amount, source) wiring is checked in test/ui/TokensView.ui.test.mjs
+ * (transferPlan / sendTransfer).
  */
 function slice({ wallet, relay, usdcCheck = { ok: true, decimals: 6, symbol: 'USDC' }, child = null }) {
   const accounts = {
     ...(wallet ? { main: extensionAccount(wallet, MAIN) } : {}),
     ...(child ? { child: softwareAccount(child, { rpc: relay }) } : {})
   };
-  const send = (tx, { from, expectEvent } = {}) => {
-    const account = pickAccount(accounts, { from, identity: MAIN });
-    if (!account) throw new Error('Connect a wallet first.');
-    return runTx({ account, chainId: 100, to: tx.to, data: tx.data, value: tx.value, describe: tx.describe, expectEvent },
-      { allowedChainIds: [100], rpc: relay, pollMs: 1, timeoutMs: 50 });
-  };
+  const session = { walletAddress: MAIN, extensionAddress: MAIN };
+  const send = makeSend(session, 100, {
+    accountsFor: () => accounts,
+    runTxOptions: { allowedChainIds: [100], rpc: relay, pollMs: 1, timeoutMs: 50 }
+  });
   const b = bindings(config, 100, { rpc: relay });
   const data = {
     balances: { xDaiBalance: '2.5', usdcBalance: '10', childXDaiBalance: null, childUsdcBalance: null },
     usdcCheck, daoProposals: [], adhesionRequests: [], adhesionSpaces: {}, registeredCredentials: [], registeredData: [], errors: {}
   };
-  return chainSliceValue({ config, chainId: 100, session: { walletAddress: MAIN, extensionAddress: MAIN }, data, send, refresh: async () => {}, b });
+  return chainSliceValue({ config, chainId: 100, session, data, send, refresh: async () => {}, b });
 }
 
 const wallet = (opts = {}) => mockProvider({ accounts: [MAIN], chainId: 100, handlers: { eth_sendTransaction: () => HASH }, ...opts });

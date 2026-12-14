@@ -1,15 +1,21 @@
 // The forgery paths F1-F7 of Josep's b4290ec and the root derivation mechanism must never come back
 // (docs/RESTORE-SPEC.md §11). Owner: INT-A (wave 0) and INT-B (wave 3).
 //
-// Active from wave 0: the source grep over src/ (§11.1), the false-claim grep (§11.2, N-HT), and the
-// guards HEAD already has (F3, F7). The behavioural guards that need restored UI (F1 submit, F2
-// preflight, F4 download, F5 verification, F6 no signing on load) are `todo` until the package
-// named in each lands; INT-B makes them all active in wave 3.
-import { test } from 'node:test';
+// Every guard is active (INT-B, wave 3): the source grep over src/ (§11.1), the false-claim grep
+// (§11.2, N-HT), the I8 guard (no private key in the context value), the eslint-override guard, and
+// the behavioural guards F1 (submit sends the published VP bytes, fetch spy), F2 (pre-flight claims
+// no verdict), F3 (no self-issued compliance), F4 (downloads are the existing JWT bytes), F5
+// (verification with public keys only), F6 (N-S3: no signing on certificate load, restore, domain
+// or validity change) and F7 (did:web:<domain> only). F6 runs the gaiax slice through the tiny hook
+// runner of test/fixtures/f1 (registered below; the other guards import no React).
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { register } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { makeThrowawayCert } from './helpers.mjs';
 import { buildDidWeb } from '../src/services/crypto.js';
 import { credentialSetFiles } from '../src/services/credentialSet.js';
 
@@ -64,12 +70,10 @@ test('ethers is used through subpath imports only, never a provider or JsonRpcSi
   assert.deepEqual(found, []);
 });
 
-test('the context value carries no private key: the gaiax slice returns no privateKeyPem (I8)', { todo: 'F1' }, () => {
-  // HEAD's SigningKeyCard state ({ privateKeyPem, alg, publicJwk, certFingerprint }) is still
-  // returned as `signingKey` and so spread into the context value. F1 keeps the PEM inside the
-  // slice (signing through vault.getSigner() or a Signer made from it) and returns only public
-  // fields; INT-B makes this guard active. The UI test 'the context value holds no private key'
-  // checks the rendered value.
+test('the context value carries no private key: the gaiax slice returns no privateKeyPem (I8)', () => {
+  // F1 keeps the key inside the slice (signing through getCertificateSigner() / signCredential) and
+  // returns only public fields. The UI test 'the context value holds no private key' checks the
+  // rendered value.
   const slices = path.join(SRC, 'context', 'slices');
   for (const file of fs.readdirSync(slices).filter(f => f.endsWith('.js'))) {
     const text = fs.readFileSync(path.join(slices, file), 'utf8');
@@ -78,7 +82,7 @@ test('the context value carries no private key: the gaiax slice returns no priva
   }
 });
 
-test('the scoped eslint override of CertificateManagementView.jsx is gone (P3b fixes the file, INT-B deletes it)', { todo: 'P3b + INT-B' }, () => {
+test('the scoped eslint override of CertificateManagementView.jsx is gone (P3b fixes the file, INT-B deletes it)', () => {
   const config = fs.readFileSync(path.join(SRC, '..', 'eslint.config.js'), 'utf8');
   assert.ok(!config.includes('CertificateManagementView'), 'eslint.config.js still exempts CertificateManagementView.jsx');
 });
@@ -106,22 +110,159 @@ test('F3: the exported set never carries a compliance credential issued under ou
   assert.throws(() => credentialSetFiles({ ...set, jwts: { ...jwts, compliance: ours } }), /compliance\.jwt is not a Clearing House credential/);
 });
 
-test('F1: Submit sends the published VP bytes, never a re-signed set (fetch spy)', { todo: 'P3b' }, () => {
-  assert.fail('pending: P3b wires submit; INT-B activates this guard');
+test('F1: Submit sends the published VP bytes, never a re-signed set (fetch spy)', async () => {
+  // The submission runs only through submitPublishedPresentationWith (the view calls it through
+  // useApp().submitPublishedPresentation); test/p3b-review.test.mjs covers its refusals.
+  const { submitPublishedPresentationWith } = await import('../src/context/slices/gaiaxExtras.js');
+  const { submitToClearingHouse } = await import('../src/services/api.js');
+  const vp = 'eyJhbGciOiJFUzI1NiJ9.eyJ0eXBlIjpbIlZlcmlmaWFibGVQcmVzZW50YXRpb24iXX0.c2ln';
+  const location = {
+    baseUrl: 'https://acme.example/.well-known/', legacy: false,
+    presentationUrl: 'https://acme.example/.well-known/verifiablePresentation.jwt', complianceVcId: 'https://acme.example/.well-known/compliance.jwt'
+  };
+  const posts = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => { posts.push({ url: String(url), method: init.method, body: init.body }); return new Response('x', { status: 201 }); };
+  try {
+    await submitPublishedPresentationWith({ location, clearingHouse: { id: 'ch', name: 'CH', endpoint: 'https://ch.example' }, localVpJwt: vp },
+      { fetchPublished: async () => ({ jwts: { verifiablePresentation: vp } }), submit: submitToClearingHouse });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(posts.length, 1);
+  assert.equal(String(posts[0].method).toUpperCase(), 'POST');
+  assert.match(posts[0].url, /^\/signerapp\/api\/compliance\?/);
+  assert.equal(posts[0].body, vp);
+  const dcv = fs.readFileSync(path.join(SRC, 'components/DidCredentialsView.jsx'), 'utf8');
+  assert.doesNotMatch(dcv, /submitToClearingHouse|createVcJwt/);
 });
 
-test('F2: pre-flight shows only real answers (no scripted "Conformant"/"Approved" lines)', { todo: 'P3a/P3b + F3b' }, () => {
-  assert.fail('pending: Preflight restored by P3a/P3b over the F3b relays');
+test('F2: pre-flight shows only real answers (no scripted "Conformant"/"Approved" lines)', () => {
+  for (const f of ['components/credentials/Preflight.jsx', 'context/slices/gaiaxExtras.js']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(SRC, f), 'utf8'), /Conformant|Approved/, f);
+  }
 });
 
-test('F4: a download gives the existing JWT bytes, never a re-signed credential', { todo: 'P3a' }, () => {
-  assert.fail('pending: credential cards restored by P3a');
+const PANELS = path.join(SRC, 'components/credentials');
+const panel = (f) => fs.readFileSync(path.join(PANELS, f), 'utf8');
+
+test('F4: a download gives the existing JWT bytes, never a re-signed credential', () => {
+  // The SSR checks (data-link bytes equal the JWT) are in test/ui/CredentialsPanels.ui.test.mjs.
+  for (const f of ['CredentialCard.jsx', 'JwtViewer.jsx', 'TemplateModal.jsx']) {
+    const src = panel(f);
+    assert.match(src, /data:application\/jwt;charset=utf-8,\$\{encodeURIComponent\((decoded|vcJwt|jwtData)\.jwt\)\}/, f);
+    assert.doesNotMatch(src, /createVcJwt|createJws|signCredential|getCertificateSigner|signTypedData/, f);
+  }
 });
 
-test('F5: verification uses public keys only, a notary is never marked valid from the legal person', { todo: 'P3a' }, () => {
-  assert.fail('pending: Verification Report restored by P3a');
+test('F5: verification uses public keys only, a notary is never marked valid from the legal person', () => {
+  const src = panel('VerificationReport.jsx');
+  assert.match(src, /multiplyAndAddUnsafe\(Q, u1, u2\)/);
+  assert.match(src, /math\?\.valid !== false/); // a failed point check fails the report
+  assert.doesNotMatch(src, /privateKey|jwk\.d\b|createVcJwt|signCredential/);
 });
 
-test('F6 (N-S3): zero signing calls on certificate load, restore, domain or validity change', { todo: 'P3b + F5' }, () => {
-  assert.fail('pending: spy on createVcJwt* once P3b and F5 land; INT-B activates');
+// ---------------------------------------------------------------- F6 (N-S3) in the gaiax slice
+// Same cases as test/p3b-credentials.test.mjs 'N-S3: loading the certificate…' and 'F5
+// restoreCredentialSet…'. The restore at run time (login, every signing primitive spied on) is
+// test/f5-slice.test.mjs 'N-S3 at run time'.
+
+register('./fixtures/f1/slice-loader.mjs', import.meta.url);
+
+const memoryStorage = () => {
+  const data = new Map();
+  return {
+    get length() { return data.size; },
+    key: (i) => [...data.keys()][i] ?? null,
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => data.set(k, String(v)),
+    removeItem: (k) => data.delete(k),
+    clear: () => data.clear()
+  };
+};
+
+async function gaiaxSliceUnderTest() {
+  // Node's own (flag-less) localStorage has no getItem: replace it, as test/p3b-credentials does.
+  if (typeof globalThis.localStorage?.getItem !== 'function') globalThis.localStorage = memoryStorage();
+  if (typeof globalThis.sessionStorage?.getItem !== 'function') globalThis.sessionStorage = memoryStorage();
+  globalThis.window ??= globalThis;
+  const { renderHook } = await import('./fixtures/f1/fake-react.mjs');
+  const { useGaiaxSlice } = await import('../src/context/slices/gaiax.js');
+  const { signerFromPem } = await import('../src/services/signer.js');
+  return { renderHook, useGaiaxSlice, signerFromPem };
+}
+
+const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
+const { privateKey: jwtKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+function signedJwt(payload) {
+  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example', kid: 'did:web:acme.example#X509-JWK' })}.${b64u(payload)}`;
+  const sig = crypto.sign('sha256', Buffer.from(input), { key: jwtKey, dsaEncoding: 'ieee-p1363' });
+  return `${input}.${sig.toString('base64url')}`;
+}
+const vcOf = (type, file) => ({
+  '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', type],
+  id: `https://acme.example/.well-known/${file}`, issuer: 'did:web:acme.example',
+  validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z',
+  iss: 'did:web:acme.example', credentialSubject: { id: 'https://acme.example/.well-known/legalPerson.json#subject' }
+});
+
+let ownCert = null;
+const own = () => (ownCert ??= makeThrowawayCert({ curve: 'P-256', sans: 'DNS:acme.example,DNS:www.acme.example' }));
+after(() => ownCert?.cleanup());
+
+function quietly(fn) {
+  const warn = console.warn;
+  console.warn = (...args) => (String(args[0]).startsWith('Standard node-forge parsing failed') ? undefined : warn(...args));
+  try {
+    return fn();
+  } finally {
+    console.warn = warn;
+  }
+}
+
+async function noSigningOnLoadDomainOrValidity() {
+  const { renderHook, useGaiaxSlice, signerFromPem } = await gaiaxSliceUnderTest();
+  const signer = await signerFromPem(own().keyPem);
+  let signatures = 0;
+  const spy = Object.assign(Object.create(Object.getPrototypeOf(signer)), signer, {
+    sign: (...a) => { signatures++; return signer.sign(...a); }
+  });
+  const vault = { signer: spy, getSigner() { return this.signer; } };
+  const hook = renderHook(() => useGaiaxSlice({ session: {}, vault }));
+  quietly(() => hook.current.handleCertUpload('fullchain.pem', own().certPem));
+  assert.equal(hook.current.activeSigningKey?.source, 'vault', 'the key is ready to sign');
+  hook.current.setDidDomain('www.acme.example');
+  hook.current.setCredentialValidityMonths(3);
+  hook.current.setDidDomain('acme.example');
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(signatures, 0);
+  assert.equal(hook.current.isCredentialsSigned, false);
+  assert.equal(hook.current.legalPersonVC, null);
+}
+
+async function restoreShowsARestoredUnsignedSet() {
+  const { renderHook, useGaiaxSlice } = await gaiaxSliceUnderTest();
+  const jwts = {
+    legalPerson: signedJwt(vcOf('gx:LegalPerson', 'legalPerson.jwt')),
+    termsAndConditions: signedJwt(vcOf('gx:Issuer', 'termsAndConditions.jwt')),
+    verifiablePresentation: signedJwt({ ...vcOf('VerifiablePresentation', 'verifiablePresentation.jwt'), type: ['VerifiablePresentation'] })
+  };
+  const hook = renderHook(() => useGaiaxSlice({ session: {}, vault: { getSigner: () => null } }));
+  quietly(() => hook.current.handleCertUpload('fullchain.pem', own().certPem));
+  hook.current.restoreCredentialSet({
+    jwts: { ...jwts, legalRegistrationNumber: jwts.legalPerson }, domain: 'acme.example',
+    didDocument: { id: 'did:web:acme.example' }, certPem: own().certPem, validity: { validFrom: 'a', validUntil: 'b' }
+  });
+  const v = hook.current;
+  assert.equal(v.isCredentialsSigned, true);
+  assert.equal(v.credentialSetInfo.restored, true);
+  assert.equal(v.credentialSetInfo.did, 'did:web:acme.example');
+  assert.equal(v.credentialSetInfo.published, undefined, 'a restored set is not the verified published one');
+  assert.equal(v.presentationVP._jwt.jwt, jwts.verifiablePresentation);
+  assert.equal(v.complianceVC, null);
+}
+
+test('F6 (N-S3): zero signing calls on certificate load, restore, domain or validity change', async (t) => {
+  await t.test('loading the certificate, changing the domain or the expiry signs nothing', noSigningOnLoadDomainOrValidity);
+  await t.test('restoreCredentialSet shows a restored set as restored, unsigned by this session', restoreShowsARestoredUnsignedSet);
 });

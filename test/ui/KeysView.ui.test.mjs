@@ -19,10 +19,25 @@ const PUBLIC_PEM = '-----BEGIN PUBLIC KEY-----\nTESTPUBLICKEYPLACEHOLDER\n-----E
 const FAKE_PRIVATE_PEM = '-----BEGIN PRIVATE KEY-----\nTESTPRIVATEPLACEHOLDER\n-----END PRIVATE KEY-----\n';
 const JWK = { kty: 'EC', crv: 'P-256', x: 'test-x', y: 'test-y' };
 
-/** Context overrides: his top-level names plus the slices the page reads. */
+/**
+ * Context overrides: his top-level names plus the slices the page reads. compat.js puts the vault
+ * slice's names at the top level too (the page reads the top level first), so the vault fields are
+ * given in both places, as the real context has them.
+ */
 function withKey({ storage = true, balance = null, extra = {}, vault = {} } = {}) {
   const contract = storage ? CONTRACT : null;
+  const vaultFields = {
+    keySource: 'generated',
+    jwkThumbprint: 'abcdefgh12345678',
+    extractable: true,
+    revealConfirmation: 'REVEAL abcdefgh',
+    protectionLabel: 'This tab only (memory; gone when the tab closes)',
+    chainBackupOwner: () => OWNER,
+    entriesFor: () => [],
+    ...vault
+  };
   return {
+    ...vaultFields,
     hasGaiaKey: true,
     gaiaKeyPem: PUBLIC_PEM,
     gaiaPublicJwk: JWK,
@@ -30,16 +45,7 @@ function withKey({ storage = true, balance = null, extra = {}, vault = {} } = {}
     childXDaiBalance: null,
     gasRequestAvailable: true,
     slices: {
-      vault: {
-        keySource: 'generated',
-        jwkThumbprint: 'abcdefgh12345678',
-        extractable: true,
-        revealConfirmation: 'REVEAL abcdefgh',
-        protectionLabel: 'This tab only (memory; gone when the tab closes)',
-        chainBackupOwner: () => OWNER,
-        entriesFor: () => [],
-        ...vault
-      },
+      vault: vaultFields,
       chain: { chainId: 100, contracts: { credentialsStorage: contract }, storage: { storageConfigured: storage, storageAddress: contract } },
       config: { defaultChainId: 100, chains: { 100: { name: 'Gnosis' } } },
       session: { softWallet: null, extensionAddress: null }

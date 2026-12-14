@@ -51,6 +51,18 @@ function chainName(chains, id) {
   return `Chain ${id}`;
 }
 
+/**
+ * The chains the network dropdown lists: the chain this app uses, plus Chiado (10200) when the
+ * server configures that test deployment (D31). Other /config chains are not the app's own: chain 1
+ * is only the ENS read relay (D30), so it is never offered here nor called a test deployment (I10).
+ */
+const CHIADO_CHAIN_ID = 10200;
+function headerChainIds(chains, defaultChainId) {
+  const ids = [defaultChainId];
+  if (defaultChainId !== CHIADO_CHAIN_ID && chains?.[CHIADO_CHAIN_ID]) ids.push(CHIADO_CHAIN_ID);
+  return ids;
+}
+
 /** After "+ MetaMask" connected the browser wallet: ask for the switch only while it is on another chain. */
 // eslint-disable-next-line react-refresh/only-export-components -- P1 owns only this file; a test hook, not used by other modules
 export function extensionConnectedText(chainId, defaultChainId, chains) {
@@ -226,8 +238,7 @@ export default function Header() {
   const networkText = networkMessage === EXTENSION_CONNECTED
     ? extensionConnectedText(chainId, defaultChainId, chains)
     : networkMessage;
-  const chainIds = Object.keys(chains).map(Number).filter(Number.isFinite);
-  const dropdownChains = chainIds.length ? chainIds : [defaultChainId];
+  const dropdownChains = headerChainIds(chains, defaultChainId);
 
   return (
     <header style={styles.header}>
@@ -299,7 +310,7 @@ export default function Header() {
                           Chain ID {id}
                           {usable
                             ? (hasExtension && chainId !== id ? ' · click to switch your wallet' : ' · used by this app')
-                            : ' · test deployment, not used for signing here'}
+                            : ' · test deployment, not used for signing here' /* only Chiado, D31 */}
                         </span>
                       </button>
                     );

@@ -5,6 +5,7 @@
 import abi from './abis/DataSpaceRegistry.json' with { type: 'json' };
 import { encodeBytes32String, decodeBytes32String } from 'ethers/abi';
 import { contractOn, contractAddress, ctxOr, decodeJwt, sha256Hex, byteLength, checkAddress } from './common.js';
+import { MAX_BATCH } from '../api/rpc.js';
 
 export const KEY = 'dataSpaceRegistry';
 export const NAME = 'DataSpaceRegistry';
@@ -112,17 +113,27 @@ export function forChain(ctx) {
     /**
      * Requests of a space (all spaces when `space` is null), rebuilt from events, oldest first, in
      * his shape (id, participantDid, participantAddress, spaceId, spaceName, status, adhesionVC,
-     * govApprovalVC) plus the on-chain fields (tx hashes, blocks, sha256 checks, reason).
+     * govApprovalVC) plus the on-chain fields (tx hashes, blocks, sha256 checks, reason), and:
+     *  - agreementSha256: the space's pin (last SpaceConfigured at or before the request's block and
+     *    log index) that requestAdhesion checked; undefined when no SpaceConfigured is in range;
+     *  - createdAt / decidedAt (ms) from getRequest(id), ≤ MAX_BATCH eth_calls per relay request;
+     *    decidedAt is null while undecided; both stay undefined when the read failed (the view then
+     *    shows 'Block #n').
      */
     async listRequests(space, { fromBlock, toBlock } = {}) {
       const contract = c();
       const spaceId = space == null ? null : spaceIdOf(space);
       const { events, toBlock: last } = await contract.logs(
-        ['AdhesionRequested', 'AdhesionApproved', 'AdhesionRejected', 'MemberRemoved'],
+        ['AdhesionRequested', 'AdhesionApproved', 'AdhesionRejected', 'MemberRemoved', 'SpaceConfigured'],
         { fromBlock, toBlock }
       );
       const byId = new Map();
+      const pins = new Map(); // spaceId (lowercase) → agreementSha256 of its last SpaceConfigured so far
       for (const ev of events) {
+        if (ev.name === 'SpaceConfigured') {
+          pins.set(ev.args.spaceId.toLowerCase(), String(ev.args.agreementSha256).toLowerCase());
+          continue;
+        }
         const id = Number(ev.args.id);
         if (ev.name === 'AdhesionRequested') {
           if (spaceId && ev.args.spaceId.toLowerCase() !== spaceId) continue;
@@ -135,6 +146,7 @@ export function forChain(ctx) {
             participantAddress: ev.args.applicant,
             participantDid: subject?.['gx:participantDid'] ?? (typeof adhesion?.payload?.iss === 'string' ? adhesion.payload.iss : null),
             adhesionSha256: ev.args.adhesionSha256,
+            agreementSha256: pins.get(ev.args.spaceId.toLowerCase()),
             adhesionVC: adhesion,
             status: 'Pending',
             govApprovalVC: null,
@@ -158,7 +170,27 @@ export function forChain(ctx) {
           Object.assign(req, { status: 'Removed', reason: ev.args.reason, removed: at });
         }
       }
-      return { requests: [...byId.values()], toBlock: last };
+      // Request dates from getRequest(id) (events carry blocks, not times). A failed chunk leaves its
+      // requests without dates; the list itself never fails because of them.
+      const requests = [...byId.values()];
+      for (let i = 0; i < requests.length; i += MAX_BATCH) {
+        const chunk = requests.slice(i, i + MAX_BATCH);
+        let results;
+        try {
+          results = await contract.callBatch(chunk.map((r) => ({ fn: 'getRequest', args: [BigInt(r.id)] })));
+        } catch {
+          continue;
+        }
+        chunk.forEach((req, k) => {
+          const r = results[k]?.[0];
+          if (!r) return;
+          const created = Number(r.createdAt);
+          const decided = Number(r.decidedAt);
+          req.createdAt = created > 0 ? created * 1000 : undefined;
+          req.decidedAt = decided > 0 ? decided * 1000 : null;
+        });
+      }
+      return { requests, toBlock: last };
     },
 
     /** requestAdhesion(spaceId, agreementSha256, adhesionJwt): the JWT is published permanently. */

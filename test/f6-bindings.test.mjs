@@ -633,7 +633,8 @@ test('event lists survive an oversized getLogs answer: batch → pages → halve
     if (a <= HOT && HOT <= z && z > a) throw relayError('upstream request failed', 502);
     return [log, late].filter((l) => Number(l.blockNumber) >= a && Number(l.blockNumber) <= z);
   };
-  const rpc = async (chainId, method, params) => (method === 'eth_blockNumber' ? '0x7a120' /* 500 000 */ : getLogs(params[0]));
+  const rpc = async (chainId, method, params) => (method === 'eth_blockNumber' ? '0x7a120' /* 500 000 */
+    : method === 'eth_getLogs' ? getLogs(params[0]) : '0x'); // getRequest dates: unread here
   const rpcBatch = async (chainId, list) => {
     const out = [];
     for (const c of list) out.push(await rpc(chainId, c.method, c.params)); // one failure fails the batch
@@ -789,3 +790,289 @@ test('DAO Removal proposals decode from events; a Safe authority gets a Transact
   assert.throws(() => safeBatchOf([], { chainId: 100, safe: SAFE }), /no transactions/);
 });
 
+
+// ------------------------------------------------------------------ INT-B (P3b, P5, P6, P7, P8)
+
+/** A transport answering from a handler that records each relay request (single calls and batch sizes). */
+function batchRecorder(handler) {
+  const calls = [];
+  const batches = [];
+  const rpc = async (chainId, method, params) => {
+    calls.push({ chainId, method, params });
+    return handler(method, params, chainId);
+  };
+  const rpcBatch = async (chainId, list) => {
+    batches.push(list.map((c) => c.method));
+    if (list.length > 20) throw new Error(`batch of ${list.length} > 20`);
+    return Promise.all(list.map((c) => rpc(chainId, c.method, c.params)));
+  };
+  return { calls, batches, transport: { rpc, rpcBatch } };
+}
+
+const CAROL = '0xca401000000000000000000000000000000000c3';
+
+test('P7/J6: balanceAt encodes balanceAt(address,uint256) (forChain and module binding)', async () => {
+  const D = new Interface(ABI.DataSpaceDao);
+  const { calls, transport } = recorder(() => D.encodeFunctionResult('balanceAt', [3]));
+  assert.equal(await bindings(configWith(), 100, transport).dataSpaceDao.balanceAt(ALICE, 1234), 3);
+  assert.equal(calls[0].method, 'eth_call');
+  assert.equal(calls[0].params[0].to, A.dataSpaceDao);
+  assert.equal(calls[0].params[0].data, calldata('balanceAt(address,uint256)', ['address', 'uint256'], [ALICE, 1234]));
+  assert.equal(typeof dataSpaceDao.balanceAt, 'function', 'index.js lists balanceAt');
+  setChainContext({ config: configWith(), transport });
+  try {
+    assert.equal(await dataSpaceDao.balanceAt(ALICE, 7), 3);
+    assert.equal(calls.at(-1).params[0].data, calldata('balanceAt(address,uint256)', ['address', 'uint256'], [ALICE, 7]));
+  } finally {
+    setChainContext(null);
+  }
+  const rpcAllow = read('../src/generated/selectors.json');
+  assert.equal(rpcAllow.contracts.DataSpaceDao.read['balanceAt(address,uint256)'], selectorOf('balanceAt(address,uint256)'), 'a relay-allowed view');
+});
+
+/** DAO + registry chain with members, proposals and snapshot balances (P7). */
+function daoChain({ now, open = 1, failBalances = false, failSnapshots = false } = {}) {
+  const D = new Interface(ABI.DataSpaceDao);
+  const R = ABI.DataSpaceRegistry;
+  const end = Math.floor(now / 1000) + 3600;
+  const daoLogs = [
+    // #1 open, ALICE has not voted; #2 open, ALICE voted; #3 ended.
+    logOf(ABI.DataSpaceDao, A.dataSpaceDao, 'ProposalCreated', [1, CAROL, 'Open', ['Yes', 'No'], end - 7200, end, 0, '0x'], 1100),
+    logOf(ABI.DataSpaceDao, A.dataSpaceDao, 'ProposalCreated', [2, CAROL, 'Voted', ['Yes', 'No'], end - 7200, end, 0, '0x'], 1101),
+    logOf(ABI.DataSpaceDao, A.dataSpaceDao, 'ProposalCreated', [3, CAROL, 'Ended', ['Yes', 'No'], end - 7200, end - 3601 - 3600, 0, '0x'], 1102),
+    logOf(ABI.DataSpaceDao, A.dataSpaceDao, 'Voted', [2, ALICE, 0], 1103),
+    // more open proposals, to cross one relay batch (≤ 20 balanceAt calls each)
+    ...Array.from({ length: open - 1 }, (_, i) =>
+      logOf(ABI.DataSpaceDao, A.dataSpaceDao, 'ProposalCreated', [10 + i, CAROL, `More ${i}`, ['Yes', 'No'], end - 7200, end, 0, '0x'], 1200 + i))
+  ];
+  const regLogs = [
+    ...registryLogs(), // #1 ALICE empower-x Approved then Removed; #2 BOB Rejected
+    logOf(R, A.dataSpaceRegistry, 'AdhesionRequested', [3, spaceIdOf('regenag-x'), ALICE, sha256(toUtf8Bytes(ADHESION_JWT)), ADHESION_JWT], 1006),
+    logOf(R, A.dataSpaceRegistry, 'AdhesionApproved', [3, sha256(toUtf8Bytes(APPROVAL_JWT)), APPROVAL_JWT], 1007)
+  ];
+  const base = chainHandler({ authority: CAROL });
+  return (method, params) => {
+    if (method === 'eth_getLogs') return params[0].address === A.dataSpaceDao ? daoLogs : params[0].address === A.dataSpaceRegistry ? regLogs : [];
+    if (method === 'eth_call' && params[0].to === A.dataSpaceDao) {
+      const fn = D.getFunction(params[0].data.slice(0, 10)).name;
+      if (fn === 'balanceOf') {
+        if (failBalances) throw new Error('balance relay down');
+        const [who] = D.decodeFunctionData('balanceOf', params[0].data);
+        return D.encodeFunctionResult('balanceOf', [who.toLowerCase() === CAROL ? 5 : who.toLowerCase() === ALICE ? 0 : 1]);
+      }
+      if (fn === 'balanceAt') {
+        if (failSnapshots) throw new Error('snapshot relay down');
+        const [, block] = D.decodeFunctionData('balanceAt', params[0].data);
+        return D.encodeFunctionResult('balanceAt', [block === 1099n ? 1 : 2]);
+      }
+    }
+    return base(method, params);
+  };
+}
+
+test('P7: loadChainData reads daoBalances of every member and snapshotBalance of each open, unvoted proposal', async () => {
+  const now = 1_900_000_000_000;
+  const config = configWith({ ...A, credentialRegistry: null, dataRegistry: null }, 1000);
+  const session = { walletAddress: ALICE };
+  const rec = batchRecorder(daoChain({ now }));
+  const data = await loadChainData({ config, chainId: 100, session, transport: rec.transport, now });
+  assert.equal(data.errors.daoBalances, undefined);
+  assert.equal(data.errors.daoSnapshotBalances, undefined);
+  // Authority of the configured space + Approved/Removed applicants, deduplicated, lowercase; BOB was rejected.
+  assert.deepEqual(data.daoBalances, { [CAROL]: 5, [ALICE]: 0 });
+  const balanceCalls = rec.calls.filter((c) => c.method === 'eth_call' && c.params[0].data.startsWith(selectorOf('balanceOf(address)')) && c.params[0].to === A.dataSpaceDao);
+  assert.equal(balanceCalls.length, 3, 'two members + the identity\'s own balance');
+  const byId = Object.fromEntries(data.daoProposals.map((p) => [p.id, p]));
+  assert.equal(byId[1].snapshotBalance, 1, 'balanceAt(identity, created.blockNumber - 1)');
+  assert.equal(byId[2].snapshotBalance, undefined, 'already voted');
+  assert.equal(byId[3].snapshotBalance, undefined, 'ended');
+  const snapshotCall = rec.calls.find((c) => c.method === 'eth_call' && c.params[0].data.startsWith(selectorOf('balanceAt(address,uint256)')));
+  assert.equal(snapshotCall.params[0].data, calldata('balanceAt(address,uint256)', ['address', 'uint256'], [ALICE, 1099]));
+  // Exposed as dao.daoBalances (compat spreads chain.dao → useApp().daoBalances).
+  const value = chainSliceValue({ config, chainId: 100, session, data, send: async () => ({}), b: bindings(config, 100) });
+  assert.deepEqual(value.dao.daoBalances, { [CAROL]: 5, [ALICE]: 0 });
+
+  // 21 open proposals → balanceAt in two relay batches (20 + 1).
+  const many = batchRecorder(daoChain({ now, open: 21 }));
+  const d2 = await loadChainData({ config, chainId: 100, session, transport: many.transport, now });
+  assert.equal(d2.daoProposals.filter((p) => p.snapshotBalance === 2).length, 20);
+  const sizes = many.batches.filter((m) => m.every((x) => x === 'eth_call') && m.length > 0).map((m) => m.length);
+  assert.ok(sizes.every((n) => n <= 20), String(sizes));
+  assert.ok(sizes.includes(20) && sizes.includes(1), String(sizes));
+
+  // Failures: {} + errors.daoBalances; null snapshots + errors.daoSnapshotBalances; the rest still loads.
+  const failed = await loadChainData({ config, chainId: 100, session, transport: batchRecorder(daoChain({ now, failBalances: true, failSnapshots: true })).transport, now });
+  assert.deepEqual(failed.daoBalances, {});
+  assert.match(failed.errors.daoBalances, /balance relay down/);
+  assert.match(failed.errors.daoSnapshotBalances, /snapshot relay down/);
+  const f = Object.fromEntries(failed.daoProposals.map((p) => [p.id, p]));
+  assert.equal(f[1].snapshotBalance, null);
+  assert.equal(f[2].snapshotBalance, undefined);
+  assert.equal(failed.adhesionRequests.length, 3);
+
+  // No DAO configured: {} and no balance read.
+  const noDao = configWith({ ...A, dataSpaceDao: null, credentialRegistry: null, dataRegistry: null }, 1000);
+  const r3 = batchRecorder(daoChain({ now }));
+  const d3 = await loadChainData({ config: noDao, chainId: 100, session, transport: r3.transport, now });
+  assert.deepEqual(d3.daoBalances, {});
+  assert.ok(!r3.calls.some((c) => c.method === 'eth_call' && c.params[0].to === A.dataSpaceDao));
+  assert.deepEqual(chainSliceValue({ config: EMPTY_CONFIG, session, send: async () => ({}), b: bindings(EMPTY_CONFIG, 100) }).dao.daoBalances, {});
+});
+
+test('P8/J9: an EIP-7702-delegated authority (0xef0100 + address) is an EOA, not a Safe', async () => {
+  const config = configWith(A, 1000);
+  const session = { walletAddress: BOB };
+  const designator = `0xef0100${'91b7'.padEnd(40, '0')}`;
+  assert.equal((designator.length - 2) / 2, 23);
+  const load = (code) => loadChainData({ config, chainId: 100, session, transport: recorder((m, p) => (m === 'eth_getCode' ? code : chainHandler({ authority: CAROL })(m, p))).transport });
+  const delegated = await load(designator);
+  assert.equal(delegated.adhesionSpaces['empower-x'].authorityIsContract, false);
+  assert.equal(delegated.adhesionSpaces['empower-x'].authorityCodeKind, 'delegated');
+  const value = chainSliceValue({ config, chainId: 100, session, data: delegated, send: async () => ({}), b: bindings(config, 100) });
+  assert.equal(value.registry.authorityIsSafe('empower-x'), false);
+  assert.throws(() => value.registry.approveAdhesionSafeBatch(1), /not a Safe/);
+  assert.equal((await load(designator.toUpperCase().replace('0X', '0x'))).adhesionSpaces['empower-x'].authorityCodeKind, 'delegated');
+  const contract = await load('0x6080604052');
+  assert.equal(contract.adhesionSpaces['empower-x'].authorityCodeKind, 'contract');
+  assert.equal(contract.adhesionSpaces['empower-x'].authorityIsContract, true);
+  const eoa = await load('0x');
+  assert.equal(eoa.adhesionSpaces['empower-x'].authorityCodeKind, 'eoa');
+  assert.equal(eoa.adhesionSpaces['regenag-x'].authorityCodeKind, 'eoa', 'an unconfigured space reads no code');
+});
+
+test('P8: listRequests carries the agreement pinned at request time and the getRequest dates', async () => {
+  const R = ABI.DataSpaceRegistry;
+  const RI = new Interface(R);
+  const emp = spaceIdOf('empower-x');
+  const reg = spaceIdOf('regenag-x');
+  const PIN_A = `0x${'aa'.repeat(32)}`;
+  const PIN_B = `0x${'bb'.repeat(32)}`;
+  const PIN_C = `0x${'cc'.repeat(32)}`;
+  const conf = (space, pin, block, logIndex = 0) => logOf(R, A.dataSpaceRegistry, 'SpaceConfigured', [space, CAROL, pin, '/a', 0, '', true], block, logIndex);
+  const req = (id, space, who, block, logIndex = 0) => logOf(R, A.dataSpaceRegistry, 'AdhesionRequested', [id, space, who, sha256(toUtf8Bytes(ADHESION_JWT)), ADHESION_JWT], block, logIndex);
+  const logs = [
+    conf(emp, PIN_A, 1000),
+    req(1, emp, ALICE, 1001),
+    req(2, reg, BOB, 1001, 1), // regenag-x was never configured in range
+    conf(emp, PIN_B, 1002),
+    req(3, emp, BOB, 1003, 0),
+    conf(emp, PIN_C, 1003, 1), // same block, after the request: not the pin it was checked against
+    logOf(R, A.dataSpaceRegistry, 'AdhesionApproved', [1, sha256(toUtf8Bytes(APPROVAL_JWT)), APPROVAL_JWT], 1004)
+  ];
+  const dates = { 1: [1_800_000_000, 1_800_000_100, 2], 2: [1_800_000_010, 0, 1], 3: [1_800_000_020, 0, 1] };
+  const handler = (method, params) => {
+    if (method === 'eth_blockNumber') return '0x400';
+    if (method === 'eth_getLogs') return logs;
+    if (method === 'eth_call') {
+      const [id] = RI.decodeFunctionData('getRequest', params[0].data);
+      const [createdAt, decidedAt, status] = dates[Number(id)];
+      return RI.encodeFunctionResult('getRequest', [[emp, ALICE, AGREEMENT, status, createdAt, decidedAt]]);
+    }
+    throw new Error(method);
+  };
+  const rec = batchRecorder(handler);
+  const { requests } = await bindings(configWith(A, 1000), 100, rec.transport).dataSpaceRegistry.listRequests(null);
+  const byId = Object.fromEntries(requests.map((r) => [r.id, r]));
+  assert.equal(byId[1].agreementSha256, PIN_A);
+  assert.equal(byId[2].agreementSha256, undefined);
+  assert.equal(byId[3].agreementSha256, PIN_B);
+  assert.equal(byId[1].createdAt, 1_800_000_000_000);
+  assert.equal(byId[1].decidedAt, 1_800_000_100_000);
+  assert.equal(byId[2].createdAt, 1_800_000_010_000);
+  assert.equal(byId[2].decidedAt, null, 'not decided yet');
+  // The topic0 list of the same getLogs call names SpaceConfigured; dates come from one batch of getRequest.
+  const topics = rec.calls.find((c) => c.method === 'eth_getLogs').params[0].topics[0];
+  assert.ok(topics.includes(topicOf('SpaceConfigured(bytes32,address,bytes32,string,uint8,string,bool)')));
+  assert.equal(rec.calls.filter((c) => c.method === 'eth_getLogs').length, 1);
+  const gets = rec.calls.filter((c) => c.method === 'eth_call');
+  assert.deepEqual(gets.map((c) => c.params[0].data), [1, 2, 3].map((id) => calldata('getRequest(uint256)', ['uint256'], [id])));
+  assert.deepEqual(rec.batches, [['eth_call', 'eth_call', 'eth_call']]);
+
+  // A failed date read leaves the dates undefined (the view keeps 'Block #n'); the list still loads.
+  const down = batchRecorder((m, p) => (m === 'eth_call' ? Promise.reject(new Error('relay down')) : handler(m, p)));
+  const r2 = (await bindings(configWith(A, 1000), 100, down.transport).dataSpaceRegistry.listRequests(null)).requests;
+  assert.equal(r2.length, 3);
+  assert.ok(r2.every((r) => r.createdAt === undefined && r.decidedAt === undefined));
+  assert.equal(r2[0].agreementSha256, PIN_A);
+
+  // 25 requests → getRequest in relay batches of ≤ 20.
+  const many = Array.from({ length: 25 }, (_, i) => req(100 + i, emp, ALICE, 1010 + i));
+  const rec3 = batchRecorder((m, p) => {
+    if (m === 'eth_getLogs') return many;
+    if (m === 'eth_call') return RI.encodeFunctionResult('getRequest', [[emp, ALICE, AGREEMENT, 1, 1_800_000_000, 0]]);
+    return handler(m, p);
+  });
+  const r3 = (await bindings(configWith(A, 1000), 100, rec3.transport).dataSpaceRegistry.listRequests(null)).requests;
+  assert.equal(r3.length, 25);
+  assert.ok(r3.every((r) => r.createdAt === 1_800_000_000_000));
+  assert.deepEqual(rec3.batches.map((x) => x.length), [20, 5]);
+});
+
+test('P3b/P6: storage.deletePem and his batch writes/reads of the two registries go through the slice', async () => {
+  const config = configWith(A, 1000);
+  const sent = [];
+  let refreshed = 0;
+  const send = async (tx, opts) => { sent.push({ tx, opts }); return { hash: '0xabc' }; };
+  const C = new Interface(ABI.GaiaXCredentialRegistry);
+  const Dt = new Interface(ABI.GaiaXDataRegistry);
+  const h1 = hashKeyOf('one');
+  const h2 = hashKeyOf('two');
+  const { calls, transport } = recorder((method, params) => {
+    const { to, data } = params[0];
+    if (to === A.credentialRegistry) {
+      const fn = C.getFunction(data.slice(0, 10)).name;
+      if (fn === 'getCredentials') return C.encodeFunctionResult(fn, [['ipfs://a', ''], [1, 0], [true, false]]);
+      return C.encodeFunctionResult(fn, ['ipfs://a', 1, true]);
+    }
+    const fn = Dt.getFunction(data.slice(0, 10)).name;
+    if (fn === 'getDatas') return Dt.encodeFunctionResult(fn, [['dGV4dA==', ''], [false, false], [true, false]]);
+    return Dt.encodeFunctionResult(fn, ['dGV4dA==', false, true]);
+  });
+  const value = chainSliceValue({ config, session: { walletAddress: ALICE }, send, refresh: async () => { refreshed += 1; }, b: bindings(config, 100, transport) });
+
+  await value.storage.deletePem();
+  await value.gaiax.deleteCredentialsOnChain([h1, h2]);
+  await value.gaiax.registerDatasOnChain([h1, h2], ['text one', 'text two'], [false, true]);
+  await value.gaiax.deleteDatasOnChain([h1, h2]);
+  assert.equal(refreshed, 4, 'every write refreshes the reads');
+  assert.deepEqual(sent.map((s) => s.tx.to), [A.credentialsStorage, A.credentialRegistry, A.dataRegistry, A.dataRegistry]);
+  assert.equal(sent[0].tx.data, calldata('setPem(string,string,string)', ['string', 'string', 'string'], ['', '', '']));
+  assert.equal(sent[0].opts?.expectEvent, undefined);
+  assert.equal(sent[1].tx.data, calldata('deleteCredentials(bytes32[])', ['bytes32[]'], [[h1, h2]]));
+  assert.equal(sent[2].tx.data, calldata('registerDatas(bytes32[],string[],bool[])', ['bytes32[]', 'string[]', 'bool[]'], [[h1, h2], ['text one', 'text two'], [false, true]]));
+  assert.equal(sent[3].tx.data, calldata('deleteDatas(bytes32[])', ['bytes32[]'], [[h1, h2]]));
+  assert.deepEqual(sent.slice(1).map((s) => [s.opts.expectEvent.name, JSON.stringify(s.opts.expectEvent.abi) === JSON.stringify(ABI.GaiaXCredentialRegistry)]),
+    [['CredentialDeleted', true], ['DataRegistered', false], ['DataDeleted', false]]);
+
+  const creds = await value.gaiax.getCredentials(ALICE, [h1, h2]);
+  assert.deepEqual(creds.map((r) => [r.ipfsCID, r.exists]), [['ipfs://a', true], ['', false]]);
+  assert.equal((await value.gaiax.getCredential(ALICE, h1)).exists, true);
+  assert.deepEqual((await value.gaiax.getDatas(ALICE, [h1, h2])).map((r) => r.exists), [true, false]);
+  assert.equal((await value.gaiax.getData(ALICE, h1)).data, 'dGV4dA==');
+  assert.deepEqual(calls.map((c) => c.params[0].data.slice(0, 10)), [
+    selectorOf('getCredentials(address,bytes32[])'), selectorOf('getCredential(address,bytes32)'),
+    selectorOf('getDatas(address,bytes32[])'), selectorOf('getData(address,bytes32)')
+  ]);
+
+  // Not configured: refused before any wallet prompt or read.
+  const empty = chainSliceValue({ config: EMPTY_CONFIG, session: { walletAddress: ALICE }, send, b: bindings(EMPTY_CONFIG, 100, transport) });
+  const before = [sent.length, calls.length];
+  for (const fn of [() => empty.storage.deletePem(), () => empty.gaiax.deleteCredentialsOnChain([h1]), () => empty.gaiax.registerDatasOnChain([h1], ['t'], [false]),
+    () => empty.gaiax.deleteDatasOnChain([h1]), () => empty.gaiax.getCredentials(ALICE, [h1]), () => empty.gaiax.getDatas(ALICE, [h1]),
+    () => empty.gaiax.getCredential(ALICE, h1), () => empty.gaiax.getData(ALICE, h1)]) {
+    await assert.rejects(fn(), /not configured/);
+  }
+  assert.deepEqual([sent.length, calls.length], before);
+});
+
+test('P5 §4: with no contract configured, loadChainData still reads the xDAI balances', async () => {
+  const { calls, transport } = recorder((method) => {
+    if (method === 'eth_getBalance') return '0xde0b6b3a7640000';
+    throw new Error(`unexpected ${method}`);
+  });
+  const data = await loadChainData({ config: EMPTY_CONFIG, chainId: 100, session: { walletAddress: ALICE, extensionAddress: ALICE }, transport });
+  assert.deepEqual(calls.map((c) => [c.method, c.params[0]]), [['eth_getBalance', ALICE]]);
+  assert.equal(data.balances.xDaiBalance, '1.0');
+  assert.deepEqual(data.errors, {});
+  assert.deepEqual(data.daoBalances, {});
+});

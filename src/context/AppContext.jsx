@@ -12,9 +12,7 @@ import { useServiceOfferingSlice } from './slices/serviceOffering';
 // The app's state is built from slices (src/context/slices/*.js), one owner each, called here in a
 // fixed order (§3.2 of docs/RESTORE-SPEC.md). compat.js turns them into the context value: HEAD's
 // names plus Josep's names from b4. No slice may put a private key or CryptoKey in the value (I8):
-// signing goes through vault.getSigner() (a Signer). Known exception until F1 lands: HEAD's
-// SigningKeyCard state, returned by the gaiax slice as `signingKey`, still carries `privateKeyPem`
-// once a key is loaded; F1 keeps it inside the slice (todo in test/forgery-paths.test.mjs).
+// signing goes through vault.getSigner() (a Signer).
 // eslint-disable-next-line react-refresh/only-export-components -- the test renderer provides its own value
 export const AppContext = createContext(null);
 
@@ -24,7 +22,7 @@ export const useApp = () => {
   return context || {};
 };
 
-// Shell state: theme, the runtime error panel and, in wave 0 only, entering without a wallet.
+// Shell state: theme and the runtime error panel. The landing page is the only way in (D1, J15).
 function useUiState() {
   const [theme, setTheme] = useState(() => localStorage.getItem('theme') || 'light');
   useEffect(() => {
@@ -32,15 +30,11 @@ function useUiState() {
     localStorage.setItem('theme', theme);
   }, [theme]);
   const [errorDetails, setErrorDetails] = useState(null);
-  // Until the wallet login is restored (F2, P1) the landing page lets the HEAD credentials tools
-  // be used without a wallet; see the J15 flag in docs/RESTORE-SPEC.md.
-  const [enteredWithoutWallet, setEnteredWithoutWallet] = useState(false);
   return useMemo(() => ({
     theme,
     toggleTheme: () => setTheme(prev => (prev === 'dark' ? 'light' : 'dark')),
-    errorDetails, setErrorDetails,
-    enteredWithoutWallet, setEnteredWithoutWallet
-  }), [theme, errorDetails, enteredWithoutWallet]);
+    errorDetails, setErrorDetails
+  }), [theme, errorDetails]);
 }
 
 export const AppProvider = ({ children }) => {
@@ -52,7 +46,7 @@ export const AppProvider = ({ children }) => {
   const extras = useGaiaxExtrasSlice({ gaiax, session });
   const persist = usePersistenceSlice({ session, gaiax, extras });
   const chain = useChainSlice({ config, session });
-  const so = useServiceOfferingSlice({ gaiax, chain });
+  const so = useServiceOfferingSlice({ gaiax, chain, persist, session });
   const value = useMemo(
     () => withCompat({ ui, config, session, vault, gaiax, extras, persist, chain, so }),
     [ui, config, session, vault, gaiax, extras, persist, chain, so]

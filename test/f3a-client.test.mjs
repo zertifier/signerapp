@@ -129,6 +129,24 @@ test('normalizeConfig: flags are booleans, malformed addresses are null, odd cha
   assert.equal(c.extra, 1, 'unknown fields kept');
 });
 
+test('normalizeConfig: probe.providerNodes keeps only { id, name } string pairs (F3b §5, P10)', () => {
+  assert.deepEqual(normalizeConfig({}).probe, { providerNodes: [] });
+  assert.deepEqual(normalizeConfig({ probe: 'x' }).probe, { providerNodes: [] });
+  assert.deepEqual(normalizeConfig({ probe: { providerNodes: {} } }).probe, { providerNodes: [] });
+  const c = normalizeConfig({ probe: { providerNodes: [
+    { id: 'empower-x', name: 'EMPOWER-X Ocean node', base: 'https://node.example', paths: ['^/$'] },
+    { id: 'no-name' },
+    { id: 7, name: 'numeric id' },
+    { id: '', name: 'empty id' },
+    null, 'empower-x', ['a']
+  ] } });
+  assert.deepEqual(c.probe, { providerNodes: [{ id: 'empower-x', name: 'EMPOWER-X Ocean node' }, { id: 'no-name', name: 'no-name' }] });
+  // DataProviderView reads it through the slice's config.
+  assert.deepEqual(configSliceValue({ config: c, loaded: true }).config.probe.providerNodes.map(n => n.id), ['empower-x', 'no-name']);
+  // The served configuration (config.d/probe.json, public part) arrives with its node.
+  assert.deepEqual(normalizeConfig(served).probe.providerNodes.map(n => n.id), ['empower-x']);
+});
+
 test('config slice value: safe empty values before the configuration loads, its fields after', () => {
   const empty = configSliceValue();
   assert.equal(empty.loaded, false);

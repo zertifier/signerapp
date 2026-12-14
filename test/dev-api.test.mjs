@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import {
   createSignerappApi, isHttpsUrl, isPublicIp, signerappApiPlugin, vettedIp, relayType, clientKey, BLOCKED_RANGES, PASS_TYPES, PEM_TYPES
 } from '../dev/signerapp-api.mjs';
@@ -233,4 +234,52 @@ test('navigations and same-site requests are refused; a third concurrent request
       release();
     }
   });
+});
+
+// .cr/F3a.md §1: a body over the limit is read to its end and answered 413, not cut off.
+test('compliance: a presentation over 256 KiB is a 413 JSON answer, not a reset socket', async () => {
+  const before = calls.length;
+  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/compliance.jwt' });
+  const res = await fetch(`${base}/signerapp/api/compliance?${qs}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/vp+jwt' }, body: 'a.' + 'b'.repeat(300 * 1024) + '.c'
+  });
+  assert.equal(res.status, 413);
+  assert.deepEqual(await res.json(), { error: 'presentation too large' });
+  assert.equal(calls.length, before, 'nothing sent upstream');
+});
+
+test('a 70 KiB JSON body to a 64 KiB route is a 413 JSON answer through createSignerappApi()', async () => {
+  await withApi(async () => { throw new Error('no upstream'); }, async (url) => {
+    const res = await fetch(`${url}/signerapp/api/verify`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'trusted-issuers', pad: 'x'.repeat(70 * 1024) })
+    });
+    assert.equal(res.status, 413);
+    assert.deepEqual(await res.json(), { error: 'request too large' });
+  });
+});
+
+// F7: the app fetches its agreement same-origin from /agreements/<name>.docx, as nginx serves it.
+const rawRequest = (url, path, method = 'GET') => new Promise((resolve, reject) => {
+  const u = new URL(url);
+  http.request({ host: u.hostname, port: u.port, path, method, agent: false }, (res) => {
+    const chunks = [];
+    res.on('data', c => chunks.push(c));
+    res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+  }).on('error', reject).end();
+});
+
+test('GET /agreements/<name>.docx serves website/content/agreements/<name>, nothing else (F7)', async () => {
+  const name = 'Participation_Agreement_EMPOWER-X_EN.docx';
+  const r = await rawRequest(base, `/agreements/${name}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers['content-type'], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.equal(crypto.createHash('sha256').update(r.body).digest('hex'), 'b9cf2f62d40abcc779795335361b1f6ea8c4a7b9cfacf8ee91ea846190d71e72');
+  const head = await rawRequest(base, `/agreements/${name}`, 'HEAD');
+  assert.deepEqual([head.status, head.body.length], [200, 0]);
+  for (const path of ['/agreements/../package.json', '/agreements/..%2Fpackage.json', '/agreements/%2e%2e/package.json',
+    '/agreements/missing.docx', '/agreements/notes.txt', '/agreements/sub/x.docx', '/agreements/', '/agreements/.docx/../../package.json']) {
+    const x = await rawRequest(base, path);
+    assert.equal(x.status, 404, path);
+    assert.ok(!x.body.toString('utf8').includes('"name"'), `${path}: no file content`);
+  }
 });

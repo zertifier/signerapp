@@ -18,7 +18,9 @@
 //                          Each origin's host name is banned on its own too (as a bare name, so
 //                          wss://host, //host and 'https://' + 'host' are caught), unless it is a
 //                          host the bundle may name (OWN_ORIGINS, endpoints.json)
-//   REQUIRED_IN_BUNDLE     checked only with CHECK_DIST_REQUIRED=1 (turned on in wave 3)
+//   REQUIRED_IN_BUNDLE     strings the bundle must hold (the relay paths, the pinned EMPOWER-X
+//                          agreement sha256): always checked since wave 3 (§4.6); only the fixture
+//                          tests of this checker turn it off (requireStrings: false)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -190,13 +192,14 @@ const usesStorageKey = (text, key) => ['"', "'", '`'].some(q => text.includes(q 
 /**
  * @param {string} distDir
  * @param {{ serverConfigDir?: string, endpointsFile?: string, requireStrings?: boolean }} [options]
+ *   requireStrings defaults to true: a build without REQUIRED_IN_BUNDLE is not deployable.
  * @returns {string[]} problems; empty when the build may be deployed
  */
 export function checkDist(distDir, options = {}) {
   const {
     serverConfigDir = DEFAULT_SERVER_CONFIG_DIR,
     endpointsFile = DEFAULT_ENDPOINTS_FILE,
-    requireStrings = process.env.CHECK_DIST_REQUIRED === '1'
+    requireStrings = true
   } = options;
   const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
   const problems = checkIndexHtml(indexHtml);

@@ -8,7 +8,7 @@ import {
   parseCertificateChainToJson, parseLeafCertificate, didDomainCandidates, buildDidWeb, samePublicKey
 } from '../services/crypto';
 import { resolveDidDocument } from '../services/api';
-import { createDid } from '../api/mydid';
+import { createDid, matchMydidDid } from '../api/mydid';
 import NotEnabled from './common/NotEnabled';
 import SigningKeyCard from './SigningKeyCard';
 
@@ -237,17 +237,7 @@ export default function CertificateManagementView({ setCurrentView }) {
     setMydid({ running: true, result: null, error: null, forCert });
     try {
       const answer = await createDid(fullchain);
-      let match = 'unchecked';
-      let detail = 'Its did.json could not be read to compare keys.';
-      try {
-        if (!/^did:web:/.test(answer.did)) throw new Error('not a did:web');
-        const doc = await resolveDidDocument(answer.did);
-        const keys = (doc.verificationMethod || []).map(v => v.publicKeyJwk).filter(Boolean);
-        match = keys.some(k => samePublicKey(k, x509Cert?.publicKeyJwk)) ? 'match' : 'mismatch';
-        detail = match === 'match' ? "Its did.json carries this certificate's public key." : "Its did.json does not carry this certificate's public key.";
-      } catch (err) {
-        detail = `Its did.json could not be checked (${err.message}).`;
-      }
+      const { match, detail } = await matchMydidDid(answer.did, x509Cert?.publicKeyJwk ?? null, { resolveDidDocument, samePublicKey });
       setMydid({ running: false, result: { ...answer, match, detail }, error: null, forCert });
     } catch (err) {
       setMydid({ running: false, result: null, error: err.notEnabled ? 'Not enabled on this server.' : err.message, forCert });

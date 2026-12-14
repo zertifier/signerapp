@@ -31,13 +31,11 @@ test('pending request: the dashboard behind his overlay, with the action named',
   assert.match(text, /HOW TO/);
 });
 
-test('connected (or entered without a wallet in wave 0): the dashboard opens on HOW TO, no overlay', () => {
-  for (const overrides of [{ isWalletConnected: true }, { enteredWithoutWallet: true }]) {
-    const text = textOf(renderWithApp(h(App), overrides));
-    assert.doesNotMatch(text, /Pending signature acceptance/);
-    assert.doesNotMatch(text, /Your Gateway to/);
-    assert.match(text, /Gaia-X DANUBE/);
-  }
+test('connected: the dashboard opens on HOW TO, no overlay', () => {
+  const text = textOf(renderWithApp(h(App), { isWalletConnected: true }));
+  assert.doesNotMatch(text, /Pending signature acceptance/);
+  assert.doesNotMatch(text, /Your Gateway to/);
+  assert.match(text, /Gaia-X DANUBE/);
 });
 
 test('the sidebar has his items in his order, then DAO, TOKENS, SMART CONTRACT, DATA PROVIDER; no SOON badge (D29)', () => {
@@ -73,7 +71,7 @@ const VIEWS = [
 
 for (const [id, file, props, title] of VIEWS) {
   test(`view '${id}' (${file}) mounts`, () => {
-    const text = textOf(renderWithApp(h(C(file), props), { enteredWithoutWallet: true }));
+    const text = textOf(renderWithApp(h(C(file), props), { isWalletConnected: true }));
     assert.ok(text.length > 0);
     if (title) assert.match(text, title);
   });
@@ -145,12 +143,131 @@ test('compat.js: the spread slice fields never collide with each other or with a
   assert.deepEqual(clashes, []);
 });
 
-test('the wave-0 entry without a wallet is gone: the landing page is the only way in (D1, J15)', { todo: 'P1 (LandingPage) + INT-B (App.jsx, AppContext.jsx, compat.js)' }, () => {
-  // Rendered with the prop App passes today, so a control that only hides without it still fails.
-  const landing = textOf(renderWithApp(h(C('LandingPage.jsx'), { connectWallet: () => {}, connectWithPasskey: () => {}, onContinueWithoutWallet: () => {} })));
+test('the wave-0 entry without a wallet is gone: the landing page is the only way in (D1, J15)', () => {
+  // Rendered with the only prop App passes.
+  const landing = textOf(renderWithApp(h(C('LandingPage.jsx'), { connectWallet: () => {} })));
   assert.ok(!/Continue without a wallet/i.test(landing), 'LandingPage offers "Continue without a wallet"');
   for (const file of ['App.jsx', 'components/LandingPage.jsx', 'context/AppContext.jsx', 'context/compat.js']) {
     const source = fs.readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
     assert.ok(!/enteredWithoutWallet|ContinueWithoutWallet/i.test(source), `${file} still has the wave-0 entry without a wallet`);
   }
+});
+
+test('App renders the transaction confirmation host once, in the dashboard (F2 §1, I9)', () => {
+  const source = fs.readFileSync(new URL('../../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(source, /import \{ TxConfirmHost \} from '\.\/components\/common\/TxConfirmModal\.jsx';/);
+  assert.equal(source.match(/<TxConfirmHost \/>/g)?.length, 1);
+  // Last child of the outermost dashboard div, after the pending overlay.
+  assert.match(source, /<TxConfirmHost \/>\s*<\/div>\s*\);\s*\}\s*export default App;/);
+  assert.match(source, /if \(!isWalletConnected && !isPendingSignature\) \{\s*return <LandingPage connectWallet=\{connectWallet\} \/>;/);
+  // Mounted in both dashboard states without breaking the render (it shows nothing until a request).
+  for (const overrides of [{ isWalletConnected: true }, { isWalletConnected: true, isPendingSignature: true, pendingAction: 'x' }]) {
+    assert.match(textOf(renderWithApp(h(App), overrides)), /HOW TO/);
+  }
+});
+
+// Minimal slices for withCompat (only the fields the mapping reads matter here).
+const stubSlices = (over = {}) => ({
+  ui: {}, config: {}, persist: {}, so: {}, extras: {},
+  gaiax: { x509Cert: { content: 'CERT-PEM', filename: 'c.pem' }, orgName: 'Org' },
+  chain: { balances: {}, dao: {}, registry: {}, gaiax: {}, contracts: { dataSpaceDao: '0x' + '11'.repeat(20) } },
+  session: { connectWallet: (...args) => args, disconnectWallet: () => {} },
+  vault: {},
+  ...over
+});
+
+test('compat.js: a passkey/TPM login gets the vault unlock unless the caller gives one (F2 §2)', () => {
+  const passkeyLogin = async () => 'unlocked';
+  const f = async () => 'mine';
+  const v = withCompat(stubSlices({ vault: { passkeyLogin } }));
+  assert.deepEqual(v.connectWallet('passkey'), ['passkey', { unlock: passkeyLogin }]);
+  assert.deepEqual(v.connectWallet('tpm', { label: 'x' }), ['tpm', { label: 'x', unlock: passkeyLogin }]);
+  assert.equal(v.connectWallet('passkey', { unlock: f })[1].unlock, f);
+  const opts = { uuid: 'u' };
+  assert.equal(v.connectWallet('metamask', opts)[1], opts, 'other kinds get their options unchanged');
+  assert.deepEqual(v.connectWallet('metamask'), ['metamask', {}]);
+  assert.equal(v.passkeyLogin, passkeyLogin);
+});
+
+test('compat.js: certificate-bound vault functions get the loaded certificate; an explicit option wins (F4)', async () => {
+  const calls = [];
+  const rec = (name) => (...args) => { calls.push([name, ...args]); return name; };
+  const vault = {
+    exportVault: rec('exportVault'), importVault: rec('importVault'), saveKeyToChain: rec('saveKeyToChain'),
+    recoverKeyFromChain: rec('recoverKeyFromChain'), storeInVault: rec('storeInVault'), storeDeviceKey: rec('storeDeviceKey')
+  };
+  const v = withCompat(stubSlices({ vault }));
+  assert.equal(v.certPem, 'CERT-PEM');
+  v.exportVault('pass');
+  v.exportVault('pass', { org: 'Other', certPem: 'X' });
+  v.saveKeyToChain({ acknowledged: true });
+  v.recoverKeyFromChain('code');
+  v.recoverKeyFromChain('code', { certPem: 'Y', owner: '0xabc' });
+  v.storeInVault({ passphrase: 'p' });
+  v.storeDeviceKey();
+  assert.equal(v.importVault, vault.importVault);
+  assert.deepEqual(calls, [
+    ['exportVault', 'pass', { org: 'Org', certPem: 'CERT-PEM' }],
+    ['exportVault', 'pass', { org: 'Other', certPem: 'X' }],
+    ['saveKeyToChain', { certPem: 'CERT-PEM', acknowledged: true }],
+    ['recoverKeyFromChain', 'code', { certPem: 'CERT-PEM' }],
+    ['recoverKeyFromChain', 'code', { certPem: 'Y', owner: '0xabc' }],
+    ['storeInVault', { certPem: 'CERT-PEM', passphrase: 'p' }],
+    ['storeDeviceKey', { certPem: 'CERT-PEM' }]
+  ]);
+  // No certificate loaded: certPem null, no org.
+  const calls2 = [];
+  const bare = withCompat(stubSlices({ gaiax: {}, vault: { exportVault: (...a) => calls2.push(a) } }));
+  bare.exportVault('pass');
+  assert.deepEqual(calls2, [['pass', { org: undefined, certPem: null }]]);
+});
+
+test('compat.js: his session, vault, DAO and service-offering names map to the slices unchanged (P1, P2, P5, P7, P9)', () => {
+  const session = {
+    connectWallet: () => {}, disconnectWallet: () => 'out', discoverWallets: () => [], createKeystore: () => ({}),
+    providerInfo: { name: 'MetaMask' }, extensionAddress: '0x' + 'aa'.repeat(20), getAccounts: () => ({}), defaultChainId: 100
+  };
+  const VAULT_NAMES = ['passkeyLogin', 'passkeyWallets', 'passkeyWalletNotice', 'prfAvailable', 'platformAuthenticatorAvailable',
+    'passphraseStrength', 'exportPasskeyWallet', 'jwkThumbprint', 'keySource', 'extractable', 'protectionLabel',
+    'revealConfirmation', 'deviceVaultAvailable', 'entriesFor', 'unlockFromVault', 'removeFromVault', 'newRecoveryCode',
+    'recoveryConfirmationGroups', 'checkRecoveryConfirmation', 'chainBackupOwner', 'readChainBackup', 'loadSigner', 'clearKey'];
+  const vault = Object.fromEntries(VAULT_NAMES.map((n) => [n, Symbol(n)]));
+  const so = { addServiceOffering: () => {}, updateServiceOffering: () => {}, deleteServiceOffering: () => {} };
+  const v = withCompat(stubSlices({ session, vault, so }));
+  assert.equal(v.discoverWallets, session.discoverWallets);
+  assert.equal(v.createKeystore, session.createKeystore);
+  assert.equal(v.walletProviderInfo, session.providerInfo);
+  assert.equal(v.providerInfo, session.providerInfo);
+  assert.equal(v.mainWalletAddress, session.extensionAddress);
+  assert.equal(v.getWalletAccounts, session.getAccounts);
+  assert.equal(v.defaultChainId, 100);
+  for (const n of VAULT_NAMES) assert.equal(v[n], vault[n], n);
+  assert.equal(v.daoContractAddress, '0x' + '11'.repeat(20));
+  assert.equal(withCompat(stubSlices({ chain: { balances: {}, dao: {}, registry: {}, gaiax: {} } })).daoContractAddress, null);
+  for (const n of Object.keys(so)) assert.equal(v[n], so[n], n);
+  let out = 0;
+  withCompat(stubSlices({ session: { ...session, disconnectWallet: () => { out++; } } })).logout();
+  assert.equal(out, 1, 'logout is the session disconnect');
+  assert.equal('enteredWithoutWallet' in v || 'setEnteredWithoutWallet' in v, false);
+});
+
+test('compat: submitCompliance is the real Clearing House submission (extras.submitPublishedPresentation), never a stub that throws', () => {
+  const submitPublishedPresentation = async () => ({ published: true });
+  const session = { disconnectWallet() {}, connectWallet() {} };
+  const value = withCompat({ ui: {}, config: {}, session, vault: {}, gaiax: {}, extras: { submitPublishedPresentation }, persist: {}, chain: { balances: {}, dao: {}, registry: {}, gaiax: {} }, so: {} });
+  assert.equal(value.submitCompliance, submitPublishedPresentation);
+  const source = fs.readFileSync(new URL('../../src/context/compat.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /not available yet|notAvailable/);
+});
+
+test('compat (D30): the ENS lookup is offered only while /config has features.ens and the chain-1 resolver', () => {
+  const session = { disconnectWallet() {}, connectWallet() {} };
+  const base = { ui: {}, session, vault: {}, gaiax: {}, extras: {}, persist: {}, chain: { balances: {}, dao: {}, registry: {}, gaiax: {} }, so: {} };
+  const resolver = { 1: { contracts: { ensUniversalResolver: '0x00000000000000000000000000000000000000E5' } } };
+  assert.equal(withCompat({ ...base, config: {} }).ensLookupAvailable, false);
+  assert.equal(withCompat({ ...base, config: { features: { ens: false }, chains: resolver } }).ensLookupAvailable, false);
+  assert.equal(withCompat({ ...base, config: { features: { ens: true }, chains: {} } }).ensLookupAvailable, false);
+  const on = withCompat({ ...base, config: { features: { ens: true }, chains: resolver } });
+  assert.equal(on.ensLookupAvailable, true);
+  assert.equal(typeof on.lookupEnsName, 'function');
 });

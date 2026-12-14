@@ -14,6 +14,7 @@ import DataSpaceAdhesionView from './components/DataSpaceAdhesionView';
 import DaoGovernanceView from './components/DaoGovernanceView';
 import HowToView from './components/HowToView';
 import LandingPage from './components/LandingPage';
+import { TxConfirmHost } from './components/common/TxConfirmModal.jsx';
 import { RefreshCw } from 'lucide-react';
 
 // View ids (Josep's, from b4): howto, keys, certificate, did, verifier, service, adhesion,
@@ -22,8 +23,7 @@ import { RefreshCw } from 'lucide-react';
 function App() {
   const {
     isWalletConnected, isPendingSignature, pendingAction, setIsPendingSignature, connectWallet,
-    errorDetails, setErrorDetails, isVerifyingCredentialsOnStartup,
-    enteredWithoutWallet, setEnteredWithoutWallet
+    errorDetails, setErrorDetails, isVerifyingCredentialsOnStartup
   } = useApp();
   const [currentView, setCurrentView] = useState('howto');
 
@@ -119,14 +119,8 @@ function App() {
   }
 
   // Render Authentication / Login Screen (the landing page is the login gate, D1)
-  if (!isWalletConnected && !isPendingSignature && !enteredWithoutWallet) {
-    return (
-      <LandingPage
-        connectWallet={connectWallet}
-        connectWithPasskey={() => connectWallet('passkey')}
-        onContinueWithoutWallet={() => setEnteredWithoutWallet(true)}
-      />
-    );
+  if (!isWalletConnected && !isPendingSignature) {
+    return <LandingPage connectWallet={connectWallet} />;
   }
 
   // Render Application Dashboard (blurred with centered modal if pending signature)
@@ -267,6 +261,9 @@ function App() {
           </div>
         </div>
       )}
+
+      {/* Transaction confirmation (F2 §1, I9): every on-chain write is shown here before the wallet signs */}
+      <TxConfirmHost />
     </div>
   );
 }

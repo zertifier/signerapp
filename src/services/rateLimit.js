@@ -70,6 +70,14 @@ export function createApiFetch({
   };
 }
 
+/**
+ * The one fetch() for /signerapp/api/* in the whole app (services/api.js, api/verify.js and the
+ * vat/mydid/probe clients through it, api/rpc.js and api/config.js): at most two requests in flight
+ * across all of them, matching nginx's two per visitor, so no screen can starve another into 429s.
+ * publish.js and gasRequest.js keep their own one-at-a-time limiter (their own nginx pools).
+ */
+export const apiFetch = createApiFetch();
+
 /** Runs fn over items with at most `limit` in progress; stops starting new ones once isCancelled() is true. */
 export async function mapWithConcurrency(items, limit, fn, isCancelled = () => false) {
   const queue = items.map((item, index) => ({ item, index }));

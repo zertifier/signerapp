@@ -3,7 +3,8 @@ import { Server, ShieldCheck, Lock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import NotEnabled from './NotEnabled';
 import {
-  publish, buildPublishAuthz, publishableFiles, verifyPublished, publishSignerSource, PUBLISH_PROTOCOLS
+  publishInBatches, publishBatches, buildPublishAuthz, publishableFiles, verifyPublished, publishSignerSource,
+  PUBLISH_PROTOCOLS, PUBLISH_HOST_UPLOADS_PER_HOUR, MAX_FILES
 } from '../../api/publish';
 import { parseLeafCertificate, didDomainCandidates } from '../../services/crypto';
 import { credentialSetLocation, fetchPublishedCredentialSet } from '../../services/credentialSet';
@@ -24,7 +25,9 @@ import ENDPOINTS from '../../../endpoints.json';
 // Upload over FTPS (TLS required, server certificate checked) or SFTP (host key pinned) to a host
 // named in the certificate, into <remote root>/.well-known/, authorised by a 5-minute JWS signed
 // with the certificate's key on the click of the button (I2, I3). The password is held in this
-// component's state only until the click, sent once, never stored (I12). Every line of the log is
+// component's state only until the click, sent with each upload request of that click, never
+// stored (I12). More than 16 files (the set plus several Service Offerings) go in several requests
+// of at most 16, each with did.json and its own authorisation (publishBatches(), §4.4). Every line of the log is
 // something that happened; the outcome is checked by reading the files back (I10).
 
 const PROTOCOL_LABELS = {
@@ -52,6 +55,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
 
   const hosts = useMemo(() => sanHosts(certPem), [certPem]);
   const { files: upload, skipped } = useMemo(() => publishableFiles(files), [files]);
+  const requests = useMemo(() => publishBatches(upload).length, [upload]);
 
   const [protocol, setProtocol] = useState('ftps-explicit');
   const [hostChoice, setHost] = useState(() => [hostProp, app.domain].find(h => h && hosts.includes(h)) || '');
@@ -93,18 +97,27 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
     setLogs([]);
     const add = (text, type = '') => setLogs(prev => [...prev, { text, type }]);
     try {
-      add(`Signing the publish authorisation for ${host} with the certificate key (valid 5 minutes)…`, 'info');
       const signer = getSigner ? await getSigner() : null;
-      const authzJws = await buildPublishAuthz({ signer, certPem, host, files: upload });
-      add(`Authorisation signed (${signer.alg}): ${upload.length} file(s), each bound by its SHA-256.`, 'success');
-      add(`Connecting to ${host}:${port} over ${PROTOCOL_LABELS[protocol]} through the EMPOWER-X server…`, 'info');
-      const { results } = await publish({
-        protocol, host, port: Number(port), user, password: secret, remoteRoot: remoteRoot.trim(),
-        hostKeySha256: protocol === 'sftp' ? hostKey.trim() : undefined, authzJws, files: upload
+      const { results, error } = await publishInBatches({
+        files: upload,
+        authorize: (batch) => buildPublishAuthz({ signer, certPem, host, files: batch }),
+        request: {
+          protocol, host, port: Number(port), user, password: secret, remoteRoot: remoteRoot.trim(),
+          hostKeySha256: protocol === 'sftp' ? hostKey.trim() : undefined
+        },
+        onBatch: ({ index, count, files: batch, phase, results: done }) => {
+          const req = count > 1 ? `Request ${index + 1}/${count}: ` : '';
+          if (phase === 'authorize') add(`${req}Signing the publish authorisation for ${host} with the certificate key (valid 5 minutes)…`, 'info');
+          if (phase === 'upload') {
+            add(`${req}Authorisation signed (${signer.alg}): ${batch.length} file(s), each bound by its SHA-256.`, 'success');
+            add(`${req}Connecting to ${host}:${port} over ${PROTOCOL_LABELS[protocol]} through the EMPOWER-X server…`, 'info');
+          }
+          if (phase === 'done') {
+            for (const r of done) add(r.ok ? `✓ ${r.name} uploaded (${r.bytes} bytes)` : `✗ ${r.name}: ${r.error}`, r.ok ? 'success' : 'error');
+          }
+        }
       });
-      for (const r of results) {
-        add(r.ok ? `✓ ${r.name} uploaded (${r.bytes} bytes)` : `✗ ${r.name}: ${r.error}`, r.ok ? 'success' : 'error');
-      }
+      if (error) add(`✗ ${error.message} (the files of the requests before it are uploaded)`, 'error');
       const uploaded = upload.filter(f => results.some(r => r.ok && r.name === f.name));
       let checks = [];
       let set = null;
@@ -188,15 +201,21 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
                 <strong>Files for https://{host || '…'}/.well-known/</strong>
                 <span>{upload.map(f => f.name).join(', ') || 'none'}</span>
                 {skipped.length > 0 && <span style={styles.muted}>Not uploaded (not needed online): {skipped.join(', ')}</span>}
+                {requests > 1 && (
+                  <span style={styles.muted}>
+                    {upload.length} files: sent in {requests} upload requests of at most {MAX_FILES} files (did.json in each), credential set first.
+                    {requests > PUBLISH_HOST_UPLOADS_PER_HOUR && ` The server takes ${PUBLISH_HOST_UPLOADS_PER_HOUR} uploads per host per hour: the files after request ${PUBLISH_HOST_UPLOADS_PER_HOUR} need another try later, or the ZIP.`}
+                  </span>
+                )}
               </div>
 
               <div style={styles.notice}>
                 <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                 <span>
-                  The password goes to the EMPOWER-X server once, over HTTPS, for this upload only: it is not stored or logged.
+                  The password goes to the EMPOWER-X server {requests > 1 ? `with each of the ${requests} upload requests` : 'once'}, over HTTPS, for this upload only: it is not stored or logged.
                   Use an FTP account limited to your web root. Plain FTP is never used: TLS is required and the server
                   certificate must be valid for {host || 'the host'}{sftpAllowed ? ' (SFTP: the host key must match)' : ''}.
-                  Your certificate key signs a 5-minute authorisation naming the host and every file.
+                  Your certificate key signs a 5-minute authorisation naming the host and every file{requests > 1 ? ' of each request' : ''}.
                 </span>
               </div>
             </>

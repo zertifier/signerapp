@@ -5,8 +5,9 @@
  * private copy with features.publish switched on by an override file and the test root CA
  * (f3c_test_ca()) as an extra trust anchor. The hosts are under .invalid, which never resolves
  * (RFC 6761), except in the last case: a second private server with the test-only private
- * upstreams switch, a *.localhost host and a fake FTP server on 127.0.0.1, so the request reaches
- * the upload step with the password in curl's hands (N-U8). Nothing leaves the machine.
+ * upstreams switch, a *.localhost host and a fake FTP server on 127.0.0.1. The switch never admits
+ * a client's upload host (§4.9), so that request is refused before any connection; the upload step
+ * then runs in this process against the same fake server (N-U8). Nothing leaves the machine.
  */
 
 declare(strict_types=1);
@@ -232,11 +233,16 @@ try {
     f3c_stop($srv);
 }
 
-// N-U8 at the upload step: a host that resolves to 127.0.0.1 (*.localhost), the test-only switch
-// that lets vetted_ip() accept it, and a fake FTP server without TLS on an allowed extra port.
+// N-U8 with a host that resolves to 127.0.0.1 (*.localhost) and the test-only private-upstreams
+// switch on: the switch admits loopback literals from the server configuration only (§4.9, I13),
+// never a client's upload host, so the request stops at vetted_ip() with no connection made and
+// the password in no answer, log line, stored file or wire. The upload step itself (fixed error
+// text, log line without credentials, TLS asked for before anything is sent) runs below in this
+// process on the same fake server, as publish.php calls it, since no HTTP request can reach it
+// on a loopback host any more (jws_test.php covers publish_upload() against real FTPS).
 $loopHost = 'f3c-publish.localhost';
 $resolves = in_array('127.0.0.1', array_column(@dns_get_record($loopHost, DNS_A) ?: [], 'ip'), true);
-test('N-U8: a request that reaches the upload step: fixed error text, password in no answer, server log, stored file or wire', function () use ($loopHost, $resolves) {
+test('N-U8: a loopback upload host is refused even with the harness switch on; the upload step keeps the password off the answer, the log and the wire', function () use ($loopHost, $resolves) {
     if (!$resolves) {
         fwrite(STDOUT, "     (skipped: $loopHost does not resolve to 127.0.0.1 on this machine)\n");
         return;
@@ -244,32 +250,49 @@ test('N-U8: a request that reaches the upload step: fixed error text, password i
     $work = sys_get_temp_dir() . '/f3c-pub-ftp-' . bin2hex(random_bytes(4));
     $fake = f3c_fake_server('220 fake FTP', ['AUTH' => '500 no TLS here', 'USER' => '331 password please', 'PASS' => '230 logged in', 'QUIT' => '221 bye'], $work);
     $srv = f3c_server(['SIGNERAPP_TEST_PRIVATE_UPSTREAMS' => '1'], f3c_publish_on([$fake['port']]));
+    $logFile = $work . '/error.log';
+    $oldLog = ini_get('error_log');
     try {
         $aud = 'https://127.0.0.1:' . $srv['port'] . '/signerapp/api/publish';
         $cert = f3c_cert([$loopHost]);
         $files = ['did.json' => f3c_did_json($loopHost, f3c_jwk($cert['key'])), 'legalPerson.jwt' => 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln'];
-        $req = [
+        $body = [
             'protocol' => 'ftps-explicit', 'host' => $loopHost, 'port' => $fake['port'], 'user' => 'deploy', 'password' => PASSWORD, 'remoteRoot' => '/htdocs',
             'authzJws' => f3c_authz($cert, $loopHost, $files, $aud),
             'files' => array_map(fn($n) => ['name' => $n, 'text' => $files[$n]], array_keys($files)),
         ];
-        [$s, , $b] = f3c_post($srv['base'], PATH, $req, ['X-Forwarded-For: 198.51.100.200']);
-        eq(200, $s, $b);
-        eq(['results' => [
-            ['name' => 'did.json', 'ok' => false, 'bytes' => 0, 'error' => 'the server does not offer TLS (plain FTP is refused)'],
-            ['name' => 'legalPerson.jwt', 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: the server does not offer TLS (plain FTP is refused)'],
-        ]], json_decode($b, true));
-        ok(!str_contains($b, PASSWORD), 'answer');
+
+        // Over HTTP: verified, then refused at the address check (400), nothing sent anywhere.
+        [$s, , $b] = f3c_post($srv['base'], PATH, $body, ['X-Forwarded-For: 198.51.100.200']);
+        eq(400, $s, $b);
+        eq(['error' => 'host resolves to a non-public address'], json_decode($b, true));
         $log = (string)file_get_contents($srv['log']);
-        ok(str_contains($log, "publish to $loopHost: curl error 64"), 'the upload step ran and logged: ' . $log);
         ok(!str_contains($log, PASSWORD) && !str_contains($log, 'deploy'), 'server log has no credentials');
         foreach (f3c_all_files($srv['dir'] . '/tmp') as $path => $content) {
             ok(!str_contains($content, PASSWORD), "stored file $path");
         }
+        eq('', (string)@file_get_contents($fake['log']), 'no connection reached the FTP server');
+
+        // The upload step, as publish.php runs it after vetted_ip() (validated request, pinned address).
+        require_once $srv['dir'] . '/srv/signerapp-api/lib.php';
+        require_once $srv['dir'] . '/srv/signerapp-api/lib-jws.php';
+        restore_exception_handler();
+        $req = publish_validate_request($body, false, [$fake['port']]);
+        ini_set('error_log', $logFile);
+        $results = publish_upload($req, '127.0.0.1', microtime(true) + 20);
+        eq([
+            ['name' => 'did.json', 'ok' => false, 'bytes' => 0, 'error' => 'the server does not offer TLS (plain FTP is refused)'],
+            ['name' => 'legalPerson.jwt', 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: the server does not offer TLS (plain FTP is refused)'],
+        ], $results);
+        ok(!str_contains(json_encode($results), PASSWORD), 'answer');
+        $stepLog = (string)@file_get_contents($logFile);
+        ok(str_contains($stepLog, "publish to $loopHost: curl error 64"), 'the upload step ran and logged: ' . $stepLog);
+        ok(!str_contains($stepLog, PASSWORD) && !str_contains($stepLog, 'deploy'), 'upload log has no credentials');
         $wire = (string)@file_get_contents($fake['log']);
         ok(str_contains($wire, 'AUTH'), 'TLS asked for first');
         ok(!str_contains($wire, PASSWORD) && !str_contains($wire, 'USER') && !str_contains($wire, 'PASS'), 'nothing sent in clear: ' . $wire);
     } finally {
+        ini_set('error_log', (string)$oldLog);
         f3c_stop($srv);
         f3c_fake_stop($fake);
         f3c_rm($work);

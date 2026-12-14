@@ -8,6 +8,7 @@ import abi from './abis/DataSpaceDao.json' with { type: 'json' };
 import { AbiCoder } from 'ethers/abi';
 import { contractOn, contractAddress, ctxOr, byteLength, checkAddress } from './common.js';
 import { spaceIdOf, spaceNameOf } from './dataSpaceRegistry.js';
+import { MAX_BATCH } from '../api/rpc.js';
 
 export const KEY = 'dataSpaceDao';
 export const NAME = 'DataSpaceDao';
@@ -166,6 +167,32 @@ export function forChain(ctx) {
       return Number(n);
     },
 
+    /** Voting power of `account` at `blockNumber` (J6: a proposal's snapshot is created.blockNumber - 1). */
+    async balanceAt(account, blockNumber) {
+      const [n] = await c().call('balanceAt', [account, BigInt(blockNumber)]);
+      return Number(n);
+    },
+
+    /** balanceOf of several accounts, in relay batches of ≤ MAX_BATCH eth_calls; any failure throws. */
+    async balancesOf(accounts) {
+      const out = [];
+      for (let i = 0; i < accounts.length; i += MAX_BATCH) {
+        const r = await c().callBatch(accounts.slice(i, i + MAX_BATCH).map((a) => ({ fn: 'balanceOf', args: [a] })));
+        out.push(...r.map(([n]) => Number(n)));
+      }
+      return out;
+    },
+
+    /** balanceAt(account, block) for several blocks, in relay batches of ≤ MAX_BATCH eth_calls; any failure throws. */
+    async balancesAt(account, blockNumbers) {
+      const out = [];
+      for (let i = 0; i < blockNumbers.length; i += MAX_BATCH) {
+        const r = await c().callBatch(blockNumbers.slice(i, i + MAX_BATCH).map((n) => ({ fn: 'balanceAt', args: [account, BigInt(n)] })));
+        out.push(...r.map(([n]) => Number(n)));
+      }
+      return out;
+    },
+
     transferTx(to, n) {
       const amount = BigInt(n);
       if (amount <= 0n) throw new Error('transferTx: amount must be a positive whole number of tokens');
@@ -194,6 +221,7 @@ export const createProposalTx = (title, options, durationSeconds, kind, payload)
 export const voteTx = (id, optionIndex) => current.voteTx(id, optionIndex);
 export const executeTx = (id) => current.executeTx(id);
 export const balanceOf = (account) => current.balanceOf(account);
+export const balanceAt = (account, block) => current.balanceAt(account, block);
 export const transferTx = (to, n) => current.transferTx(to, n);
 export const hasVoted = (id, account) => current.hasVoted(id, account);
 export const results = (id) => current.results(id);

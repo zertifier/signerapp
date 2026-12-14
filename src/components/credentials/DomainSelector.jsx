@@ -188,7 +188,8 @@ function PemButtons({ pem }) {
   const reason = {
     'not-configured': 'CredentialsStorage contract not configured on this server',
     'no-wallet': 'Connect a wallet on Gnosis to write on-chain',
-    'no-certificate': 'Load your certificate first'
+    'no-certificate': 'Load your certificate first',
+    'legacy': 'Only your own did:web:<domain> is stored: the legacy set is read-only'
   }[pem.state];
   const canSave = pem.state === 'ready' && !pem.isSaving && Boolean(pem.onSave);
   return (

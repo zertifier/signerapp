@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Wallet } from 'ethers/wallet';
 
-import { decodeJwt } from '../src/services/credentialSet.js';
+import { decodeJwt, canonicalJson, signCredentialSet, verifyNotaryCredential } from '../src/services/credentialSet.js';
 import {
   STORAGE_PREFIX,
   MAX_BYTES,
@@ -23,15 +23,37 @@ import {
   verifyWeb3Variant,
   carryFromRestore,
   restoreNotice,
-  applyToGaiax
+  applyToGaiax,
+  web3CredentialFrom,
+  currentWeb3Variants
 } from '../src/persistence/publicStore.js';
 import {
   location, own, other, cleanup, counters, unreachable, signSet, set, LATER, signWith, ownHeader, signOwn,
   signCompliance, compliance, soIds, signSoVc, signSoVp, signSoCompliance, soVc, soVp, soCompliance, adhesionJwt,
-  wallet, address, web3Variant, web3Lp, vcOf, gaiaxSigned, sections, deps, storedText, tamper, memoryStorage
+  wallet, address, web3Variant, web3Lp, vcOf, gaiaxSigned, sections, deps, storedText, tamper, memoryStorage,
+  NOW, notaries, resolveDidDocument
 } from './f5-fixtures.mjs';
 
 after(cleanup);
+
+// did:pkh variants as the extras slice signs them (D26): EIP-712 copies of one set's credentials.
+const WEB3_SIGNED_TYPES = { Credential: [{ name: 'credentialId', type: 'string' }, { name: 'credentialSha256', type: 'string' }, { name: 'issuerDid', type: 'string' }] };
+async function copyOf(jwt, name, signer = wallet) {
+  const credential = web3CredentialFrom(jwt, name, `did:pkh:eip155:100:${signer.address}`);
+  const message = {
+    credentialId: credential.id,
+    credentialSha256: crypto.createHash('sha256').update(canonicalJson(credential), 'utf8').digest('hex'),
+    issuerDid: credential.issuer
+  };
+  const proofValue = await signer.signTypedData(WEB3_DOMAIN, WEB3_SIGNED_TYPES, message);
+  return { ...credential, proof: { type: 'EthereumEip712Signature2021', proofValue, eip712: { domain: { ...WEB3_DOMAIN }, types: WEB3_SIGNED_TYPES, primaryType: 'Credential', message } } };
+}
+const variantsOf = async (s, signer = wallet) => ({
+  legalPerson: await copyOf(s.legalPerson.jwt, 'legalPerson', signer),
+  termsAndConditions: await copyOf(s.termsAndConditions.jwt, 'termsAndConditions', signer),
+  verifiablePresentation: await copyOf(s.verifiablePresentation.jwt, 'verifiablePresentation', signer)
+});
+const web3A = await variantsOf(set);
 
 function fakeTimers() {
   let next = 1;
@@ -54,7 +76,7 @@ test('the storage key is per lowercase wallet address', () => {
 });
 
 test('round trip: what was saved comes back after every item is re-verified', async () => {
-  const snapshot = snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: web3Lp }, sections });
+  const snapshot = snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: web3A.legalPerson }, sections });
   const text = storedText(snapshot);
   const blob = parseBlob(text);
   assert.equal(blob.v, 2);
@@ -79,7 +101,7 @@ test('round trip: what was saved comes back after every item is re-verified', as
   assert.match(data.set.certPem, /BEGIN CERTIFICATE/);
   assert.deepEqual(data.set.validity, { ...set.validity });
   assert.equal(data.compliance, compliance);
-  assert.deepEqual(data.web3.legalPerson, web3Lp);
+  assert.deepEqual(data.web3, { legalPerson: web3A.legalPerson });
   assert.deepEqual(data.so.drafts, sections.so.drafts);
   assert.deepEqual(data.so.signed, { 'weather-api': { vc: soVc, vp: soVp, compliance: soCompliance } });
   assert.deepEqual(data.adhesion, { 'empower-x': adhesionJwt });
@@ -88,7 +110,8 @@ test('round trip: what was saved comes back after every item is re-verified', as
 
 test('N-P1: no private material is ever stored', async () => {
   // The gaiax slice's key state is not part of what is saved.
-  const text = storedText(snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: web3Lp }, sections }));
+  const text = storedText(snapshotFromState({ gaiax: gaiaxSigned, web3: web3A, sections }));
+  assert.equal(Object.keys(parseBlob(text).web3).length, 3);
   assert.doesNotMatch(text, /PRIVATE KEY|privateKeyPem|signingKey/);
   assert.equal(text.includes(own.keyPem.split('\n')[1]), false);
 
@@ -136,7 +159,7 @@ test('N-P1: no private material is ever stored', async () => {
   // A secret outside the drafts refuses the whole write.
   for (const [what, snapshot] of Object.entries({
     validity: { ...snapshotFromState({ gaiax: gaiaxSigned }), validity: { months: 3, note: own.keyPem } },
-    'web3 variant': snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: { ...web3Lp, password: 'x' } } })
+    'web3 variant': { ...snapshotFromState({ gaiax: gaiaxSigned }), web3: { legalPerson: { ...web3A.legalPerson, password: 'x' } } }
   })) {
     assert.throws(() => serializeBlob(buildBlob(snapshot, { address })), /private material/, what);
     const storage = memoryStorage();
@@ -330,7 +353,7 @@ test('web3 variants: only this wallet\'s EIP-712 signature over these exact cont
   await assert.rejects(verifyWeb3Variant(wrongDomain, { address, now: LATER }), /chain 100/);
   await assert.rejects(verifyWeb3Variant({ ...web3Lp, proof: { ...web3Lp.proof, type: 'JwtProof2020' } }, { address, now: LATER }), /EthereumEip712Signature2021/);
 
-  const text = storedText(snapshotFromState({ web3: { legalPerson: { ...web3Lp, credentialSubject: { id: 'x' } } } }));
+  const text = storedText({ web3: { legalPerson: { ...web3Lp, credentialSubject: { id: 'x' } } } });
   const r = await restorePublicData(text, deps());
   assert.deepEqual(r.data.web3, {});
   assert.equal(r.dropped[0].name, 'web3 legalPerson');
@@ -362,14 +385,16 @@ test('size cap: drafts go first, then the rest; nothing over 512 KiB is written'
 test('size cap: after the drafts go web3 variants, then signed offerings, then adhesions; the set stays', () => {
   const pad = (n) => 'x'.repeat(n * 1024);
   const fakeJwt = (n) => `eyJhbGciOiJFUzI1NiJ9.${pad(n)}.c2ln`;
-  const snapshot = snapshotFromState({
-    gaiax: gaiaxSigned,
-    web3: { legalPerson: { ...web3Lp, note: pad(150) } },
-    sections: {
-      so: { drafts: [{ slug: 'd', description: pad(150) }], signed: { big: { vc: fakeJwt(150) } } },
-      adhesion: { 'empower-x': fakeJwt(150) }
-    }
-  });
+  const snapshot = {
+    ...snapshotFromState({
+      gaiax: gaiaxSigned,
+      sections: {
+        so: { drafts: [{ slug: 'd', description: pad(150) }], signed: { big: { vc: fakeJwt(150) } } },
+        adhesion: { 'empower-x': fakeJwt(150) }
+      }
+    }),
+    web3: { legalPerson: { ...web3A.legalPerson, note: pad(150) } }
+  };
   const blob = buildBlob(snapshot, { address });
   const sizes = [600, 450, 300, 150].map(k => k * 1024);
   const expected = [
@@ -465,8 +490,8 @@ test('Service Offering presentations and adhesions are tied to the slot they are
 
 test("one wallet's web3 variants are never written under another wallet's key", async () => {
   const otherWallet = Wallet.createRandom();
-  const foreign = await web3Variant(otherWallet, { issuer: `did:pkh:eip155:100:${otherWallet.address}` });
-  const snapshot = snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: web3Lp, termsAndConditions: foreign } });
+  const foreign = await copyOf(set.termsAndConditions.jwt, 'termsAndConditions', otherWallet);
+  const snapshot = snapshotFromState({ gaiax: gaiaxSigned, web3: { legalPerson: web3A.legalPerson, termsAndConditions: foreign } });
   assert.deepEqual(Object.keys(buildBlob(snapshot, { address }).web3), ['legalPerson']);
   assert.deepEqual(Object.keys(buildBlob(snapshot, { address: otherWallet.address }).web3), ['termsAndConditions']);
   assert.deepEqual(buildBlob(snapshot).web3, {}, 'no address, no variant');
@@ -580,4 +605,87 @@ test('N-S3: restoring signs nothing (the persistence code imports no signing fun
     assert.doesNotMatch(source, /\b(createVcJwt\w*|createJws|signCredentialSet|getSigner)\s*\(/, file);
     assert.doesNotMatch(source, /personal_sign|eth_sign\b|signMessage\(/, file);
   }
+});
+
+// ---------------------------------------------------------------- INT-B (P3b review): web3 variants belong to the saved set
+
+// Set B: the same certificate's set signed again an hour later, so other credential contents.
+const setB = await signCredentialSet({
+  location, privateKeyPem: own.keyPem, certPem: own.certPem, orgName: 'ZERTIFIER SL', countryCode: 'ES', months: 3,
+  now: new Date(NOW.getTime() + 3600 * 1000),
+  notary: await verifyNotaryCredential(set.legalRegistrationNumber.jwt, {
+    notaryDid: notaries[0].did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type: 'vat-id', value: 'ESB05303755'
+  }, { resolveDidDocument, now: NOW })
+});
+const gaiaxB = {
+  ...gaiaxSigned,
+  credentialSetInfo: { validity: setB.validity },
+  legalPersonVC: vcOf(setB.legalPerson.jwt),
+  issuerTermsVC: vcOf(setB.termsAndConditions.jwt),
+  notaryVC: vcOf(setB.legalRegistrationNumber.jwt),
+  presentationVP: vcOf(setB.verifiablePresentation.jwt),
+  complianceVC: null
+};
+
+test('D26: a snapshot with set B and the web3 variants of set A writes web3: {} (every source)', async () => {
+  assert.deepEqual(currentWeb3Variants(web3A, { legalPerson: set.legalPerson.jwt, termsAndConditions: set.termsAndConditions.jwt, verifiablePresentation: set.verifiablePresentation.jwt }), web3A);
+  const fromSlice = snapshotFromState({ gaiax: gaiaxB, web3: web3A });
+  assert.deepEqual(fromSlice.web3, {}, 'the extras slice still holding set A\'s variants');
+  assert.equal(fromSlice.jwts.vp, setB.verifiablePresentation.jwt);
+  assert.deepEqual(buildBlob(fromSlice, { address }).web3, {});
+  assert.deepEqual(snapshotFromState({ gaiax: gaiaxB, sections: { web3: web3A } }).web3, {}, 'sections.web3');
+  const carry = { certPem: own.certPem, certFingerprint: 'fp-own', domain: 'zertifier.com', web3: web3A };
+  assert.deepEqual(snapshotFromState({ gaiax: gaiaxB, carry }).web3, {}, 'carry.web3');
+  // The store writes nothing of them either.
+  const storage = memoryStorage();
+  createPublicStore({ storage }).save(address, fromSlice);
+  assert.deepEqual(parseBlob(storage.getItem(storageKey(address))).web3, {});
+
+  // Set B's own variants are written; only the copies of the shown credentials, whatever the source.
+  const web3B = await variantsOf(setB);
+  assert.deepEqual(snapshotFromState({ gaiax: gaiaxB, web3: web3B }).web3, web3B);
+  assert.deepEqual(snapshotFromState({ gaiax: gaiaxB, web3: { ...web3A, termsAndConditions: web3B.termsAndConditions } }).web3,
+    { termsAndConditions: web3B.termsAndConditions });
+  assert.deepEqual(snapshotFromState({ gaiax: gaiaxB, carry: { ...carry, web3: web3B } }).web3, web3B, 'carried variants of the set shown are kept');
+  // No set at all: no variant.
+  assert.deepEqual(snapshotFromState({ gaiax: { x509Cert: gaiaxB.x509Cert, certDomain: 'zertifier.com' }, web3: web3B }).web3, {});
+});
+
+test('D26: a restore keeps only the variants that copy the restored set (checked or held), none without a set', async () => {
+  const web3B = await variantsOf(setB);
+  const withWeb3 = (gaiax, web3) => storedText({ ...snapshotFromState({ gaiax }), web3 });
+
+  const same = await restorePublicData(withWeb3(gaiaxSigned, web3A), deps());
+  assert.deepEqual(same.data.web3, web3A);
+  assert.deepEqual(same.dropped, []);
+
+  const stale = await restorePublicData(withWeb3(gaiaxSigned, { ...web3B, termsAndConditions: web3A.termsAndConditions }), deps());
+  assert.ok(stale.data.set, 'the set itself is restored');
+  assert.deepEqual(stale.data.web3, { termsAndConditions: web3A.termsAndConditions });
+  assert.deepEqual(stale.dropped.map(d => d.name).sort(), ['web3 legalPerson', 'web3 verifiablePresentation']);
+  assert.match(stale.dropped[0].reason, /not a copy of the restored credential set/);
+  assert.deepEqual(carryFromRestore(stale, { setApplied: true }).web3, { termsAndConditions: web3A.termsAndConditions }, 'nor carried');
+
+  const held = await restorePublicData(withWeb3(gaiaxSigned, web3A), deps({ resolveDidDocument: unreachable }));
+  assert.ok(held.held?.jwts, 'the set could not be checked now');
+  assert.deepEqual(held.data.web3, web3A, 'variants of the held set are kept with it');
+
+  const noSet = await restorePublicData(withWeb3({ x509Cert: gaiaxSigned.x509Cert, certDomain: 'zertifier.com' }, web3A), deps());
+  assert.equal(noSet.data.set, null);
+  assert.deepEqual(noSet.data.web3, {});
+  assert.match(noSet.dropped.find(d => d.name === 'web3 legalPerson').reason, /its credential set was not restored/);
+
+  const noCert = await restorePublicData(storedText({ web3: web3A }), deps());
+  assert.deepEqual(noCert.data.web3, {});
+});
+
+test('the web3 helpers live in publicStore and gaiaxExtras re-exports the same functions (no import cycle)', () => {
+  const store = fs.readFileSync(new URL('../src/persistence/publicStore.js', import.meta.url), 'utf8');
+  const extras = fs.readFileSync(new URL('../src/context/slices/gaiaxExtras.js', import.meta.url), 'utf8');
+  for (const name of ['JWT_CLAIMS', 'web3CredentialFrom', 'web3VariantMatches', 'currentWeb3Variants']) {
+    assert.match(store, new RegExp(`export (const|function) ${name}\\b`), name);
+    assert.doesNotMatch(extras, new RegExp(`(const|function) ${name}\\b`), `${name} is not defined twice`);
+  }
+  assert.match(extras, /export \{ JWT_CLAIMS, web3CredentialFrom, web3VariantMatches, currentWeb3Variants \};/);
+  assert.doesNotMatch(store, /from '\.\.\/context\//, 'publicStore imports no slice');
 });

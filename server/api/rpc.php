@@ -156,15 +156,12 @@ function rpc_allowlist(): array {
 
 /**
  * Charges $calls slots of the "rpc-calls" bucket (per visitor, then for everyone): at most 400
- * read calls per visitor and 2400 for everyone per minute. rate_limit()
- * takes one slot per call, so it is called once per call; a visitor who runs out halfway keeps
- * the slots already taken, as with any refused request.
- * TODO(INT-B, .cr/F3a.md): one rate_limit('rpc-calls', …, cost: $calls) once lib.php takes a cost.
+ * read calls per visitor and 2400 for everyone per minute, a batch of n costing n. All slots are
+ * taken at once under one lock per file (take_slots()): a request that does not fit in a file
+ * takes none of its slots there.
  */
 function rpc_charge_calls(int $calls): void {
-    for ($i = 0; $i < $calls; $i++) {
-        rate_limit('rpc-calls', 400, 60, 2400);
-    }
+    rate_limit('rpc-calls', 400, 60, 2400, $calls);
 }
 
 /** A JSON integer (also written 5.0 or 5e0, which JavaScript cannot tell from 5) in the safe range, or null. */

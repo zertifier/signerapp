@@ -25,7 +25,10 @@ import { canonicalJson, decodeJwt, fetchPublishedCredentialSet, locationFromDid,
 import { fetchPublicText, resolveDidDocument, submitToClearingHouse } from '../../services/api.js';
 import { verify, bfValid, trustAnchorValid, score } from '../../api/verify.js';
 import { checkVat } from '../../api/vat.js';
-import { verifyWeb3Variant, WEB3_DOMAIN, WEB3_NAMES } from '../../persistence/publicStore.js';
+import {
+  verifyWeb3Variant, WEB3_DOMAIN, WEB3_NAMES,
+  JWT_CLAIMS, web3CredentialFrom, web3VariantMatches, currentWeb3Variants
+} from '../../persistence/publicStore.js';
 
 /** EIP-712 types of a did:pkh variant (D26): the wallet signs the credential's id, SHA-256 and issuer. */
 export const WEB3_TYPES = Object.freeze({
@@ -43,8 +46,6 @@ export const WEB3_TYPES = Object.freeze({
 export const WEB3_PRIMARY_TYPE = 'Credential';
 export const WEB3_CHAIN_ID = 100;
 
-// JWT claims of the X.509 credential that do not belong in a JSON credential issued by the wallet.
-const JWT_CLAIMS = ['iss', 'sub', 'aud', 'iat', 'nbf', 'exp', 'jti', 'cnf'];
 const SOURCE_JWT = {
   legalPerson: (g) => g?.legalPersonVC?._jwt?.jwt,
   termsAndConditions: (g) => g?.issuerTermsVC?._jwt?.jwt,
@@ -54,47 +55,13 @@ const SOURCE_JWT = {
 export const didPkhOf = (address) => `did:pkh:eip155:${WEB3_CHAIN_ID}:${address}`;
 const lower = (a) => String(a || '').toLowerCase();
 
-/**
- * The unsigned did:pkh copy of a signed X.509 credential: its payload, JWT claims removed, issued
- * by the wallet's did:pkh, with its own id (a fragment of the original id). Pure.
- */
-export function web3CredentialFrom(jwt, name, issuerDid) {
-  const { payload } = decodeJwt(jwt);
-  const credential = JSON.parse(JSON.stringify(payload));
-  for (const claim of JWT_CLAIMS) delete credential[claim];
-  delete credential.proof;
-  credential.id = `${payload.id || `urn:signerapp:${name}`}#did-pkh`;
-  credential.issuer = issuerDid;
-  return credential;
-}
-
-/**
- * True when `variant` is the did:pkh copy of `jwt`: its contents (without the proof) are exactly
- * web3CredentialFrom(jwt) issued by the variant's did:pkh. A variant of an earlier set (another
- * LegalPerson, Terms or presentation) does not match. Pure.
- */
-export function web3VariantMatches(variant, jwt, name) {
-  if (!variant || typeof variant !== 'object' || !jwt || typeof variant.issuer !== 'string') return false;
-  try {
-    const content = { ...variant };
-    delete content.proof;
-    return canonicalJson(content) === canonicalJson(web3CredentialFrom(jwt, name, variant.issuer));
-  } catch {
-    return false;
-  }
-}
+// JWT_CLAIMS, web3CredentialFrom, web3VariantMatches and currentWeb3Variants live in
+// src/persistence/publicStore.js (which also filters what it saves and restores with them); they
+// are re-exported here under the same names.
+export { JWT_CLAIMS, web3CredentialFrom, web3VariantMatches, currentWeb3Variants };
 
 /** The JWTs the did:pkh variants are made from, in the set shown now (gaiax slice names). */
 export const web3SourceJwts = (gaiax) => Object.fromEntries(WEB3_NAMES.map(n => [n, SOURCE_JWT[n](gaiax) ?? null]));
-
-/** Only the variants that are copies of `jwts` (the set shown now); the others are left out. Pure. */
-export function currentWeb3Variants(variants, jwts) {
-  const out = {};
-  for (const name of WEB3_NAMES) {
-    if (web3VariantMatches(variants?.[name], jwts?.[name], name)) out[name] = variants[name];
-  }
-  return out;
-}
 
 /** The EIP-712 data the wallet signs for `credential` (unsigned, without proof). */
 export async function web3TypedDataFor(credential) {

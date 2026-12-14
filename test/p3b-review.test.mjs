@@ -227,3 +227,15 @@ test('§3.2: getPem goes through slices.chain.storage; the mydid tick is per cer
   assert.doesNotMatch(src('components/CertificateManagementView.jsx'), /from '\.\.\/contracts'/);
   assert.match(src('components/CertificateManagementView.jsx'), /mydidConsentFor === consentKey/);
 });
+
+// ---------------------------------------------------------------- INT-B: the web3 helpers moved to publicStore
+
+test('D26: gaiaxExtras re-exports the web3 helpers of publicStore (the same functions, one definition)', async () => {
+  const store = await import('../src/persistence/publicStore.js');
+  for (const name of ['JWT_CLAIMS', 'web3CredentialFrom', 'web3VariantMatches', 'currentWeb3Variants']) {
+    assert.ok(store[name], `publicStore exports ${name}`);
+    assert.equal(extras[name], store[name], `gaiaxExtras.${name} is publicStore's`);
+  }
+  assert.deepEqual([...store.JWT_CLAIMS], ['iss', 'sub', 'aud', 'iat', 'nbf', 'exp', 'jti', 'cnf']);
+  assert.deepEqual(extras.currentWeb3Variants({ legalPerson: { issuer: 'did:pkh:eip155:100:0x0' } }, SET_A), {});
+});

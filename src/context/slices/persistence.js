@@ -17,6 +17,7 @@
 // Returned shape:
 //   { restoring: boolean, restoredAt: string|null, dropped: Array<{ name, reason }>,
 //     notice: string|null, restored: { web3, so: { drafts, signed }, adhesion } | null,
+//     adhesions: { [space]: jwt } | null (the adhesions now: as saved this session, else as restored),
 //     saveSection(name: 'so'|'adhesion'|'web3', value): void,
 //     forgetBrowserData({ allWallets }?): Promise<void> }
 // `restored` holds the checked sections other slices own (P3b web3 variants, P9 offerings, P8
@@ -158,6 +159,9 @@ export function usePersistenceSlice({ session, gaiax, extras } = {}) {
   }, [address, store]);
 
   const notice = [status.notice, saveProblem].filter(Boolean).join(' ') || null;
+  // The wallet's signed adhesions now (P8 hands them back with saveSection('adhesion')), for the
+  // Credentials page to publish as adhesion-<space>.jwt next to the set (D16).
+  const adhesions = sections.adhesion ?? status.restored?.adhesion ?? null;
   // Restoring from the moment an address appears until its restore is done (no frame without the loader).
   const restoring = Boolean(address) && status.readyFor !== address;
   return useMemo(() => ({
@@ -166,7 +170,8 @@ export function usePersistenceSlice({ session, gaiax, extras } = {}) {
     dropped: status.dropped,
     notice,
     restored: status.restored,
+    adhesions,
     saveSection,
     forgetBrowserData
-  }), [restoring, status.restoredAt, status.dropped, notice, status.restored, saveSection, forgetBrowserData]);
+  }), [restoring, status.restoredAt, status.dropped, notice, status.restored, adhesions, saveSection, forgetBrowserData]);
 }

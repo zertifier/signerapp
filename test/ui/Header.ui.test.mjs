@@ -109,6 +109,22 @@ test('the network dropdown lists the configured chain; "+ MetaMask" switches the
   assert.deepEqual(calls, ['switch']);
 });
 
+test('with ENS on (chain 1 in /config) the dropdown lists only the app chain and Chiado; chain 1 is never a "test deployment" (D30, D31, I10)', () => {
+  const chains = {
+    100: { name: 'Gnosis', contracts: {} },
+    1: { name: 'Ethereum', contracts: { ensUniversalResolver: '0xce01f8eee7E479C928F8919abD53E553a36CeF67' } }
+  };
+  const slices = (extra) => ({ config: { defaultChainId: 100, chains: { ...chains, ...extra }, features: { ens: true } } });
+  const text = textOf(drive(Header, {}, [click('header-network')], { ...base, slices: slices({}) }));
+  assert.match(text, /Chain ID 100/);
+  assert.doesNotMatch(text, /Chain ID 1(?!\d)/);
+  assert.doesNotMatch(text, /Ethereum/);
+  assert.doesNotMatch(text, /test deployment/);
+  const withChiado = textOf(drive(Header, {}, [click('header-network')], { ...base, slices: slices({ 10200: { name: 'Gnosis Chiado Testnet', contracts: {} } }) }));
+  assert.match(withChiado, /Chain ID 10200 · test deployment, not used for signing here/);
+  assert.doesNotMatch(withChiado, /Chain ID 1(?!\d)/);
+});
+
 test('"+ MetaMask" with a software login and no browser wallet: connects it as the main account (D11)', async () => {
   const calls = [];
   drive(Header, {}, [click('header-add-metamask')], {

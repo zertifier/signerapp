@@ -1,9 +1,10 @@
 // F3c: the publish client (src/api/publish.js), its authorisation as PHP verifies it
 // (website/signerapp-api/lib-jws.php), the dev mirror (dev/api/publish.mjs) and PublishModal's
 // handling of the password (docs/RESTORE-SPEC.md §3.6, §4.4, D20, I2, I3, I12, N-U).
-// Keys are throwaway (a test root CA and a leaf it issues, made with the openssl CLI below);
-// createJws is a local stand-in with F1's header rules ({alg, typ, x5c}), as W1 tests never rely
-// on another in-flight module (.cr/F3c.md asks INT-B to switch to F1's createJws in wave 3).
+// Keys are throwaway (a test root CA and a leaf it issues, made with the openssl CLI below). The
+// cross-check with lib-jws.php signs through F1's real createJws (src/services/crypto.js) and the
+// app's Signer for a PEM key (signerFromPemSync, src/services/signer.js), so a drift between F1's
+// JWS header or encoding and lib-jws.php fails here (.cr/F3c.md).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,6 +18,8 @@ import {
   isPublishableFile, sha256HexOfText, publishSignerSource, PublishError, PUBLISH_TYP, AUTHZ_LIFETIME_S
 } from '../src/api/publish.js';
 import { createSignerappApi } from '../dev/signerapp-api.mjs';
+import { createJws } from '../src/services/crypto.js';
+import { signerFromPemSync } from '../src/services/signer.js';
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 const LIB_JWS = new URL('../../website/signerapp-api/lib-jws.php', import.meta.url).pathname;
@@ -31,39 +34,18 @@ const hasPhp = (() => {
   }
 })();
 
-const b64u = (buf) => Buffer.from(buf).toString('base64url');
-
-/** A Signer (§3.4 shape) over a throwaway PKCS#8 PEM. */
-function nodeSigner(keyPem) {
-  const key = crypto.createPrivateKey(keyPem);
-  const jwk = crypto.createPublicKey(key).export({ format: 'jwk' });
-  const alg = jwk.crv === 'P-384' ? 'ES384' : 'ES256';
-  return {
-    alg,
-    publicJwk: { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y },
-    extractable: false,
-    sign: async (bytes) => new Uint8Array(crypto.sign(alg === 'ES384' ? 'sha384' : 'sha256', bytes, { key, dsaEncoding: 'ieee-p1363' }))
-  };
-}
-
-/** Stand-in for F1's createJws: header {alg, typ, x5c} with the chain of certPem. */
-async function localCreateJws({ signer, certPem, payload, typ }) {
-  const x5c = [...certPem.matchAll(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END CERTIFICATE-----/g)].map(m => m[1].replace(/\s+/g, ''));
-  const input = `${b64u(JSON.stringify({ alg: signer.alg, typ, x5c }))}.${b64u(JSON.stringify(payload))}`;
-  return `${input}.${b64u(await signer.sign(new TextEncoder().encode(input)))}`;
-}
-
 /**
- * A throwaway root CA and a P-256 leaf it issues for `sans`, as lib-jws.php requires (a self-signed
- * certificate authorises nothing). Files in a temporary folder; cleanup() removes it.
+ * A throwaway root CA and a leaf on `curve` (P-256 or P-384) it issues for `sans`, as lib-jws.php
+ * requires (a self-signed certificate authorises nothing). Files in a temporary folder; cleanup()
+ * removes it.
  */
-function makeCaIssuedCert(sans) {
+function makeCaIssuedCert(sans, curve = 'P-256') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'f3c-ca-'));
   const f = (n) => path.join(dir, n);
   const run = (...args) => execFileSync('openssl', args, { stdio: 'ignore' });
   run('req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', f('ca.key'), '-out', f('ca.pem'),
     '-days', '30', '-subj', '/CN=F3c JS Test Root', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign');
-  run('req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', f('leaf.key'), '-out', f('leaf.csr'), '-subj', `/CN=${HOST}`);
+  run('req', '-new', '-newkey', 'ec', '-pkeyopt', `ec_paramgen_curve:${curve}`, '-nodes', '-keyout', f('leaf.key'), '-out', f('leaf.csr'), '-subj', `/CN=${HOST}`);
   fs.writeFileSync(f('ext.cnf'), `subjectAltName=${sans}\nbasicConstraints=CA:FALSE\n`);
   run('x509', '-req', '-in', f('leaf.csr'), '-CA', f('ca.pem'), '-CAkey', f('ca.key'), '-CAcreateserial', '-days', '30', '-extfile', f('ext.cnf'), '-out', f('leaf.pem'));
   return {
@@ -76,15 +58,17 @@ function makeCaIssuedCert(sans) {
 
 const decode = (jws) => jws.split('.').slice(0, 2).map(p => JSON.parse(Buffer.from(p, 'base64url').toString('utf8')));
 
+/** The files of a credential set whose did.json carries `jwk` (the leaf's public key). */
+const setFiles = (jwk) => [
+  { name: 'did.json', text: `${JSON.stringify({ id: `did:web:${HOST}`, verificationMethod: [{ id: `did:web:${HOST}#X509-JWK`, publicKeyJwk: { ...jwk, kid: 'X509-JWK' } }] }, null, 2)}\n` },
+  { name: 'legalPerson.jwt', text: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln' }
+];
+
 let cert;
 let files;
 before(() => {
   cert = makeCaIssuedCert(`DNS:${HOST},DNS:www.${HOST}`);
-  const jwk = nodeSigner(cert.keyPem).publicJwk;
-  files = [
-    { name: 'did.json', text: `${JSON.stringify({ id: `did:web:${HOST}`, verificationMethod: [{ id: `did:web:${HOST}#X509-JWK`, publicKeyJwk: { ...jwk, kid: 'X509-JWK' } }] }, null, 2)}\n` },
-    { name: 'legalPerson.jwt', text: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln' }
-  ];
+  files = setFiles(signerFromPemSync(cert.keyPem).publicJwk);
 });
 after(() => cert?.cleanup());
 
@@ -126,33 +110,46 @@ test('buildPublishAuthz signs through createJws with typ signerapp-publish+jwt, 
   await assert.rejects(buildPublishAuthz({ signer: null, certPem: 'PEM', host: HOST, files, audience: 'x', createJws: async () => 'x' }), /No signing key loaded/);
 });
 
-test('an authorisation built here is accepted by lib-jws.php; a changed file or another host is not', { skip: !hasPhp && 'php not installed' }, async () => {
-  const signer = nodeSigner(cert.keyPem);
-  const aud = 'https://empower-x.example/signerapp/api/publish';
-  const jws = await buildPublishAuthz({ signer, certPem: cert.certPem, host: HOST, files, audience: aud, createJws: localCreateJws });
-  const [header, payload] = decode(jws);
-  assert.equal(header.typ, 'signerapp-publish+jwt');
-  assert.equal(payload.host, HOST);
-  const hashes = Object.fromEntries(files.map(f => [f.name, crypto.createHash('sha256').update(f.text).digest('hex')]));
-  const verify = (j, h) => execFileSync('php', ['-d', 'display_errors=stderr', '-r', `
-    require getenv('LIB_JWS');
-    $dir = sys_get_temp_dir() . '/f3c-js-jti-' . bin2hex(random_bytes(4));
+for (const [curve, alg] of [['P-256', 'ES256'], ['P-384', 'ES384']]) {
+  test(`an authorisation built here (F1 createJws, ${alg}) is accepted by lib-jws.php; a changed file or another host is not`, { skip: !hasPhp && 'php not installed' }, async () => {
+    const leaf = curve === 'P-256' ? cert : makeCaIssuedCert(`DNS:${HOST},DNS:www.${HOST}`, curve);
     try {
-      $c = verify_publish_authz(getenv('JWS'), getenv('AUD'), json_decode(getenv('HASHES'), true), null, $dir, [getenv('CA_FILE')]);
-      check_publish_did_json(getenv('DIDJSON'), $c['host'], $c['leafJwk']);
-      echo json_encode(['ok' => true, 'host' => $c['host']]);
-    } catch (PublishError $e) {
-      echo json_encode(['ok' => false, 'status' => $e->getCode(), 'error' => $e->getMessage()]);
+      const signer = signerFromPemSync(leaf.keyPem);
+      assert.equal(signer.alg, alg);
+      const set = setFiles(signer.publicJwk);
+      const aud = 'https://empower-x.example/signerapp/api/publish';
+      const jws = await buildPublishAuthz({ signer, certPem: leaf.certPem, host: HOST, files: set, audience: aud, createJws });
+      const [header, payload] = decode(jws);
+      assert.deepEqual([header.alg, header.typ, header.x5c.length], [alg, 'signerapp-publish+jwt', 1]);
+      assert.equal(payload.host, HOST);
+      const hashes = Object.fromEntries(set.map(f => [f.name, crypto.createHash('sha256').update(f.text).digest('hex')]));
+      const verify = (j, h) => execFileSync('php', ['-d', 'display_errors=stderr', '-r', `
+        require getenv('LIB_JWS');
+        $dir = sys_get_temp_dir() . '/f3c-js-jti-' . bin2hex(random_bytes(4));
+        try {
+          $c = verify_publish_authz(getenv('JWS'), getenv('AUD'), json_decode(getenv('HASHES'), true), null, $dir, [getenv('CA_FILE')]);
+          check_publish_did_json(getenv('DIDJSON'), $c['host'], $c['leafJwk']);
+          echo json_encode(['ok' => true, 'host' => $c['host']]);
+        } catch (PublishError $e) {
+          echo json_encode(['ok' => false, 'status' => $e->getCode(), 'error' => $e->getMessage()]);
+        }
+        array_map('unlink', glob("$dir/*") ?: []); @rmdir($dir);
+      `], { env: { ...process.env, LIB_JWS, JWS: j, AUD: aud, HASHES: JSON.stringify(h), DIDJSON: set[0].text, CA_FILE: leaf.caFile }, encoding: 'utf8' });
+      assert.deepEqual(JSON.parse(verify(jws, hashes)), { ok: true, host: HOST });
+      const changed = JSON.parse(verify(jws, { ...hashes, 'legalPerson.jwt': crypto.createHash('sha256').update('other').digest('hex') }));
+      assert.deepEqual([changed.ok, changed.status], [false, 403]);
+      // F1 refuses to sign for a host the certificate does not name; PHP must refuse it as well, so
+      // the payload is changed under F1's own header and signed with the same Signer.
+      await assert.rejects(buildPublishAuthz({ signer, certPem: leaf.certPem, host: 'other.example', files: set, audience: aud, createJws }), /not a name of the certificate/);
+      const input = `${jws.split('.')[0]}.${Buffer.from(JSON.stringify({ ...payload, host: 'other.example' })).toString('base64url')}`;
+      const other = `${input}.${Buffer.from(await signer.sign(new TextEncoder().encode(input))).toString('base64url')}`;
+      const san = JSON.parse(verify(other, hashes));
+      assert.deepEqual([san.ok, san.status, san.error], [false, 403, 'the certificate does not name other.example']);
+    } finally {
+      if (leaf !== cert) leaf.cleanup();
     }
-    array_map('unlink', glob("$dir/*") ?: []); @rmdir($dir);
-  `], { env: { ...process.env, LIB_JWS, JWS: j, AUD: aud, HASHES: JSON.stringify(h), DIDJSON: files[0].text, CA_FILE: cert.caFile }, encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(verify(jws, hashes)), { ok: true, host: HOST });
-  const changed = JSON.parse(verify(jws, { ...hashes, 'legalPerson.jwt': crypto.createHash('sha256').update('other').digest('hex') }));
-  assert.deepEqual([changed.ok, changed.status], [false, 403]);
-  const other = await buildPublishAuthz({ signer, certPem: cert.certPem, host: 'other.example', files, audience: aud, createJws: localCreateJws });
-  const san = JSON.parse(verify(other, hashes));
-  assert.deepEqual([san.ok, san.status, san.error], [false, 403, 'the certificate does not name other.example']);
-});
+  });
+}
 
 test('PublishModal signs with the certificate signer: the SigningKeyCard key when the vault has none (or another)', async () => {
   const tab = { alg: 'ES256', publicJwk: { kty: 'EC' }, from: 'SigningKeyCard' };

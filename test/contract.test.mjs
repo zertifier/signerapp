@@ -161,7 +161,7 @@ test('every new endpoint script checks the method and the origin first; gas-requ
 // replaces it (the stub header goes), so no endpoint ships without its limits.
 const RATE_LIMITS = {
   config: [[60, 60, 600]],
-  rpc: [[120, 60, 2400], [10, 600, 200]],
+  rpc: [[120, 60, 2400], [400, 60, 2400], [10, 600, 200]],
   verify: [[20, 600, 200]],
   vat: [[10, 600, 100]],
   mydid: [[3, 3600, 30]],
@@ -174,7 +174,7 @@ for (const [route, limits] of Object.entries(RATE_LIMITS)) {
   test(`${route}.php calls rate_limit() with the §4.2 limits after require_same_origin() (I6)`, { todo: stub && `owner of ${route}.php (W1)` }, () => {
     const origin = source.indexOf('require_same_origin();');
     for (const [max, window, global] of limits) {
-      const re = new RegExp(`rate_limit\\('[\\w-]+',\\s*${max},\\s*${window},\\s*${global}\\)`);
+      const re = new RegExp(`rate_limit\\('[\\w-]+',\\s*${max},\\s*${window},\\s*${global}(?:,\\s*\\$\\w+)?\\)`);
       const at = source.search(re);
       assert.ok(at > origin && origin > 0, `${route}.php: rate_limit(<bucket>, ${max}, ${window}, ${global}) after require_same_origin()`);
     }
@@ -192,6 +192,8 @@ test('the app CSP and Permissions-Policy are those of §4.3; the website denies 
   assert.equal(header(app, 'Content-Security-Policy'),
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   assert.equal(header(app, 'X-Frame-Options'), 'DENY');
+  // frame-ancestors does not stop window.open(): COOP severs a website page's handle to the app (D32).
+  assert.equal(header(app, 'Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(header(app, 'Permissions-Policy'),
     'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()');
   const server = NGINX.slice(NGINX.indexOf('server_name _;'), NGINX.indexOf('error_page 404'));

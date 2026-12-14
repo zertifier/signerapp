@@ -6,8 +6,8 @@
 // the list: a label that must change goes to signerapp/.cr/<pkg>.md.
 //
 // Rows of a package still in PENDING_PACKAGES run as `todo`: they are reported (✔ or ✖ # TODO) but
-// do not fail the run. INT-B empties PENDING_PACKAGES in wave 3. To check a row strictly before
-// that: PARITY_STRICT=1 node --test --test-name-pattern=KeysView test/parity.test.mjs
+// do not fail the run. INT-B emptied PENDING_PACKAGES in wave 3: every row is strict now (a view
+// file that still says @restore-stub stays a todo unless PARITY_STRICT=1).
 //
 // Not in the lists (§11 and the decisions of §2): labels of removed or false features, e.g.
 // "Zero Private Keys" (Certificate), the sub-identifier folder selector (J12), the BIP-44
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 
 const COMPONENTS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'components');
 const STRICT = process.env.PARITY_STRICT === '1';
-export const PENDING_PACKAGES = new Set(['P1', 'P2', 'P3a', 'P3b', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11', 'P12']);
+export const PENDING_PACKAGES = new Set([]);
 
 /** { view, pkg, files: paths under src/components (a folder means every .jsx in it), labels } */
 export const ROWS = [
@@ -141,7 +141,11 @@ export const ROWS = [
   }
 ];
 
-/** The source text of a row's files, whitespace collapsed and the JSX entities decoded. */
+/**
+ * The source text of a row's files without comments (a label only in a comment is not shown), inline
+ * markup tags (<code>, <strong>, ...) removed as the rendered text has them, whitespace collapsed and
+ * the JSX entities decoded.
+ */
 export function sourceOf(files) {
   let text = '';
   for (const rel of files) {
@@ -150,12 +154,20 @@ export function sourceOf(files) {
     const paths = fs.statSync(p).isDirectory()
       ? fs.readdirSync(p, { recursive: true }).filter(f => f.endsWith('.jsx')).map(f => path.join(p, f))
       : [p];
-    for (const f of paths) text += `\n${fs.readFileSync(f, 'utf8')}`;
+    for (const f of paths) text += `\n${stripComments(fs.readFileSync(f, 'utf8'))}`;
   }
-  return text.replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+  return text.replace(/<\/?(?:code|strong|em|b|i|kbd|span)(?:\s[^>]*)?>/g, '').replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ');
 }
 
-const isStub = (files) => sourceOf(files.slice(0, 1)).includes('@restore-stub');
+/** Block and JSX comments, and line comments (a `//` after white space or at a line start: not a URL). */
+export function stripComments(src) {
+  return src.replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+}
+
+const isStub = (files) => files.slice(0, 1).some((rel) => {
+  const p = path.join(COMPONENTS, rel);
+  return fs.existsSync(p) && fs.statSync(p).isFile() && fs.readFileSync(p, 'utf8').includes('@restore-stub');
+});
 
 for (const row of ROWS) {
   const pending = !STRICT && (PENDING_PACKAGES.has(row.pkg) || isStub(row.files));
@@ -165,6 +177,14 @@ for (const row of ROWS) {
     assert.deepEqual(missing, [], `${row.view} lacks: ${missing.map(l => JSON.stringify(l)).join(', ')}`);
   });
 }
+
+test('a label only in a comment is not found; one split by <code> in the rendered heading is', () => {
+  assert.equal(stripComments('a // X.509 label\n{/* Card label */}\n/* block label */ b'), 'a \n\n b');
+  assert.equal(stripComments("const u = 'https://example.com/x'; // note"), "const u = 'https://example.com/x'; ");
+  const src = sourceOf(['CertificateManagementView.jsx']);
+  assert.ok(src.includes('X.509 / EV SSL Certificate Upload & fullchain.pem Generator'), 'the rendered <h2>, <code> removed');
+  assert.ok(!src.includes('Generator Card'), 'the JSX comment above it is not searched');
+});
 
 test('the list names every restored view file exactly once and no label twice in a row', () => {
   const files = ROWS.flatMap(r => r.files.filter(f => f.endsWith('.jsx')));

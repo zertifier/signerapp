@@ -9,11 +9,14 @@
     "lint": "eslint .",
     "test": "node --test 'test/**/!(*.ui).test.mjs'",
     "test:e2e": "node --test test/e2e.mjs",
-    "test:smoke": "node test/harness/smoke.mjs",
+    "test:smoke": "node test/smoke.mjs",
     "harness": "sh test/harness/harness.sh",
     "preview": "vite preview",
     "test:ui": "vite build --ssr test/ui/entry.jsx --outDir test/ui/.out --logLevel warn && node --test 'test/ui/*.ui.test.mjs'",
-    "test:php": "php test/php/run.php"
+    "test:php": "php test/php/run.php",
+    "contracts:gen": "node contracts/script/gen-allowlist.mjs",
+    "contracts:check": "node contracts/script/gen-allowlist.mjs --check",
+    "pin-agreements": "node scripts/pin-agreements.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.1",

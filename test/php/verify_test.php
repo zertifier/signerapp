@@ -175,16 +175,16 @@ test('health: served from the 600 s cache, refreshed when stale, every notary/CH
     eq($j['results'], $j2['results']);
 });
 
-test('the four F3b scripts carry the same shared helper block (.cr/F3b.md)', function () use ($api) {
-    $blocks = [];
-    foreach (['verify', 'vat', 'mydid', 'probe'] as $name) {
-        $src = (string)file_get_contents("$api/$name.php");
-        $start = strpos($src, '// ---- F3b shared helpers');
-        $end = strpos($src, "\n// ---- ", $start + 10);
-        ok($start !== false && $end !== false, "$name.php has the block");
-        $blocks[$name] = substr($src, $start, $end - $start);
+test('the relay helpers have one copy, in lib.php, without function_exists guards (I6, .cr/F3b.md)', function () use ($api) {
+    $names = ['json_out', 'read_json_body', 'fetch_pinned_multi', 'pem_certificates'];
+    foreach (glob("$api/*.php") ?: [] as $file) {
+        $src = (string)file_get_contents($file);
+        foreach ($names as $fn) {
+            $n = preg_match_all('/^function ' . $fn . '\(/m', $src);
+            eq(basename($file) === 'lib.php' ? 1 : 0, $n, basename($file) . " declares $fn()");
+            ok(!str_contains($src, "function_exists('$fn')"), basename($file) . " guards $fn()");
+        }
     }
-    eq(1, count(array_unique($blocks)), 'identical');
 });
 
 test('rate limit: 20 per visitor per 10 minutes, after the input checks (I6)', function () {

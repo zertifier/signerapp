@@ -3,8 +3,8 @@
 //
 // The server mails the request to its configured mailbox. When gas requests are not configured
 // there (503) or the mail server failed (502) the answer carries the fallback address of the
-// server configuration, and this returns {sent: false, mailto} so GasRequestModal can offer a
-// mailto: link instead (or nothing when mailto is null).
+// server configuration, and this returns {sent: false, mailto, status} so GasRequestModal can offer
+// a mailto: link instead (or nothing when mailto is null) and say which of the two happened.
 import { createApiFetch } from '../services/rateLimit.js';
 
 export const GAS_REQUEST_URL = '/signerapp/api/gas-request';
@@ -16,7 +16,7 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
 /**
  * @param {{ name: string, email: string, address: string, reason: string, consent: true }} form
- * @returns {Promise<{ sent: true } | { sent: false, mailto: string|null }>}
+ * @returns {Promise<{ sent: true } | { sent: false, mailto: string|null, status: 502|503 }>}
  */
 export async function requestGas(form) {
   // N-G3: nothing leaves the page without the consent tick.
@@ -55,7 +55,7 @@ export async function requestGas(form) {
   }
   if (res.status === 200 && json?.sent === true) return { sent: true };
   if (res.status === 503 || res.status === 502) {
-    return { sent: false, mailto: typeof json?.mailto === 'string' && json.mailto ? json.mailto : null };
+    return { sent: false, mailto: typeof json?.mailto === 'string' && json.mailto ? json.mailto : null, status: res.status };
   }
   const reason = typeof json?.error === 'string' ? json.error : `HTTP ${res.status}`;
   const err = new Error(res.status === 429 ? `Rate limited: ${reason}` : reason);

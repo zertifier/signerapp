@@ -47,6 +47,24 @@ test('C5 DomainSelector: his banner, the certificate domains, did:web and the .w
   assert.doesNotMatch(text, /encrypted/i, 'the PEM record is public data (D9)');
 });
 
+test('C6 DomainSelector: with the legacy set loaded the fullchain.pem & DID buttons say why nothing is stored', () => {
+  const props = {
+    domains: ['zertifier.com'], domain: 'zertifier.com', didWeb: 'did:web:zertifier.com:credentials:1',
+    didJsonUrl: 'https://zertifier.com/credentials/1/did.json', validityMonths: 6,
+    onCheckDid() {}, onDomainChange() {}, onValidityChange() {}
+  };
+  const html = render(h(C('DomainSelector'), { ...props, pem: { stored: true, did: 'did:web:zertifier.com', state: 'legacy', onSave() {}, onDelete() {} } }));
+  const title = 'Only your own did:web:&lt;domain&gt; is stored: the legacy set is read-only';
+  assert.ok(html.includes(`title="${title}"`), 'the Save button names the reason');
+  const save = /<button[^>]*title="Only your own did:web[^"]*"[^>]*>/.exec(html)?.[0] || '';
+  assert.match(save, /disabled=""/, 'Save is disabled');
+  const del = /<button[^>]*title="Sets the stored fullchain.pem[^"]*"[^>]*>/.exec(html)?.[0] || '';
+  assert.match(del, /disabled=""/, 'Delete is disabled too');
+  // The other states keep their own reasons; ready has none.
+  assert.ok(render(h(C('DomainSelector'), { ...props, pem: { stored: false, state: 'no-wallet', onSave() {} } })).includes('title="Connect a wallet on Gnosis to write on-chain"'));
+  assert.ok(!render(h(C('DomainSelector'), { ...props, pem: { stored: false, state: 'ready', onSave() {} } })).includes('legacy set is read-only'));
+});
+
 // ---------------------------------------------------------------- C7 hosted files
 
 test('C7 HostedFilesRow: pills of the set with n/m live and Check hosting; rate-limited says nothing about the file', () => {

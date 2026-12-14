@@ -4,7 +4,7 @@
 // PHP does), refused other origins and holds the in-flight limit.
 //
 // Also the home of the helpers the four F3b dev routes share (readJsonBody, pemCertificates,
-// fetchAll, upstreamHost), as their PHP scripts share an identical helper block.
+// fetchAll, upstreamHost), as their PHP scripts share the relay helpers of lib.php.
 import crypto from 'node:crypto';
 import { isHttpsUrl } from '../signerapp-api.mjs';
 
@@ -97,31 +97,30 @@ export function pemCertificates(text, maxBytes, maxCerts = 10) {
 export const upstreamHost = (url) => new URL(url).hostname;
 
 // The messages PHP's fetch_pinned() and fetch_pinned_multi() give for a failed upstream request.
-// curl reports a timeout, a reset or a body cut short alike ("upstream request failed"), while the
-// router's fetchPinned() says "upstream request timed out" or rejects with a socket error: both
-// become PHP's message here (§4.7: same answers in dev and PHP).
+// curl reports a timeout, a reset or a body cut short alike ("upstream request failed"), as the
+// router's fetchPinned() does; any other error (a test double's, say) becomes that message too
+// (§4.7: same answers in dev and PHP).
 const PHP_UPSTREAM_MESSAGES = ['not an https URL', 'host does not resolve', 'host resolves to a non-public address', 'upstream response too large', 'upstream request failed'];
 export const upstreamMessage = (err) => (PHP_UPSTREAM_MESSAGES.includes(err?.message) ? err.message : 'upstream request failed');
 
 /**
  * fetch_pinned_multi() of the PHP scripts, over the router's pinned fetch: every request at once,
- * each answer or { error }. `truncate` keeps the first maxBytes instead of failing (the router's
- * fetch fails on a larger body, so the dev mirror reads up to 1 MiB and cuts; see .cr/F3b.md).
- * A body that stops early (timeout or reset after the status line) is an error, never a short
- * answer: the router's fetchPinned() rejects then, as fetch_pinned_multi() now does (I10).
+ * each answer or { error }. maxBytes and `truncate` go straight to the router's fetchPinned(),
+ * which keeps the first maxBytes and stops reading when asked to truncate (and refuses a larger
+ * body otherwise), and answers with the upstream's headers (the probe's www-authenticate,
+ * location, allow). A body that stops early (timeout or reset after the status line) is an
+ * error, never a short answer: fetchPinned() rejects then, as fetch_pinned_multi() does (I10).
  */
 export async function fetchAll(fetch, reqs, timeoutMs) {
   const entries = await Promise.all(Object.entries(reqs).map(async ([key, r]) => {
     try {
       const res = await fetch({
         method: r.method, url: r.url, headers: r.headers || {}, body: r.body ?? null, timeoutMs,
-        maxBytes: r.truncate ? Math.max(r.maxBytes, 1024 * 1024) : Math.max(r.maxBytes, 1)
+        maxBytes: r.maxBytes, truncate: Boolean(r.truncate)
       });
-      const body = Buffer.from(res.body ?? '');
-      const truncated = Boolean(r.truncate && body.length > r.maxBytes);
       const headers = { ...(res.headers || {}) };
       if (res.type && !headers['content-type']) headers['content-type'] = res.type;
-      return [key, { status: res.status, type: res.type || '', body: truncated ? body.subarray(0, r.maxBytes) : body, truncated, headers }];
+      return [key, { status: res.status, type: res.type || '', body: Buffer.from(res.body ?? ''), truncated: Boolean(res.truncated), headers }];
     } catch (err) {
       return [key, { error: upstreamMessage(err) }];
     }

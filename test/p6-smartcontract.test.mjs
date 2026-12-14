@@ -60,14 +60,22 @@ test('I9: every write goes through the chain slice (runTx); the view never sends
   assert.ok(!VIEW.includes('.sendTransaction('));
   assert.ok(!VIEW.includes('eth_sendTransaction'));
   assert.ok(!VIEW.includes("from '../wallet/"), 'components do not import the wallet layer (§3.2)');
-  for (const fn of ['registerCredentialOnChain(', 'registerCredentialsOnChain(', 'registerData(', 'chainSlice.sendTx(']) {
+  for (const fn of ['registerCredentialOnChain(', 'registerCredentialsOnChain(', 'registerData(']) {
     assert.ok(VIEW.includes(fn), fn);
   }
   // The single delete runs the chain slice's function after the "record exists" read (deletePlan).
   assert.match(VIEW, /remove: isCredential \? deleteCredentialOnChain : deleteData/);
-  // Batch writes and reads: the chain slice's own functions once INT-B adds them (.cr/P6.md), else F6's
-  // pure builders sent through chainSlice.sendTx.
+  // Batch writes and reads: only the chain slice's own functions (slices.chain.gaiax, INT-B); the view
+  // neither builds transactions with F6's builders nor sends them (no chainSlice.sendTx, no bindings).
   assert.match(VIEW, /const g = chainSlice\.gaiax \?\? \{\};/);
+  for (const banned of ['chainSlice.sendTx(', '.sendTx(', 'bindings(', 'Tx(keys', 'expectCredentialEvent', 'expectDataEvent']) {
+    assert.ok(!VIEW.includes(banned), `SmartContractView.jsx must not contain "${banned}"`);
+  }
+  const fns = VIEW.match(/const REGISTRY_FUNCTIONS = \[([^\]]+)\];/);
+  assert.ok(fns, 'REGISTRY_FUNCTIONS lists the slice functions');
+  assert.deepEqual([...fns[1].matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [
+    'deleteCredentialsOnChain', 'deleteDatasOnChain', 'getCredential', 'getCredentials', 'getData', 'getDatas', 'registerDatasOnChain'
+  ]);
 });
 
 test('M4: his ontology hashes are SHA-256 of the names, except the FTP Server row', () => {

@@ -145,6 +145,72 @@ foreach ($cases as $case) {
     });
 }
 
+// ---- lib.php in this process (INT-B): HEAD in fetch_pinned(), the narrowed test switch, costs ----
+
+test('fetch_pinned: HEAD reads no body and does not wait for one (CURLOPT_NOBODY)', function () use ($api, $spec, $up) {
+    putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS=1');
+    try {
+        require_once "$api/lib.php";
+        restore_exception_handler();
+        file_put_contents($spec, json_encode(['/head' => ['status' => 401, 'headers' => ['WWW-Authenticate' => 'Bearer'], 'body' => 'h', 'repeat' => 100]]));
+        // Without CURLOPT_NOBODY curl expects the announced 100 bytes: a timeout, or curl error 18
+        // where the server closes first (php -S), and so "upstream request failed" either way.
+        $t0 = microtime(true);
+        $r = fetch_pinned('HEAD', "http://127.0.0.1:$up/head", 4096, 4);
+        ok(microtime(true) - $t0 < 3, 'answered at once, not at the timeout');
+        eq([401, ''], [$r['status'], $r['body']]);
+    } finally {
+        putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS');
+    }
+});
+
+test('the test switch admits only the loopback literals of the server configuration (I13)', function () use ($api) {
+    require_once "$api/lib.php";
+    restore_exception_handler();
+    putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS=1');
+    try {
+        foreach (['127.0.0.1', '[::1]', '10.0.0.1', '169.254.169.254'] as $host) {
+            $e = throws(UpstreamError::class, fn() => vetted_ip($host));
+            eq(400, $e->getCode(), "vetted_ip($host) with the switch on");
+        }
+        eq('127.0.0.1', vetted_ip('127.0.0.1', true), 'a loopback test URL (is_test_loopback_url())');
+        // A client's https URL to a private address stays refused with the switch on (resolve, publish).
+        foreach (['https://127.0.0.1/did.json', 'https://[::1]/did.json', 'https://169.254.169.254/x.json'] as $url) {
+            $e = throws(UpstreamError::class, fn() => fetch_pinned('GET', $url, 1024, 2));
+            eq([400, 'host resolves to a non-public address'], [$e->getCode(), $e->getMessage()], $url);
+            eq(['x' => ['error' => 'host resolves to a non-public address']], fetch_pinned_multi(['x' => ['method' => 'GET', 'url' => $url, 'maxBytes' => 1024]], 2), "multi $url");
+        }
+    } finally {
+        putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS');
+    }
+    throws(UpstreamError::class, fn() => vetted_ip('127.0.0.1', true));
+    ok(!is_test_loopback_url('http://127.0.0.1:8545/'), 'no loopback URL without the switch');
+});
+
+test('take_slots(): a cost takes that many slots under one lock, or none (rate_limit cost, I6)', function () use ($api, $root) {
+    require_once "$api/lib.php";
+    restore_exception_handler();
+    $file = "$root/tmp/intb-slots-" . bin2hex(random_bytes(4));
+    try {
+        $count = fn() => count(array_filter(explode(',', (string)@file_get_contents($file))));
+        ok(take_slots($file, 5, 600, 3), 'first 3 of 5');
+        eq(3, $count());
+        ok(!take_slots($file, 5, 600, 3), '3 more do not fit');
+        eq(3, $count(), 'a refused cost takes nothing');
+        ok(take_slots($file, 5, 600, 2), 'the last 2 fit');
+        ok(!take_slot($file, 5, 600), 'full');
+        eq(5, $count());
+        ok(!take_slots($file, 3, 600, 4) && take_slots($file . '-b', 4, 600, 4) && !take_slots($file . '-c', 3, 600, 4), 'a cost above the limit never fits');
+    } finally {
+        foreach (['', '-b', '-c'] as $s) {
+            @unlink($file . $s);
+        }
+    }
+    $src = (string)file_get_contents("$api/rpc.php");
+    ok(str_contains($src, "rate_limit('rpc-calls', 400, 60, 2400, \$calls);"), 'rpc.php charges a batch with one call');
+    ok(!str_contains($src, 'TODO(INT-B, .cr/F3a.md)'), 'the TODO is gone');
+});
+
 // ---- fetch_pinned_multi() itself: a stall after the headers, and where truncation ends ----------
 
 test('fetch_pinned_multi: a transfer that stalls after the status line fails (timeout), it is never a short answer (I10)', function () use ($api, $spec, $up, $root) {
@@ -152,11 +218,6 @@ test('fetch_pinned_multi: a transfer that stalls after the status line fails (ti
     try {
         require_once "$api/lib.php";
         restore_exception_handler();
-        preg_match('#// ---- F3b shared helpers.*?(?=\n// ---- (?!F3b shared))#s', (string)file_get_contents("$api/verify.php"), $m);
-        ok(isset($m[0]) && str_contains($m[0], 'function fetch_pinned_multi'), 'helper block found');
-        if (!function_exists('fetch_pinned_multi')) {
-            eval($m[0]);
-        }
         $log = "$root/tmp/f3b-curl.log";
         @unlink($log);
         ini_set('error_log', $log);

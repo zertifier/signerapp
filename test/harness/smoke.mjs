@@ -1,7 +1,9 @@
 // Checks a running site (the harness, or the real image) the way the browser and the
 // SignerApp use it. Usage: BASE_URL=http://127.0.0.1:28480 node signerapp/test/harness/smoke.mjs
 // Sends no request to a notary or Clearing House (every compliance case fails validation first): the only outside request is one
-// resolve of deltaDAO's notary did.json (skip it with SMOKE_NO_RESOLVE=1).
+// resolve of deltaDAO's notary did.json (skip it with SMOKE_NO_RESOLVE=1), plus one live VAT check with SMOKE_LIVE=1.
+// The resolve checks of private addresses answer 400 with HARNESS_ANVIL=1 too: the test switch admits only the
+// loopback literals of the server configuration (lib.php vetted_ip(), I13).
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -21,7 +23,8 @@ const SECURITY = {
 const APP_SECURITY = {
   ...SECURITY,
   'x-frame-options': 'DENY',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()'
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()',
+  'cross-origin-opener-policy': 'same-origin'
 };
 let failed = 0, passed = 0;
 function check(ok, what, detail = '') {
@@ -148,6 +151,23 @@ for (const [route, method] of NEW_ROUTES) {
   check(jsonErr(r, 405) && r.h.get('allow') === method, `${wrong} /signerapp/api/${route} -> 405 (Allow: ${method})`, `${r.status} ${r.body.trim()}`);
   r = await api(route, { ...init, headers: { ...(init.headers || {}), 'Sec-Fetch-Site': 'cross-site' } });
   check(jsonErr(r, 403), `cross-site ${method} /signerapp/api/${route} -> 403`, `${r.status} ${r.body.trim()}`);
+}
+// F3b (.cr/F3b.md §4): each relay answers 4xx on bad input before any upstream request; one live
+// VAT check (VIES, else vatcomply) only with SMOKE_LIVE=1.
+for (const [route, body, status] of [
+  ['verify', { op: 'nope' }, 400], ['verify', { op: 'bf-did', did: 'did:key:x' }, 400],
+  ['vat', { countryCode: 'es', number: 'B05303755' }, 400], ['probe', { op: 'endpoint', node: 'nope', path: '/' }, 400],
+  ['probe', { op: 'ddo', did: 'did:web:x' }, 400]
+]) {
+  r = await api(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  check(jsonErr(r, status), `POST ${route} ${JSON.stringify(body)} -> ${status}`, `${r.status} ${r.body.trim()}`);
+}
+r = await api('mydid', { method: 'POST', headers: { 'Content-Type': 'application/x-pem-file', 'X-Consent': 'mydid-upload' }, body: 'x' });
+check(jsonErr(r, 501), 'POST mydid while features.mydid=false -> 501', `${r.status} ${r.body.trim()}`);
+if (process.env.SMOKE_LIVE === '1') {
+  r = await api('vat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"countryCode":"ES","number":"B05303755"}' });
+  const v = (() => { try { return JSON.parse(r.body); } catch { return {}; } })();
+  check(r.status === 200 && typeof v.valid === 'boolean' && ['vies', 'vatcomply'].includes(v.source), 'live VAT check (SMOKE_LIVE=1)', `${r.status} ${r.body.trim()}`);
 }
 r = await api('gas-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 check(/gas/i.test(r.body) || 'mailto' in (() => { try { return JSON.parse(r.body); } catch { return {}; } })(),

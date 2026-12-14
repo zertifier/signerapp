@@ -8,26 +8,32 @@
 //  - "Deploy DAO Smart Contract" opens the deployment steps (human step H4/H5): nothing is deployed
 //    from the browser (D15);
 //  - members are the data-space authorities and the members approved by the DataSpaceRegistry, not a
-//    hard-coded creator/ENS name (D30); tokens are minted on approval and burned when a member leaves
+//    hard-coded creator/ENS name; with /config features.ens on, his "Member / ENS" column offers an
+//    opt-in "Look up ENS name" (useApp().lookupEnsName: rpc chain 1, ENS Universal Resolver
+//    reverse(bytes), D30); tokens are minted on approval and burned when a member leaves
 //    its last data space (§5.3, J19), never by deployment;
 //  - in spaces whose admission mode is DAO, Admission and Removal votes can be proposed and executed
 //    (his HowTo Guide 4; D14, J8), one open vote per request / member;
 //  - who may vote is decided as the contract decides it (J6): the balance at the proposal snapshot
-//    (the block before ProposalCreated), not the current balance;
-//  - an applicant's DID comes from its own adhesion VC-JWT, which is decoded, not verified, here: the
-//    applicant is shown by address and the DID is labelled as claimed (I10).
-import React, { useState, useEffect, useMemo } from 'react';
+//    (the block before ProposalCreated, read by the chain slice as proposal.snapshotBalance), not the
+//    current balance; member balances are the chain slice's useApp().daoBalances (§4), the view reads
+//    nothing itself;
+//  - an applicant's DID comes from its own adhesion VC-JWT: the applicant is shown by address, the DID
+//    is labelled as claimed, and beside it the credential is verified as the Data Spaces view does it
+//    (did:web key, cert.pem, signature, claims against the chain; I10, N-A4). A credential that fails
+//    is "invalid credential (not counted)". The DID never goes into an on-chain proposal title.
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Users, Info, Award, Clock, AlertTriangle, Plus, CheckCircle, FileText, ShieldCheck, X, Send,
   Terminal, RefreshCw, UserPlus, UserMinus
 } from 'lucide-react';
-import { Interface } from 'ethers/abi';
 import { useApp } from '../context/AppContext';
-import { abi as daoAbi } from '../contracts/dataSpaceDao.js';
-import { rpcBatch, MAX_BATCH } from '../api/rpc.js';
+import { fetchPublicText, resolveDidDocument } from '../services/api';
+import { checkKeyOf, makeKeyResolver, stripHex, verifyAdhesionJwt } from '../services/adhesionChecks.js';
 import { celebrate as confetti } from '../services/confetti.js';
 import ExplorerLink from './common/ExplorerLink.jsx';
 import ChainGuard from './common/ChainGuard.jsx';
+import CredentialCheckBadge from './dataspaces/CredentialCheckBadge.jsx';
 
 const lower = (a) => (typeof a === 'string' ? a.toLowerCase() : '');
 const short = (a, head = 8, tail = 6) => (a && a.length > head + tail ? `${a.substring(0, head)}...${a.substring(a.length - tail)}` : a || '');
@@ -35,41 +41,40 @@ const spaceLabel = (name) => String(name || '').toUpperCase();
 
 // The DID of an applicant is taken from its own adhesion VC-JWT, decoded but not verified here.
 const CLAIMED = 'claimed in the adhesion credential, not verified here';
+// Where the adhesion credential is checked (claimBadge), the badge beside the DID says the result.
+const CLAIMED_CHECKED = 'claimed in the adhesion credential; see the check beside it';
 /** "0xabc… (claimed DID did:web:x, not verified)": the address leads, the DID is marked as a claim. */
 const applicantOf = (r, addr = (a) => a) => (r.participantDid
   ? `${addr(r.participantAddress)} (claimed DID ${r.participantDid}, not verified)`
   : addr(r.participantAddress));
 
-const DAO_IFACE = new Interface(daoAbi);
+// Results of the applicant credential checks by request content and registry pin, kept for the
+// session so a tab switch does not fetch the issuers' files again; "could not be checked" is not kept.
+const claimResults = new Map();
+const claimKeyOf = (request, space) => (request && space ? `${checkKeyOf(request)}|${stripHex(space.agreementSha256)}` : null);
 
 /**
- * Interim reader (until .cr/P7.md lands in the chain slice): DataSpaceDao balances through the
- * /signerapp/api/rpc relay, MAX_BATCH eth_calls per request. Each query is
- * { key, account, block? }: balanceOf(account), or balanceAt(account, block) when a block is given.
- * Returns { key: number | null } (null = could not be read; never shown as 0).
+ * verifyAdhesionJwt for each request (its space from `spaces`), as the Data Spaces view checks it.
+ * @returns {Promise<Record<string, {status: 'valid'|'invalid'|'unverified', did?, note?, error?}>>} by claimKeyOf
  */
-async function readDaoBalances({ chainId, address, queries, batch = rpcBatch }) {
+async function checkClaims(requests, spaces, resolveKey) {
   const out = {};
-  for (let i = 0; i < queries.length; i += MAX_BATCH) {
-    const chunk = queries.slice(i, i + MAX_BATCH);
-    const calls = chunk.map((q) => {
-      const fn = q.block === undefined || q.block === null ? 'balanceOf' : 'balanceAt';
-      const args = fn === 'balanceOf' ? [q.account] : [q.account, BigInt(q.block)];
-      return { fn, call: { method: 'eth_call', params: [{ to: address, data: DAO_IFACE.encodeFunctionData(fn, args) }, 'latest'] } };
-    });
-    try {
-      const raws = await batch(chainId, calls.map((c) => c.call));
-      chunk.forEach((q, j) => {
-        try {
-          out[q.key] = Number(DAO_IFACE.decodeFunctionResult(calls[j].fn, raws[j])[0]);
-        } catch {
-          out[q.key] = null;
-        }
-      });
-    } catch {
-      for (const q of chunk) out[q.key] = null;
+  await Promise.all(requests.map(async (request) => {
+    const space = spaces?.[request?.spaceName];
+    const key = claimKeyOf(request, space);
+    if (!key) return;
+    let result = claimResults.get(key);
+    if (!result) {
+      try {
+        const r = await verifyAdhesionJwt(request, { space, resolveKey });
+        result = r.note ? { status: 'valid', did: r.did, note: r.note } : { status: 'valid', did: r.did };
+      } catch (err) {
+        result = { status: err?.unreachable ? 'unverified' : 'invalid', error: err?.message || String(err) };
+      }
+      if (result.status !== 'unverified') claimResults.set(key, result);
     }
-  }
+    out[key] = result;
+  }));
   return out;
 }
 
@@ -327,9 +332,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
   } = app;
   const chain = app.slices?.chain ?? {};
   const chainId = chain.chainId ?? 100;
-  // His name; until compat.js maps it (.cr/F6.md), the configured DataSpaceDao address of the chain slice.
-  const daoContractAddress = app.daoContractAddress ?? chain.contracts?.dataSpaceDao ?? null;
+  // His name, mapped by compat.js from the configured DataSpaceDao address of the chain slice.
+  const daoContractAddress = app.daoContractAddress ?? null;
   const chainErrors = chain.errors ?? {};
+  // D30: his "Member / ENS" column, only while /config enables the opt-in ENS lookup (off by default);
+  // the lookup is useApp().lookupEnsName (compat.js → src/api/ens.js), the view reads nothing itself.
+  const ensOn = Boolean(app.ensLookupAvailable) && typeof app.lookupEnsName === 'function';
+  const [ensLabels, setEnsLabels] = useState({}); // lowercase address → { loading } | { name } | { error }
 
   const [showDeploySteps, setShowDeploySteps] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -356,6 +365,41 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
   const userAddress = walletAddress || '';
   const userKey = lower(userAddress);
+
+  // "Look up ENS name": asked per member by the user; a name is kept only when it resolves back to
+  // the same address (src/api/ens.js).
+  const lookUpEns = async (address) => {
+    const key = lower(address);
+    if (!ensOn || ensLabels[key]?.loading) return;
+    setEnsLabels((prev) => ({ ...prev, [key]: { loading: true } }));
+    try {
+      const name = await app.lookupEnsName(address);
+      setEnsLabels((prev) => ({ ...prev, [key]: { name } }));
+    } catch (err) {
+      setEnsLabels((prev) => ({ ...prev, [key]: { error: err?.message || 'ENS lookup failed' } }));
+    }
+  };
+  const ensLabelOf = (address) => (ensOn ? ensLabels[lower(address)]?.name || null : null);
+  const ensCell = (address) => {
+    if (!ensOn) return null;
+    const entry = ensLabels[lower(address)];
+    const muted = { fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' };
+    if (entry?.name) return <span style={{ fontWeight: '600', fontSize: '0.9rem' }}>{entry.name}</span>;
+    if (entry?.loading) return <span style={muted}>Looking up ENS name…</span>;
+    if (entry && entry.name === null) return <span style={muted}>No ENS name</span>;
+    return (
+      <span style={muted}>
+        {entry?.error && `ENS lookup failed: ${entry.error} · `}
+        <button
+          type="button"
+          onClick={() => lookUpEns(address)}
+          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'hsl(var(--color-primary))', textDecoration: 'underline', fontSize: '0.75rem' }}
+        >
+          Look up ENS name
+        </button>
+      </span>
+    );
+  };
   // While the slice loads, or when a read failed, it substitutes empty values ([] / 0): not data (I10).
   const dataReady = !chain.loading && !chain.error;
   const balanceKnown = dataReady && !chainErrors.daoTokenBalance;
@@ -389,7 +433,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
   const membersList = useMemo(() => {
     const list = [];
     const byAddress = new Map();
-    const add = (address, did, role, space) => {
+    // didRequest: the adhesion request whose credential claims the DID (verified beside it).
+    const add = (address, did, role, space, request = null) => {
       if (!address) return;
       const key = lower(address);
       const known = byAddress.get(key);
@@ -398,11 +443,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
         if (!known.did && did) {
           known.did = did;
           known.didClaimed = role === 'Participant Member';
+          known.didRequest = known.didClaimed ? request : null;
         }
         return known;
       }
-      const member = { address, did: did || '', didClaimed: false, role, spaces: space ? [space] : [], approved: false, removed: false };
+      const member = { address, did: did || '', didClaimed: false, didRequest: null, role, spaces: space ? [space] : [], approved: false, removed: false };
       member.didClaimed = Boolean(member.did) && role === 'Participant Member';
+      member.didRequest = member.didClaimed ? request : null;
       byAddress.set(key, member);
       list.push(member);
       return member;
@@ -415,7 +462,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
         if (req.status === status && req.participantAddress) {
           const approved = status === 'Approved';
           const member = add(req.participantAddress, req.participantDid, 'Participant Member',
-            approved ? spaceLabel(req.spaceName) : `${spaceLabel(req.spaceName)} (removed)`);
+            approved ? spaceLabel(req.spaceName) : `${spaceLabel(req.spaceName)} (removed)`, req);
           if (approved) member.approved = true;
           else member.removed = true;
         }
@@ -424,49 +471,55 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
     return list;
   }, [adhesionSpaces, adhesionRequests]);
 
-  // Balances of the members: useApp().daoBalances once the chain slice reads them (.cr/P7.md);
-  // until then one relay batch (balanceOf through /signerapp/api/rpc) per refresh.
-  const memberKey = membersList.map(m => lower(m.address)).join(',');
-  const [memberBalances, setMemberBalances] = useState({});
-  const givenBalances = app.daoBalances ?? null;
-  useEffect(() => {
-    if (!daoContractAddress || !memberKey || givenBalances) return undefined;
-    let live = true;
-    const queries = memberKey.split(',').map(a => ({ key: a, account: a }));
-    readDaoBalances({ chainId, address: daoContractAddress, queries })
-      .then((values) => { if (live) setMemberBalances(values); });
-    return () => { live = false; };
-  }, [chainId, daoContractAddress, memberKey, givenBalances, daoTokenBalance, daoProposals]);
+  // Balances of the members: useApp().daoBalances ({ lowercase address: number }) from the chain
+  // slice (§4). A member without an entry was not read: NOT READ, never 0 / burned (I10).
+  const daoBalances = app.daoBalances ?? {};
   const balanceOfMember = (address) => {
     const key = lower(address);
     if (key && key === userKey) return balanceKnown ? userTokens : null;
-    const source = givenBalances ?? memberBalances;
-    const n = source[key] ?? source[address];
-    return n === undefined || n === null ? null : Number(n);
+    const n = daoBalances[key];
+    return typeof n === 'number' && Number.isFinite(n) ? n : null;
   };
 
-  // J6: the login identity's balance at each open proposal's snapshot (balanceAt(identity, block - 1)).
-  // The chain slice will put it on the proposal (proposal.snapshotBalance, .cr/P7.md); until then the
-  // view reads it for the open proposals the user has not voted on.
-  const [snapshotBalances, setSnapshotBalances] = useState({});
-  const snapshotQueries = daoProposals
-    .filter(p => userKey && p.snapshotBalance === undefined && p.votes?.[userKey] === undefined && p.created?.blockNumber)
-    .map(p => ({ key: `${userKey}|${p.id}`, account: userAddress, block: Number(p.created.blockNumber) - 1, endTime: p.endTime }));
-  const snapshotKey = snapshotQueries.map(q => `${q.key}@${q.block}@${q.endTime}`).join(',');
+  // The adhesion VC-JWT behind each claimed applicant DID, verified once per request content and
+  // registry pin, as the Data Spaces view does it (N-A4): the shown pending requests and members.
+  const claimRequests = [
+    ...pendingDaoRequests.filter(r => r.participantDid),
+    ...membersList.map(m => m.didRequest).filter(Boolean)
+  ];
+  const [claimChecks, setClaimChecks] = useState({});
+  const [claimRun, setClaimRun] = useState(0);
+  const startedClaims = useRef(new Set());
+  const keyResolver = useRef(null);
+  const claimKeys = claimRequests.map(r => claimKeyOf(r, adhesionSpaces?.[r.spaceName])).filter(Boolean).join(',');
   useEffect(() => {
-    if (!daoContractAddress || !snapshotKey) return undefined;
-    let live = true;
-    // Only proposals still open: a closed one shows results, never vote buttons.
-    const queries = snapshotKey.split(',').map((entry) => {
-      const [key, block, endTime] = entry.split('@');
-      return { key, account: key.split('|')[0], block: Number(block), endTime: Number(endTime) };
-    }).filter(q => !(q.endTime <= Date.now()));
-    if (queries.length === 0) return undefined;
-    readDaoBalances({ chainId, address: daoContractAddress, queries })
-      .then((values) => { if (live) setSnapshotBalances(prev => ({ ...prev, ...values })); });
-    return () => { live = false; };
-  }, [chainId, daoContractAddress, snapshotKey]);
-  const snapshotOf = (p) => (p.snapshotBalance !== undefined ? p.snapshotBalance : snapshotBalances[`${userKey}|${p.id}`]);
+    if (!claimKeys) return undefined;
+    if (!keyResolver.current) keyResolver.current = makeKeyResolver({ resolveDidDocument, fetchText: fetchPublicText });
+    const todo = claimRequests.filter((r) => {
+      const key = claimKeyOf(r, adhesionSpaces?.[r.spaceName]);
+      if (!key || startedClaims.current.has(key)) return false;
+      startedClaims.current.add(key);
+      return true;
+    });
+    if (todo.length === 0) return undefined;
+    checkClaims(todo, adhesionSpaces, keyResolver.current).then((results) => {
+      // Issuer files that could not be fetched are tried again with the next read or "Check again".
+      for (const [key, r] of Object.entries(results)) if (r.status === 'unverified') startedClaims.current.delete(key);
+      setClaimChecks(prev => ({ ...prev, ...results }));
+    });
+    return undefined;
+    // claimRequests / adhesionSpaces are summarised by claimKeys (request content and registry pin).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claimKeys, claimRun]);
+  const recheckClaims = () => {
+    setClaimChecks(prev => Object.fromEntries(Object.entries(prev).filter(([, r]) => r.status !== 'unverified')));
+    setClaimRun(n => n + 1);
+  };
+  const claimBadge = (req) => {
+    const key = req ? claimKeyOf(req, adhesionSpaces?.[req.spaceName]) : null;
+    if (!key) return null;
+    return <CredentialCheckBadge check={claimChecks[key] ?? claimResults.get(key)} label="adhesion credential" onRetry={recheckClaims} />;
+  };
 
   const minFor = (kind) => {
     const poll = Number(daoInfo?.minDuration) || 10;
@@ -802,7 +855,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                 <table style={styles.table}>
                   <thead>
                     <tr style={styles.thRow}>
-                      <th style={styles.th}>Member / DID</th>
+                      <th style={styles.th}>{ensOn ? 'Member / ENS' : 'Member / DID'}</th>
                       <th style={styles.th}>Role</th>
                       <th style={styles.th}>Balance</th>
                       <th style={styles.th}>Status</th>
@@ -823,18 +876,22 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       const tokenCount = balanceOfMember(member.address);
                       const isActive = tokenCount > 0;
                       const removable = removableDaoMembers.filter(r => lower(r.participantAddress) === lower(member.address));
+                      const memberBadge = member.didClaimed && member.didRequest ? claimBadge(member.didRequest) : null;
+                      const claimedNote = memberBadge ? CLAIMED_CHECKED : CLAIMED;
                       return (
                         <tr key={member.address} style={styles.tdRow}>
                           <td style={styles.td}>
                             <div style={{ display: 'flex', flexDirection: 'column' }}>
+                              {ensCell(member.address)}
                               {member.didClaimed ? (
                                 <>
                                   <span className="mono-display" style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
                                     {member.address}
                                   </span>
-                                  <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', wordBreak: 'break-all' }} title={CLAIMED}>
-                                    Claimed DID: {member.did} ({CLAIMED})
+                                  <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', wordBreak: 'break-all' }} title={claimedNote}>
+                                    Claimed DID: {member.did} ({claimedNote})
                                   </span>
+                                  {memberBadge && <span style={{ marginTop: '0.2rem' }}>{memberBadge}</span>}
                                 </>
                               ) : (
                                 <>
@@ -953,11 +1010,12 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                     {pendingDaoRequests.map(r => {
                       const open = openAdmission.get(Number(r.id));
+                      const badge = r.participantDid ? claimBadge(r) : null;
                       return (
                         <div key={r.id} style={{ ...styles.ledgerRow, alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                           <span>
                             #{r.id} · {spaceLabel(r.spaceName)} · <span className="mono-display" style={styles.ledgerAddr}>{r.participantAddress}</span>
-                            {r.participantDid && <> · <span title={CLAIMED}>claimed DID {r.participantDid} (not verified here)</span></>}
+                            {r.participantDid && <> · <span title={badge ? CLAIMED_CHECKED : CLAIMED}>claimed DID {r.participantDid}{badge ? '' : ' (not verified here)'}</span> {badge}</>}
                           </span>
                           {open ? (
                             <span>Admission vote open (proposal #{open})</span>
@@ -999,7 +1057,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       userAddress={userAddress}
                       userTokens={userTokens}
                       balanceKnown={balanceKnown}
-                      snapshotBalance={snapshotOf(proposal)}
+                      snapshotBalance={proposal.snapshotBalance}
                       chainId={chainId}
                       requests={adhesionRequests}
                     />
@@ -1185,7 +1243,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                     .filter(m => lower(m.address) !== lower(userAddress))
                     .map(m => (
                       <option key={m.address} value={m.address}>
-                        {m.did && !m.didClaimed
+                        {ensLabelOf(m.address) ? `${ensLabelOf(m.address)} (${m.address.substring(0, 8)}...)`
+                          : m.did && !m.didClaimed
                           ? `${m.did} (${m.address.substring(0, 8)}...)`
                           : `${m.address.substring(0, 16)}...${m.did ? ` (claimed DID ${m.did}, not verified)` : ''}`}
                       </option>
@@ -1257,8 +1316,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
   );
 }
 
-// The interim balance reader, reachable by the UI tests (test/ui/DaoGovernanceView.ui.test.mjs).
-DaoGovernanceView.readDaoBalances = readDaoBalances;
+// The applicant credential check, reachable by the UI tests (test/ui/DaoGovernanceView.ui.test.mjs).
+DaoGovernanceView.checkClaims = checkClaims;
 
 const styles = {
   container: {

@@ -991,6 +991,36 @@ export function adhesionFile(space) {
   return `adhesion-${requireSpace(space)}.jwt`;
 }
 
+/**
+ * The wallet's signed adhesion credentials as /.well-known/ files (D16): { [space]: jwt } →
+ * [{ name: 'adhesion-<space>.jwt', text }], so that the URL each one names as its id (and that the
+ * Authority's approval cites as gx:associatedAdhesionContractVcId) is served with the set. Only
+ * those issued by `did` with exactly that id are kept: an adhesion of another certificate or
+ * domain is left out (it would be served at a URL that is not its id).
+ */
+export function adhesionExtraFiles(adhesions, { did }) {
+  if (!adhesions || typeof adhesions !== 'object' || !did) return [];
+  let location;
+  try {
+    location = locationFromDid(did);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const [space, jwt] of Object.entries(adhesions)) {
+    if (typeof jwt !== 'string' || !SPACE.test(space)) continue;
+    try {
+      const { header, payload, jwt: compact } = decodeJwt(jwt.trim());
+      const name = adhesionFile(space);
+      if (header.iss !== location.did || issuerOf(payload) !== location.did || payload.id !== `${location.baseUrl}${name}`) continue;
+      out.push({ name, text: compact });
+    } catch {
+      // not a JWT: nothing to publish
+    }
+  }
+  return out;
+}
+
 /** 'approval-<space>-<requestId>.jwt' (the Authority's approval or rejection of one request). */
 export function approvalFile(space, requestId) {
   return `approval-${requireSpace(space)}-${requireRequestId(requestId)}.jwt`;

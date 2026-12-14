@@ -4,6 +4,7 @@
 //   GET  /signerapp/api/notary?notary=<id>&type=<type>&value=<number>&vcId=<url>&subjectId=<url>
 //   GET  /signerapp/api/resolve?url=<https url ending in .json, .jwt or .pem>
 //   POST /signerapp/api/compliance?ch=<id>&vcid=<https url>   body: a VP-JWT (application/vp+jwt)
+//   GET  /agreements/<name>.docx   website/content/agreements/<name>.docx, as nginx serves it (F7)
 //
 // This file is the router. The endpoints added by the restore (docs/RESTORE-SPEC.md §4.2, §4.7)
 // live in dev/api/<name>.mjs, one owner each, and get a context with the helpers below:
@@ -38,6 +39,33 @@ export const DEV_ROUTES = {
   config: configRoute, rpc: rpcRoute, verify: verifyRoute, vat: vatRoute,
   mydid: mydidRoute, probe: probeRoute, publish: publishRoute
 };
+
+// The data-space agreements the app fetches same-origin from /agreements/<name>.docx (F7, I5):
+// in production nginx serves website/content/agreements/; in dev this router does, one file
+// directly in that folder, nothing else (no other extension, no sub-path, no traversal).
+export const AGREEMENTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../website/content/agreements');
+export const AGREEMENTS_PREFIX = '/agreements/';
+const AGREEMENT_NAME = /^[A-Za-z0-9._-]+\.docx$/;
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** GET|HEAD /agreements/<name>.docx from AGREEMENTS_DIR; 404 for any other name or a missing file. */
+function serveAgreement(req, res, rawPath, dir = AGREEMENTS_DIR) {
+  const name = rawPath.slice(AGREEMENTS_PREFIX.length);
+  if (!['GET', 'HEAD'].includes(req.method)) return jsonError(res, 405, 'use GET', { Allow: 'GET, HEAD' });
+  if (!AGREEMENT_NAME.test(name)) return jsonError(res, 404, 'not found');
+  let bytes;
+  try {
+    bytes = fs.readFileSync(path.join(dir, name));
+  } catch {
+    return jsonError(res, 404, 'not found');
+  }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', DOCX_TYPE);
+  res.setHeader('Content-Length', String(bytes.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.end(req.method === 'HEAD' ? undefined : bytes);
+}
 
 // website/signerapp-api: server-config.json + config.d/*.json, merged as lib-config.php does.
 export const SERVER_CONFIG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../website/signerapp-api');
@@ -157,14 +185,24 @@ export async function vettedIp(host, resolver = dns) {
   return ips.find(ip => net.isIPv4(ip)) || ips[0];
 }
 
-/** One https request connected to the vetted address; redirects are returned, not followed. */
-export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = {}, body = null }) {
+/**
+ * One https request connected to the vetted address; redirects are returned, not followed.
+ * Resolves { status, type, headers, body, truncated } (fetch_pinned() / fetch_pinned_multi() of
+ * lib.php). A body above maxBytes rejects ('upstream response too large'), or with `truncate`
+ * keeps its first maxBytes, stops reading and resolves with truncated: true. A timeout, or a
+ * socket error or early close after the status line, rejects with PHP's 'upstream request
+ * failed' (502): a body cut short is never a short answer (I10).
+ */
+export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = {}, body = null, truncate = false }) {
   if (!isHttpsUrl(url)) throw new UpstreamError('not an https URL', 400);
   const target = new URL(url);
   const ip = await vettedIp(target.hostname);
   const family = net.isIP(ip);
+  const failed = () => new UpstreamError('upstream request failed');
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (fn, value) => { if (!settled) { settled = true; fn(value); } };
     const req = https.request(target, {
       method,
       headers: { ...headers, 'User-Agent': 'EMPOWER-X-SignerApp/1.0 (dev)' },
@@ -178,24 +216,39 @@ export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = 
     }, (res) => {
       const chunks = [];
       let size = 0;
+      const answer = (truncated) => ({
+        status: res.statusCode,
+        type: String(res.headers['content-type'] || ''),
+        headers: res.headers,
+        body: Buffer.concat(chunks),
+        truncated
+      });
       res.on('data', (chunk) => {
+        if (settled) return;
+        const room = maxBytes - size;
         size += chunk.length;
-        if (size > maxBytes) {
-          req.destroy(new UpstreamError('upstream response too large'));
+        if (chunk.length > room) {
+          if (truncate) {
+            if (room > 0) chunks.push(chunk.subarray(0, room));
+            done(resolve, answer(true));
+            req.destroy(); // stop reading: the rest is never downloaded
+          } else {
+            // Settle now: the rest of the body may already be parsed, and its 'end' must not
+            // resolve a short answer.
+            done(reject, new UpstreamError('upstream response too large'));
+            req.destroy();
+          }
           return;
         }
         chunks.push(chunk);
       });
-      res.on('end', () => resolve({
-        status: res.statusCode,
-        type: String(res.headers['content-type'] || ''),
-        body: Buffer.concat(chunks)
-      }));
-      res.on('error', reject);
+      res.on('end', () => done(resolve, answer(false)));
+      res.on('error', (err) => done(reject, err instanceof UpstreamError ? err : failed()));
+      res.on('close', () => { if (!res.complete) done(reject, failed()); });
     });
-    const deadline = setTimeout(() => req.destroy(new UpstreamError('upstream request timed out')), timeoutMs);
-    req.on('timeout', () => req.destroy(new UpstreamError('upstream request timed out')));
-    req.on('error', (err) => reject(err instanceof UpstreamError ? err : new UpstreamError('upstream request failed')));
+    const deadline = setTimeout(() => req.destroy(failed()), timeoutMs);
+    req.on('timeout', () => req.destroy(failed()));
+    req.on('error', (err) => done(reject, err instanceof UpstreamError ? err : failed()));
     req.on('close', () => clearTimeout(deadline));
     if (body !== null) req.write(body);
     req.end();
@@ -300,20 +353,24 @@ export function isSameOrigin(req) {
   }
 }
 
+/**
+ * The request body, at most `limit` bytes. A larger body is read to its end and dropped, then
+ * refused with 413 'presentation too large', so the client gets the answer rather than a reset
+ * socket; only a body far over the limit (16 × limit) has its connection cut (readCapped() of
+ * dev/api/rpc.mjs).
+ */
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    const tooLarge = () => new UpstreamError('presentation too large', 413);
     req.on('data', (chunk) => {
       size += chunk.length;
-      if (size > limit) {
-        reject(new UpstreamError('presentation too large', 413));
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+      if (size <= limit) chunks.push(chunk);
+      else if (size > 16 * limit) req.destroy(); // not a mistaken client: stop reading
     });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('close', () => reject(tooLarge())); // no-op after 'end'
+    req.on('end', () => (size > limit ? reject(tooLarge()) : resolve(Buffer.concat(chunks).toString('utf8'))));
     req.on('error', reject);
   });
 }
@@ -329,6 +386,9 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned, serverConfi
   const find = (section, id) => (endpoints[section] || []).find(e => e.id === id) || null;
 
   return async function signerappApi(req, res, next) {
+    // The raw path, before URL normalisation, so /agreements/../x is refused here, never resolved.
+    const rawPath = String(req.url || '').split('?')[0];
+    if (rawPath.startsWith(AGREEMENTS_PREFIX)) return serveAgreement(req, res, rawPath);
     const url = new URL(req.url, 'http://dev.invalid');
     if (!url.pathname.startsWith(API_PREFIX)) return next();
     const route = url.pathname.slice(API_PREFIX.length);
@@ -431,7 +491,7 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned, serverConfi
   };
 }
 
-/** Vite plugin: serves /signerapp/api/* in `vite` (dev) and `vite preview`. */
+/** Vite plugin: serves /signerapp/api/* and /agreements/*.docx in `vite` (dev) and `vite preview`. */
 export function signerappApiPlugin({ endpoints }) {
   // Returns nothing: Vite would run a returned function as a post-middleware hook.
   const install = (server) => {

@@ -10,7 +10,9 @@
 //    before sending; success only after the receipt, I9/I10), from the wallet he chose as source;
 //  - explorer links come from /config (no explorer host in the bundle);
 //  - the simulation notice, the mock faucet and the Chiado faucet box are gone (§1.1 rule 4, D31);
-//    a "no gas" banner opens the gas request (D21).
+//    a "no gas" banner opens the gas request (D21);
+//  - after a MetaMask/Trezor login (no landing page any more) "Add child wallet" opens a keystore or
+//    passkey wallet as the child, so his main↔child transfers are reachable from either login (D11).
 import React, { useState } from 'react';
 import { Coins, Copy, Check, RefreshCw, ExternalLink, X, ArrowRight, Loader2, AlertCircle, CheckCircle2, Fuel } from 'lucide-react';
 import { isAddress, getAddress } from 'ethers/address';
@@ -19,6 +21,7 @@ import { useApp } from '../context/AppContext';
 import { celebrate as confetti } from '../services/confetti.js';
 import ExplorerLink from './common/ExplorerLink.jsx';
 import GasRequestModal from './GasRequestModal.jsx';
+import AddChildWallet from './tokens/AddChildWallet.jsx';
 
 // His threshold for "no gas" (b4 KeysView): 0.0001 xDAI.
 const MIN_GAS_WEI = parseEther('0.0001');
@@ -271,9 +274,14 @@ export default function TokensView() {
     childAddress && hasNoGas(childXDaiBalance) ? { label: 'Child Wallet', address: childAddress, balance: childXDaiBalance } : null
   ].filter(Boolean);
   const isBusy = isRefreshing || chainLoading;
-  // Nothing configured on the chain: the slice reads nothing, not even the xDAI balances (.cr/P5.md §4).
-  const nothingRead = !chainLoading && !chainError && chainSlice.configured === false
+  // No contract configured on the chain. The slice still reads the xDAI balances whenever there is a
+  // wallet (chain.js shouldLoad), so the banner says "nothing read" only when no balance was read and
+  // none failed; a failed xDAI read is said with its own error, never blamed on the missing contracts (I10).
+  const noContracts = !chainLoading && !chainError && chainSlice.configured === false;
+  const xDaiReadErrors = [...new Set([balanceErrors.xDaiBalance, balanceErrors.childXDaiBalance].filter(Boolean).map(String))];
+  const nothingRead = noContracts && xDaiReadErrors.length === 0
     && [xDaiBalance, childXDaiBalance].every((v) => v === null || v === undefined);
+  const xDaiNotRead = noContracts && xDaiReadErrors.length > 0 ? xDaiReadErrors.join('; ') : null;
 
   return (
     <div style={styles.container}>
@@ -334,8 +342,8 @@ export default function TokensView() {
               </div>
             </div>
 
-            {/* Child Wallet Address */}
-            {childAddress && (
+            {/* Child Wallet Address (after a browser-wallet login: "Add child wallet", D11) */}
+            {childAddress ? (
               <div>
                 <span style={styles.summaryLabel}>Child Wallet Address</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.3rem' }}>
@@ -361,7 +369,9 @@ export default function TokensView() {
                   </button>
                 </div>
               </div>
-            )}
+            ) : mainAddress ? (
+              <AddChildWallet />
+            ) : null}
           </div>
 
           {/* Right: Detected Network */}
@@ -385,7 +395,7 @@ export default function TokensView() {
       </div>
 
       {/* Chain data that could not be read: said, not hidden behind "—" (I10) */}
-      {(chainError || configError || nothingRead) && (
+      {(chainError || configError || nothingRead || xDaiNotRead) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '0.75rem', borderRadius: '8px', color: '#f87171', fontSize: '0.8rem', marginTop: '-0.5rem' }}>
           {chainError && (
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
@@ -403,6 +413,12 @@ export default function TokensView() {
             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
               <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
               <span>Balances not read: this server configures no contract on chain {chainId}.</span>
+            </div>
+          )}
+          {xDaiNotRead && (
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+              <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+              <span>xDAI balance not read: {xDaiNotRead}.</span>
             </div>
           )}
         </div>

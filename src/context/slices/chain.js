@@ -8,11 +8,14 @@
 // in /config reports configured:false and its actions throw "contract not configured" (D15).
 //
 // Returned shape (his names from b4 inside each group; compat.js spreads balances/dao/registry/gaiax):
-//   { configured, chainId, contracts: {key: address|null}, loading, error, errors, refresh(),
+//   { configured, chainId, contracts: {key: address|null}, loading, error, errors, refresh() (settles when
+//     the reload it starts has finished; `loading` is true until then),
 //     sendTx(txRequest, {from?, expectEvent?}),
 //     balances: { xDaiBalance, usdcBalance, childXDaiBalance, childUsdcBalance },
 //     refreshBalances(), transferXdai(to, amount, from), transferUsdc(to, amount, from), usdcCheck,
-//     dao: { daoConfigured, daoProposals, daoTokenBalance, daoInfo,
+//     dao: { daoConfigured, daoProposals, daoTokenBalance, daoInfo, daoBalances ({lowercase member: n}),
+//            (each open proposal the login identity has not voted on carries snapshotBalance: its
+//             balanceAt(identity, created.blockNumber - 1), J6; null when unread)
 //            createDaoProposal(title, options, durationSeconds, kind?, target?),
 //              kind 'Poll' (his) | 'Admission' (target = requestId) | 'Removal' (target = {space, member}),
 //            voteOnProposal(id, optionIndex), transferDaoTokens(to, n), executeDaoProposal(id) },
@@ -23,14 +26,19 @@
 //                 {approvalJwt}), removeAdhesionMemberSafeBatch(space, member, reason) },
 //     gaiax: { registriesConfigured, registeredCredentials, registeredData,
 //              registerCredentialOnChain(hashKey, cid, encryption), registerCredentialsOnChain(hashKeys, cids, encs),
-//              deleteCredentialOnChain(hashKey), registerData(hashKey, text, isEncrypted), deleteData(hashKey) },
-//     storage: { storageConfigured, storageAddress, getKey(owner), getPem(owner), setPem(pem, did) } }
+//              deleteCredentialOnChain(hashKey), registerData(hashKey, text, isEncrypted), deleteData(hashKey),
+//              deleteCredentialsOnChain(hashKeys), registerDatasOnChain(hashKeys, texts, encrypted),
+//              deleteDatasOnChain(hashKeys), getCredentials(owner, hashKeys), getDatas(owner, hashKeys),
+//              getCredential(owner, h), getData(owner, h) },
+//     storage: { storageConfigured, storageAddress, getKey(owner), getPem(owner), setPem(pem, did), deletePem() } }
 //   `from` is his transfer source: 'metamask' (the extension wallet) or 'child' (the software wallet).
 //   submitAdhesionRequest(space, { adhesionJwt, agreementSha256? }): the VC-JWT is built and signed by
 //   P8 with the certificate key; agreementSha256 defaults to /config spaces.<space>.agreementSha256.
 //   A space whose authority is a contract (a Safe, J9 default) cannot approve in the app: no wallet
 //   that logs in is the authority, so isGovernanceAuthority() is false; authorityIsSafe(space) tells
 //   the view to offer the *SafeBatch() JSON for the Safe's Transaction Builder instead (§9 A8).
+//   An EIP-7702-delegated account (code 0xef0100 + address) is an EOA that signs in a wallet, not a
+//   Safe: adhesionSpaces[space].authorityCodeKind is 'eoa' | 'delegated' | 'contract' (J9).
 //   errors.config names configured addresses that cannot be used (wrong checksum): never thrown
 //   during render, the contract counts as not configured.
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -75,6 +83,25 @@ export function addressesOf(session) {
   return { main, child, identity };
 }
 
+/** 'eoa' (no code), 'delegated' (EIP-7702 delegation designator 0xef0100…, still an EOA) or 'contract'. */
+export function codeKindOf(code) {
+  if (typeof code !== 'string' || code === '0x' || code === '0x0' || code === '') return 'eoa';
+  return /^0xef0100/i.test(code) ? 'delegated' : 'contract';
+}
+
+/** At most this many eth_calls per relay batch request (src/api/rpc.js MAX_BATCH). */
+const CALLS_PER_BATCH = 20;
+
+/** The addresses the DAO view lists as members: space authorities, Approved/Removed applicants (lowercase, unique). */
+export function daoMemberAddresses(spaceEntries = [], requests = []) {
+  const out = new Set();
+  for (const [, s] of spaceEntries) if (s?.configured && s.authority) out.add(s.authority.toLowerCase());
+  for (const r of requests) {
+    if ((r.status === 'Approved' || r.status === 'Removed') && r.participantAddress) out.add(r.participantAddress.toLowerCase());
+  }
+  return [...out];
+}
+
 const settle = async (fn) => {
   try {
     return { ok: true, value: await fn() };
@@ -87,7 +114,7 @@ const settle = async (fn) => {
  * Reads everything the views show, for one configuration and one wallet. Pure (no React state):
  * used by the hook and by tests with a test transport. Each part fails on its own (errors[part]).
  */
-export async function loadChainData({ config, chainId, session, transport } = {}) {
+export async function loadChainData({ config, chainId, session, transport, now = Date.now() } = {}) {
   const id = chainId ?? defaultChainIdOf(config);
   const b = bindings(config, id, transport);
   const rpc = transport?.rpc ?? relayRpc;
@@ -115,13 +142,39 @@ export async function loadChainData({ config, chainId, session, transport } = {}
       const approved = identity ? await b.dataSpaceRegistry.isApproved(name, identity) : false;
       // A contract authority (a Safe) decides through its own UI (authorityIsSafe, *SafeBatch).
       const code = space.configured ? await rpc(id, 'eth_getCode', [space.authority, 'latest']) : '0x';
-      const authorityIsContract = typeof code === 'string' && code !== '0x' && code !== '0x0' && code !== '';
-      return [name, { ...space, approved, authorityIsContract }];
+      // An EIP-7702 delegation designator (0xef0100 + address) is an EOA that signs in a wallet (J9).
+      const authorityIsContract = typeof code === 'string' && code !== '0x' && code !== '0x0' && code !== '' && !/^0xef0100/i.test(code);
+      return [name, { ...space, approved, authorityIsContract, authorityCodeKind: codeKindOf(code) }];
     }))) : null,
     contracts.credentialRegistry && identity ? settle(() => b.gaiaxRegistries.listCredentials(identity)) : null,
     contracts.dataRegistry && identity ? settle(() => b.gaiaxRegistries.listData(identity)) : null
   ]);
   const opt = (part, r, fallback) => (r ? take(part, r, fallback) : fallback);
+  const daoProposals = opt('daoProposals', proposals, { proposals: [] }).proposals;
+  const adhesionRequests = opt('adhesionRequests', requests, { requests: [] }).requests;
+  const spaceEntries = opt('adhesionSpaces', spaces, []);
+
+  // DAO member balances (P7) and each open proposal's voting power at its snapshot (J6).
+  const members = contracts.dataSpaceDao ? daoMemberAddresses(spaceEntries, adhesionRequests) : [];
+  const me = lower(identity);
+  const open = contracts.dataSpaceDao && identity
+    ? daoProposals.filter((p) => p.votes?.[me] === undefined && Number(p.endTime) > now && p.created?.blockNumber != null)
+    : [];
+  const chunks = [];
+  for (let i = 0; i < open.length; i += CALLS_PER_BATCH) chunks.push(open.slice(i, i + CALLS_PER_BATCH));
+  const [memberBalances, snapshots] = await Promise.all([
+    members.length ? settle(() => b.dataSpaceDao.balancesOf(members)) : null,
+    Promise.all(chunks.map((chunk) => settle(() => b.dataSpaceDao.balancesAt(identity, chunk.map((p) => Number(p.created.blockNumber) - 1)))))
+  ]);
+  const daoBalances = memberBalances
+    ? Object.fromEntries(take('daoBalances', memberBalances, []).map((n, i) => [members[i], n]))
+    : {};
+  chunks.forEach((chunk, k) => {
+    const r = snapshots[k];
+    if (!r.ok) errors.daoSnapshotBalances = r.error;
+    chunk.forEach((p, i) => { p.snapshotBalance = r.ok ? r.value[i] : null; });
+  });
+
   return {
     chainId: id,
     contracts,
@@ -134,10 +187,11 @@ export async function loadChainData({ config, chainId, session, transport } = {}
     },
     usdcCheck: opt('usdcCheck', usdcCheck, null),
     daoInfo: opt('daoInfo', daoInfo, null),
-    daoProposals: opt('daoProposals', proposals, { proposals: [] }).proposals,
+    daoProposals,
     daoTokenBalance: opt('daoTokenBalance', tokenBalance, 0),
-    adhesionRequests: opt('adhesionRequests', requests, { requests: [] }).requests,
-    adhesionSpaces: Object.fromEntries(opt('adhesionSpaces', spaces, [])),
+    daoBalances,
+    adhesionRequests,
+    adhesionSpaces: Object.fromEntries(spaceEntries),
     registeredCredentials: opt('registeredCredentials', credentials, { records: [] }).records,
     registeredData: opt('registeredData', data, { records: [] }).records
   };
@@ -149,6 +203,7 @@ const EMPTY_DATA = Object.freeze({
   daoInfo: null,
   daoProposals: Object.freeze([]),
   daoTokenBalance: 0,
+  daoBalances: Object.freeze({}),
   adhesionRequests: Object.freeze([]),
   adhesionSpaces: Object.freeze({}),
   registeredCredentials: Object.freeze([]),
@@ -224,6 +279,7 @@ export function chainSliceValue({ config, chainId, session, data = EMPTY_DATA, l
     daoProposals: data.daoProposals,
     daoTokenBalance: data.daoTokenBalance,
     daoInfo: data.daoInfo,
+    daoBalances: data.daoBalances ?? {},
     /**
      * His create (title, options, durationSeconds). For Dao-mode spaces: kind 'Admission' with
      * target = requestId, kind 'Removal' with target = { space, member }; both last at least
@@ -329,7 +385,24 @@ export function chainSliceValue({ config, chainId, session, data = EMPTY_DATA, l
     deleteData: async (hashKey) => {
       need('dataRegistry', 'GaiaXDataRegistry');
       return dataTx(b.gaiaxRegistries.deleteDataTx(hashKey), 'DataDeleted');
-    }
+    },
+    // His batch writes and reads (P6): "Delete Selected", batch data registration, batch query.
+    deleteCredentialsOnChain: async (hashKeys) => {
+      need('credentialRegistry', 'GaiaXCredentialRegistry');
+      return credTx(b.gaiaxRegistries.deleteCredentialsTx(hashKeys), 'CredentialDeleted');
+    },
+    registerDatasOnChain: async (hashKeys, texts, encrypted) => {
+      need('dataRegistry', 'GaiaXDataRegistry');
+      return dataTx(b.gaiaxRegistries.registerDataBatchTx(hashKeys, texts, encrypted), 'DataRegistered');
+    },
+    deleteDatasOnChain: async (hashKeys) => {
+      need('dataRegistry', 'GaiaXDataRegistry');
+      return dataTx(b.gaiaxRegistries.deleteDataBatchTx(hashKeys), 'DataDeleted');
+    },
+    getCredentials: async (owner, hashKeys) => { need('credentialRegistry', 'GaiaXCredentialRegistry'); return b.gaiaxRegistries.getCredentials(owner, hashKeys); },
+    getDatas: async (owner, hashKeys) => { need('dataRegistry', 'GaiaXDataRegistry'); return b.gaiaxRegistries.getDatas(owner, hashKeys); },
+    getCredential: async (owner, h) => { need('credentialRegistry', 'GaiaXCredentialRegistry'); return b.gaiaxRegistries.getCredential(owner, h); },
+    getData: async (owner, h) => { need('dataRegistry', 'GaiaXDataRegistry'); return b.gaiaxRegistries.getData(owner, h); }
   };
 
   const storage = {
@@ -341,6 +414,11 @@ export function chainSliceValue({ config, chainId, session, data = EMPTY_DATA, l
     setPem: async (pem, did) => {
       need('credentialsStorage', 'CredentialsStorage');
       return after(send(b.credentialsStorage.setPemTx(pem, 'PLAIN', did)));
+    },
+    /** His "Delete from Blockchain" (C6): setPem('', '', '') overwrites the PEM record with empty values. */
+    deletePem: async () => {
+      need('credentialsStorage', 'CredentialsStorage');
+      return after(send(b.credentialsStorage.setPemTx('', '', '')));
     }
   };
 
@@ -365,13 +443,55 @@ export function chainSliceValue({ config, chainId, session, data = EMPTY_DATA, l
   };
 }
 
-// config and session are the slices this one may use (§3.2).
-export function useChainSlice({ config, session } = {}) {
+/**
+ * The hook's `send`: picks the account (his `from`, else the login identity's) and runs the write
+ * through runTx (TxConfirmModal, chain re-check, receipt + event). Exported so tests run this exact
+ * path with mocks (`accountsFor`, `runTxOptions` such as { allowedChainIds, rpc, pollMs }).
+ */
+export function makeSend(session, chainId, { accountsFor: accountsForFn = accountsFor, runTxOptions } = {}) {
+  return async (tx, { from, expectEvent } = {}) => {
+    const accounts = accountsForFn(session);
+    const account = pickAccount(accounts, { from, identity: session?.walletAddress });
+    if (!account) throw new Error('Connect a wallet first.');
+    return runTx({ account, chainId, to: tx.to, data: tx.data, value: tx.value, describe: tx.describe, expectEvent }, runTxOptions);
+  };
+}
+
+/**
+ * The pending refresh() calls of one hook: next() numbers a reload and returns the promise that
+ * release(n) settles once the load of generation n (or a later one) has finished.
+ */
+function reloadTracker() {
+  let last = 0;
+  let waiters = [];
+  return {
+    next() {
+      last += 1;
+      const generation = last;
+      const done = new Promise((resolve) => { waiters.push({ generation, resolve }); });
+      return { generation, done };
+    },
+    release(generation) {
+      const ready = waiters.filter((w) => w.generation <= generation);
+      waiters = waiters.filter((w) => w.generation > generation);
+      for (const w of ready) w.resolve();
+    },
+    releaseAll() {
+      const all = waiters;
+      waiters = [];
+      for (const w of all) w.resolve();
+    }
+  };
+}
+
+// config and session are the slices this one may use (§3.2). `transport` ({ rpc, rpcBatch }) replaces
+// the relay client in tests only.
+export function useChainSlice({ config, session, transport } = {}) {
   const chains = config?.chains;
   const chainId = config?.defaultChainId ?? 100;
   const spaces = config?.spaces;
   const cfg = useMemo(() => ({ defaultChainId: chainId, chains: chains ?? {}, spaces: spaces ?? {} }), [chainId, chains, spaces]);
-  const b = useMemo(() => bindings(cfg, chainId), [cfg, chainId]);
+  const b = useMemo(() => bindings(cfg, chainId, transport), [cfg, chainId, transport]);
 
   // The module-level bindings (src/contracts/index.js) follow the loaded configuration.
   useEffect(() => {
@@ -381,33 +501,45 @@ export function useChainSlice({ config, session } = {}) {
   const { main, child, identity } = addressesOf(session);
   const key = `${chainId}|${lower(main)}|${lower(child)}|${lower(identity)}|${JSON.stringify(contractsOf(cfg, chainId))}`;
   const anyConfigured = CONTRACT_KEYS.some((k) => contractAddress(cfg, chainId, k));
-  const [state, setState] = useState({ key: null, data: EMPTY_DATA, error: null });
+  // xDAI balances need no contract (I10): load whenever a contract or a wallet address is there;
+  // loadChainData skips each contract read whose address is null.
+  const shouldLoad = anyConfigured || Boolean(main || child || identity);
+  const [state, setState] = useState({ key: null, generation: 0, data: EMPTY_DATA, error: null });
   const [generation, setGeneration] = useState(0);
+  // refresh() promises waiting for the load of their generation (or a later one) to settle; only
+  // touched in effects and in refresh(), never read during render.
+  const [reloads] = useState(reloadTracker);
 
   useEffect(() => {
-    if (!anyConfigured) return undefined;
+    const release = () => reloads.release(generation);
+    if (!shouldLoad) {
+      release();
+      return undefined;
+    }
     let live = true;
     const sessionView = { walletAddress: identity, extensionAddress: main, softWallet: child ? { address: child } : null };
-    loadChainData({ config: cfg, chainId, session: sessionView }).then(
-      (data) => { if (live) setState({ key, data, error: null }); },
-      (err) => { if (live) setState({ key, data: EMPTY_DATA, error: err?.message || String(err) }); }
+    loadChainData({ config: cfg, chainId, session: sessionView, transport }).then(
+      (data) => { if (live) { setState({ key, generation, data, error: null }); release(); } },
+      (err) => { if (live) { setState({ key, generation, data: EMPTY_DATA, error: err?.message || String(err) }); release(); } }
     );
     return () => { live = false; };
-  }, [key, anyConfigured, cfg, chainId, identity, main, child, generation]);
+  }, [key, shouldLoad, cfg, chainId, identity, main, child, generation, transport, reloads]);
 
-  const refresh = useCallback(async () => {
-    setGeneration((g) => g + 1);
-  }, []);
+  // An unmounted slice releases every pending refresh().
+  useEffect(() => () => reloads.releaseAll(), [reloads]);
 
-  const send = useCallback(async (tx, { from, expectEvent } = {}) => {
-    const accounts = accountsFor(session);
-    const account = pickAccount(accounts, { from, identity: session?.walletAddress });
-    if (!account) throw new Error('Connect a wallet first.');
-    return runTx({ account, chainId, to: tx.to, data: tx.data, value: tx.value, describe: tx.describe, expectEvent });
-  }, [session, chainId]);
+  /** Reloads every read; settles (never rejects) once that reload has finished, with data or an error. */
+  const refresh = useCallback(() => {
+    const { generation: next, done } = reloads.next();
+    setGeneration(next);
+    return done;
+  }, [reloads]);
+
+  const send = useMemo(() => makeSend(session, chainId), [session, chainId]);
 
   const current = state.key === key ? state : { data: EMPTY_DATA, error: null };
-  const loading = anyConfigured && state.key !== key;
+  // True until the data of this key and of the last refresh() is in (his Refresh spinner, P5).
+  const loading = shouldLoad && (state.key !== key || state.generation !== generation);
   return useMemo(
     () => chainSliceValue({ config: cfg, chainId, session, data: current.data, loading, error: current.error, send, refresh, b }),
     [cfg, chainId, session, current.data, loading, current.error, send, refresh, b]

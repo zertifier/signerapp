@@ -22,3 +22,27 @@ export async function createDid(certChainPem) {
     headers: { 'Content-Type': 'application/x-pem-file', 'X-Consent': 'mydid-upload' }
   });
 }
+
+/**
+ * N-M3: does the DID mydid returned carry this certificate's public key? Its did.json is resolved and
+ * every verificationMethod publicKeyJwk compared with the certificate's. 'match' → shown as the
+ * alternative DID; 'mismatch' → "not matching this certificate, not used"; 'unchecked' → its did.json
+ * could not be read. Never stored, never used to sign (the caller keeps it in its own view state).
+ * @param {string} did the DID mydid returned
+ * @param {object|null} certPublicJwk the loaded certificate's public key
+ * @param {{ resolveDidDocument: (did: string) => Promise<object>, samePublicKey: (a: object, b: object) => boolean }} deps
+ * @returns {Promise<{ match: 'match'|'mismatch'|'unchecked', detail: string }>}
+ */
+export async function matchMydidDid(did, certPublicJwk, { resolveDidDocument, samePublicKey }) {
+  try {
+    if (typeof did !== 'string' || !/^did:web:/.test(did)) throw new Error('not a did:web');
+    if (!certPublicJwk) throw new Error('no certificate key to compare');
+    const doc = await resolveDidDocument(did);
+    const keys = (Array.isArray(doc?.verificationMethod) ? doc.verificationMethod : []).map(v => v?.publicKeyJwk).filter(Boolean);
+    return keys.some(k => samePublicKey(k, certPublicJwk))
+      ? { match: 'match', detail: "Its did.json carries this certificate's public key." }
+      : { match: 'mismatch', detail: "Its did.json does not carry this certificate's public key." };
+  } catch (err) {
+    return { match: 'unchecked', detail: `Its did.json could not be checked (${err.message}).` };
+  }
+}

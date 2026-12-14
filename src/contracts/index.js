@@ -39,7 +39,7 @@ export const dataSpaceRegistry = moduleBinding(dataSpaceRegistryModule,
 
 // DataSpaceDao (§5.3).
 export const dataSpaceDao = moduleBinding(dataSpaceDaoModule,
-  ['info', 'proposals', 'createProposalTx', 'voteTx', 'executeTx', 'balanceOf', 'transferTx', 'hasVoted', 'results', 'openAdmissionOf']);
+  ['info', 'proposals', 'createProposalTx', 'voteTx', 'executeTx', 'balanceOf', 'balanceAt', 'transferTx', 'hasVoted', 'results', 'openAdmissionOf']);
 
 // His GaiaXCredentialRegistry and GaiaXDataRegistry (D27).
 export const gaiaxRegistries = moduleBinding(gaiaxRegistriesModule, [

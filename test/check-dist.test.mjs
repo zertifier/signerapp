@@ -110,10 +110,14 @@ test('without the server configuration the build fails (the dynamic bans cannot 
   assert.ok(run(fixture({ serverConfig: null })).some(p => /server configuration not found/.test(p)));
 });
 
-test('REQUIRED_IN_BUNDLE is checked only when asked (CHECK_DIST_REQUIRED=1, wave 3)', () => {
+test('REQUIRED_IN_BUNDLE is checked by default (wave 3); only these fixtures turn it off', () => {
   const f = fixture();
   assert.deepEqual(run(f), []);
   assert.equal(run(f, { requireStrings: true }).length, REQUIRED_IN_BUNDLE.length);
+  const { requireStrings, ...defaults } = f.options;
+  assert.equal(requireStrings, false);
+  assert.equal(checkDist(f.dist, defaults).filter(p => p.startsWith('the bundle lacks')).length, REQUIRED_IN_BUNDLE.length,
+    'without the option every required string is checked');
   const all = fixture({ assets: { 'index-a.js': REQUIRED_IN_BUNDLE.map(s => JSON.stringify(s)).join(';') } });
   assert.deepEqual(run(all, { requireStrings: true }), []);
 });

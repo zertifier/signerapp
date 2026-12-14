@@ -69,18 +69,3 @@ a new export from a shared module) and say so in the request.
   `requiredChainId`; otherwise a "Wrong network" notice.
 - ethers: subpath imports only, never `BrowserProvider`, `JsonRpcProvider`, `getDefaultProvider`
   or `JsonRpcSigner` (D13); `test/forgery-paths.test.mjs` checks the source of `src/`.
-
-## Known gaps handed to wave-1/2 owners (todo tests that INT-B makes active)
-
-- **F1**: the gaiax slice still returns HEAD's SigningKeyCard state as `signingKey`, which holds
-  `privateKeyPem` once a key is loaded, so the PEM reaches the context value (I8). Removing
-  `privateKeyPem` from what `useGaiaxSlice()` returns (keep it inside the slice, sign through
-  `vault.getSigner()` or a `Signer` made from it, return only public fields) is part of F1's job.
-  Todo: `test/forgery-paths.test.mjs` "the context value carries no private key".
-- **P1** (and INT-B): the wave-0 "Continue without a wallet" entry (`enteredWithoutWallet` in
-  `App.jsx`, `AppContext.jsx`, `compat.js`, `LandingPage.jsx`) exists only so the HEAD tools stay
-  usable before the wallet login is back. D1/J15 keep the login gate: P1's restored landing page
-  has no such control, and INT-B removes the state. Todo: `test/ui/App.ui.test.mjs`.
-- **P3b** (and INT-B): `eslint.config.js` exempts `CertificateManagementView.jsx` from three rules
-  for HEAD's existing errors (wave 0 may not edit the file). P3b fixes the file and asks INT-B
-  (`.cr/P3b.md`) to delete the override. Todo: `test/forgery-paths.test.mjs`.

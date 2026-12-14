@@ -455,3 +455,38 @@ test('the Safe signer toggle is worded as a contract account and hidden for the 
   const self = textOf(renderWithApp(h(View, { initialSpaceId: 'empower-x', initialTab: 'governance' }), { ...ctx, walletAddress: AUTHORITY, isGovernanceAuthority: () => true }));
   assert.doesNotMatch(self, /I am a signer of the authority Safe/);
 });
+
+test('his Date column: the registry request / decision times when read, the block and the tx beside them; the block alone otherwise (INT-B)', async () => {
+  const requests = await decodedRequests();
+  const created = Date.UTC(2026, 11, 14, 9, 30, 0);
+  const decided = Date.UTC(2026, 11, 14, 11, 5, 0);
+  const dated = [
+    { ...requests[0], createdAt: created, decidedAt: decided },
+    { ...requests[1], createdAt: created + 60_000, decidedAt: null }
+  ];
+  const ctx = { registryConfigured: true, adhesionSpaces: { 'empower-x': SPACE }, isGovernanceAuthority: () => false, authorityIsSafe: () => false, walletAddress: ALICE };
+  const html = renderWithApp(h(View, { initialSpaceId: 'empower-x', initialTab: 'governance' }), { ...ctx, adhesionRequests: dated });
+  const text = textOf(html);
+  assert.match(html, /<th[^>]*>Date<\/th>/, 'his column header');
+  const created1 = new Date(created).toLocaleString();
+  const created2 = new Date(created + 60_000).toLocaleString();
+  assert.ok(text.includes(`${created1} Block #1001`), 'the request date, then the block');
+  assert.ok(text.includes(`${created2} Block #1003`));
+  assert.ok(text.includes(`Decided ${new Date(decided).toLocaleString()}`), 'the decision date where the decision is shown');
+  assert.equal((text.match(/Decided /g) || []).length, 1, 'no decision date for the pending request');
+  const row1 = html.slice(html.indexOf(created1), html.indexOf(created2));
+  const tx1 = dated[0].requested.transactionHash;
+  assert.ok(tx1 && row1.indexOf(tx1) > row1.indexOf('Block #1001'), 'the transaction (link) stays beside the block');
+
+  // Participant history: "Request #1 · <date> · block 1001".
+  const mine = textOf(renderWithApp(h(View, { initialSpaceId: 'empower-x', initialTab: 'participant' }), { ...ctx, adhesionRequests: dated }));
+  assert.ok(mine.includes(`Request #1 · ${created1} · block 1001`));
+
+  // Times not read (undefined, 0, NaN): his block column as before, no date, no "Decided".
+  const undated = [{ ...requests[0], createdAt: undefined, decidedAt: 0 }, { ...requests[1], createdAt: Number.NaN, decidedAt: null }];
+  const plainHtml = renderWithApp(h(View, { initialSpaceId: 'empower-x', initialTab: 'governance' }), { ...ctx, adhesionRequests: undated });
+  const plain = textOf(plainHtml);
+  assert.match(plainHtml, /<th[^>]*>Block<\/th>/);
+  assert.match(plain, /#1001/);
+  assert.doesNotMatch(plain, /Block #1001|Decided |Invalid Date/);
+});

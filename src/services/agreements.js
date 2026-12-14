@@ -10,6 +10,7 @@
 // split on "\n\n"); fetchAndVerify() re-hashes that text and fetches nothing. Whether the space can
 // be joined is decided by the on-chain registry (space enabled), not here.
 import PINNED from '../generated/agreements.json' with { type: 'json' };
+import { sha256Hex } from './crypto.js';
 
 export const AGREEMENT_SPACES = Object.freeze(Object.keys(PINNED.spaces));
 
@@ -46,14 +47,8 @@ export function agreementText(entry) {
   return typeof entry?.text === 'string' ? entry.text : (entry?.paragraphs || []).join('\n\n');
 }
 
-// Same output as §3.4 `sha256Hex` in crypto.js (F1). Kept local because F1's export was a stub when
-// F7 was built (§7.0: no import of another package's in-flight behaviour); .cr/F7.md asks INT-B to
-// make this a re-export of crypto.js `sha256Hex` once F1 has landed.
-export async function sha256HexOf(data) {
-  const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-}
+// Lowercase hex SHA-256 of a string's UTF-8 or of bytes: §3.4 `sha256Hex` of crypto.js (F1).
+export const sha256HexOf = sha256Hex;
 
 /**
  * Only same-origin paths of one file directly under /agreements/ (I5/§1.1 rule 6): never a scheme or

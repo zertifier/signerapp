@@ -67,6 +67,10 @@ function statusLook(status) {
 }
 
 // gx:adhesionTermsHash of a request's adhesion credential (the event's decoded JWT).
+// His Date column: the registry's request / decision time (getRequest createdAt / decidedAt, ms),
+// shown only when it was read; the block and the transaction stay beside it.
+const dateOf = (ms) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toLocaleString() : null);
+
 const termsHashOf = (req) => String(req?.adhesionVC?.payload?.credentialSubject?.['gx:adhesionTermsHash'] ?? '');
 
 export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setCurrentView }) {
@@ -732,7 +736,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                           <div>
                             <span style={styles.historySpaceName}>{NAME_OF[req.spaceName] || req.spaceName}</span>
-                            <span style={styles.historyTime}>{`Request #${req.id} · block ${req.requested?.blockNumber ?? '?'}`}</span>
+                            <span style={styles.historyTime}>{`Request #${req.id} · ${dateOf(req.createdAt) ? `${dateOf(req.createdAt)} · ` : ''}block ${req.requested?.blockNumber ?? '?'}`}</span>
                           </div>
                           <span style={{
                             ...styles.statusBadge,
@@ -895,7 +899,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     <tr>
                       <th style={styles.th}>Participant (DID)</th>
                       <th style={styles.th}>Data Space</th>
-                      <th style={styles.th}>Block</th>
+                      <th style={styles.th}>{spaceRequests.some(r => dateOf(r.createdAt)) ? 'Date' : 'Block'}</th>
                       <th style={styles.th}>Status</th>
                       <th style={styles.th}>Approval Actions</th>
                     </tr>
@@ -916,7 +920,14 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                           </span>
                         </td>
                         <td style={styles.td}>
-                          <span style={styles.tableTime}>{`#${req.requested?.blockNumber ?? '?'}`}</span>
+                          {dateOf(req.createdAt) ? (
+                            <>
+                              <span style={styles.tableTime}>{dateOf(req.createdAt)}</span>
+                              <span style={{ display: 'block', fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Block #${req.requested?.blockNumber ?? '?'}`}</span>
+                            </>
+                          ) : (
+                            <span style={styles.tableTime}>{`#${req.requested?.blockNumber ?? '?'}`}</span>
+                          )}
                           {req.requested?.transactionHash && (
                             <span style={{ display: 'block', fontSize: '0.66rem', maxWidth: '140px' }}>
                               <ExplorerLink chainId={chainId} tx={req.requested.transactionHash} />
@@ -933,6 +944,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.35rem' }}>
                             <CredentialCheckBadge check={checkOf(req)?.adhesion} label="adhesion" onRetry={recheck} />
                             <CredentialCheckBadge check={checkOf(req)?.approval} label="approval" onRetry={recheck} />
+                            {req.status !== 'Pending' && dateOf(req.decidedAt) && <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Decided ${dateOf(req.decidedAt)}`}</span>}
                             {req.reason && <span style={{ fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Reason: ${req.reason}`}</span>}
                           </div>
                         </td>

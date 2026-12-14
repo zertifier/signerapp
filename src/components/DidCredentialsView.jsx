@@ -8,6 +8,7 @@ import { ZERTIFIER_DANUBE_CREDENTIALS, buildDidWeb, didWebToDocumentUrl, generat
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
+  adhesionExtraFiles,
   checkComplianceCredential,
   computeValidity,
   credentialSetFiles,
@@ -22,7 +23,6 @@ import { resolvePublic, resolveDidDocument } from '../services/api';
 import { hostedFileStatus, mapWithConcurrency, MAX_CONCURRENT_REQUESTS } from '../services/rateLimit';
 import { celebrate } from '../services/confetti';
 import { verify } from '../api/verify';
-import { credentialsStorage } from '../contracts';
 import PublishModal from './common/PublishModal';
 import DomainSelector from './credentials/DomainSelector';
 import HostedFilesRow from './credentials/HostedFilesRow';
@@ -133,6 +133,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     generateCredentials,
     importNotaryCredential,
     loadPublishedCredentialSet,
+    markCredentialSetPublished,
     clearCredentials,
     walletAddress,
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
@@ -236,7 +237,6 @@ export default function DidCredentialsView({ setCurrentView }) {
   // the certificate chain and did:web:<domain>, "PLAIN" (nothing to encrypt). The record of the logged-in
   // wallet is read (getPem) to show whether one is stored; writing needs a click and the wallet's
   // confirmation (TxConfirmModal, I9).
-  const chainConfig = config?.config ?? null;
   const storageAddress = chainSlice?.contracts?.credentialsStorage ?? null;
   const pemKey = storageAddress && walletAddress ? `${chainId}|${storageAddress}|${walletAddress.toLowerCase()}` : null;
   const [pemRead, setPemRead] = useState({ key: null, record: null, error: null });
@@ -272,7 +272,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     if (!window.confirm('Write empty values over your fullchain.pem & DID record on Gnosis Chain? The earlier values stay readable in the chain\'s history.')) return;
     setPemAction('delete');
     try {
-      await chainSlice.sendTx(credentialsStorage.forChain({ config: chainConfig, chainId }).setPemTx('', '', ''));
+      await chainSlice.storage.deletePem();
       showTempStatus('Your fullchain.pem & DID record on Gnosis Chain was emptied (the earlier values stay in the chain\'s history).');
       setPemGeneration(g => g + 1);
     } catch (err) {
@@ -390,7 +390,14 @@ export default function DidCredentialsView({ setCurrentView }) {
     didDocument: credentialSetInfo?.didDocument,
     certPem: credentialSetInfo?.certPem || x509Cert?.content,
     jwts: setJwts,
-    clearingHouses
+    clearingHouses,
+    // D18: the wallet's signed Service Offerings (serviceOffering-<slug>.jwt, .vp.jwt,
+    // .compliance.jwt) go next to the set, in the ZIP and in PublishModal's list; D16: so do its
+    // signed adhesions (adhesion-<space>.jwt), served at the URL each one names as its id.
+    extraFiles: [
+      ...(slices?.so?.extraFiles ?? []),
+      ...adhesionExtraFiles(slices?.persist?.adhesions, { did: didWeb })
+    ]
   });
 
   // The did:pkh variants signed in this session, or those restored for this wallet (F5); in both cases
@@ -1120,7 +1127,7 @@ export default function DidCredentialsView({ setCurrentView }) {
           files={publishFiles}
           host={location?.domain}
           onClose={() => setShowPublish(false)}
-          onPublished={() => { if (location) checkHosting(location.baseUrl); }}
+          onPublished={(result) => { markCredentialSetPublished?.(result); if (location) checkHosting(location.baseUrl); }}
         />
       )}
     </div>

@@ -53,16 +53,23 @@ test('the override may set contracts, deployBlock and features only', function (
     }
 });
 
-test('vetted_ip refuses loopback and private addresses unless the harness switch is on (I13)', function () use ($srv) {
+test('vetted_ip refuses loopback and private addresses; the harness switch admits only a configured loopback literal (I13, §4.9)', function () use ($srv) {
     require_once $srv . '/signerapp-api/lib.php';
     restore_exception_handler();
     putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS');
     foreach (['127.0.0.1', '10.0.0.1', '::1', '169.254.169.254'] as $ip) {
         throws(UpstreamError::class, fn() => vetted_ip($ip));
+        throws(UpstreamError::class, fn() => vetted_ip($ip, true));
     }
     putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS=1');
-    eq('127.0.0.1', vetted_ip('127.0.0.1'));
+    // Switch on: only a caller passing a URL is_test_loopback_url() accepted (fetch_pinned with
+    // the harness's anvil upstream) gets a loopback address; every other caller is still refused.
+    eq('127.0.0.1', vetted_ip('127.0.0.1', true));
+    foreach (['127.0.0.1', '10.0.0.1', '::1', '169.254.169.254'] as $ip) {
+        throws(UpstreamError::class, fn() => vetted_ip($ip));
+    }
     putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS=true');
+    throws(UpstreamError::class, fn() => vetted_ip('127.0.0.1', true));
     throws(UpstreamError::class, fn() => vetted_ip('127.0.0.1'));
     putenv('SIGNERAPP_TEST_PRIVATE_UPSTREAMS');
 });

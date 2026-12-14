@@ -6,17 +6,18 @@
 // batch); refusals {"error": "<message>"} with 400/403/413/415/429/502/503. Both become RpcError:
 // `status` is the HTTP status, `code`/`data` the JSON-RPC error's (null for a refusal).
 
-import { createApiFetch } from '../services/rateLimit.js';
+import { apiFetch } from '../services/rateLimit.js';
 
 const RPC_URL = '/signerapp/api/rpc';
 export const MAX_BATCH = 20;
 
 /**
- * fetch() for the chain and config relays (also used by src/api/config.js): at most two requests in
- * flight (nginx's per-visitor limit) and a short "busy" 429 retried as its Retry-After says; a
- * longer 429 (the per-minute limits) comes back to the caller as an RpcError with status 429.
+ * fetch() for the chain and config relays (also used by src/api/config.js): the app-wide apiFetch of
+ * services/rateLimit.js, so with every other /signerapp/api/* request at most two are in flight
+ * (nginx's per-visitor limit) and a short "busy" 429 is retried as its Retry-After says; a longer
+ * 429 (the per-minute limits) comes back to the caller as an RpcError with status 429.
  */
-export const relayFetch = createApiFetch();
+export const relayFetch = apiFetch;
 
 /** A JSON-RPC error answered by the relay or its upstream. */
 export class RpcError extends Error {

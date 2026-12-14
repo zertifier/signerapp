@@ -27,19 +27,6 @@ export default defineConfig([
     },
   },
   {
-    // TODO(P3b, wave 2): remove this block. HEAD's CertificateManagementView.jsx has lint errors
-    // (an unused state and list, a useMemo the React Compiler cannot keep, a setState in an
-    // effect) that wave 0 may not fix because the file belongs to P3b (§7.6). P3b fixes the code
-    // when it restores the view and asks INT-B (.cr/P3b.md) to delete this block; INT-B deletes
-    // it in wave 3 at the latest (a todo in test/forgery-paths.test.mjs fails while it is here).
-    files: ['src/components/CertificateManagementView.jsx'],
-    rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^(React|isOrgDataExpanded|countries)$', caughtErrors: 'none' }],
-      'react-hooks/preserve-manual-memoization': 'off',
-      'react-hooks/set-state-in-effect': 'off',
-    },
-  },
-  {
     // Tests and their SSR helpers run in Node and export helpers, not components.
     files: ['test/**/*.{js,jsx}'],
     languageOptions: {

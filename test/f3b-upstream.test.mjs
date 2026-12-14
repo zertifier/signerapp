@@ -2,7 +2,7 @@
 // upstream answers of test/fixtures/f3b-upstream-cases.json, which test/php/f3b_upstream_test.php
 // sends through the PHP scripts to a real loopback upstream: both must give the same answers
 // (docs/RESTORE-SPEC.md §4.7). The upstream is a stubbed fetch with the router's fetchPinned()
-// rules (maxBytes refused, HEAD has no body, a cut or stalled body rejects); answerFor() is the
+// rules (above maxBytes refused, or cut with `truncate`; HEAD has no body; a cut or stalled body rejects); answerFor() is the
 // twin of test/php/f3b_upstream_router.php. Nothing here leaves the machine.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,8 +51,12 @@ function answerFor(upstream, req) {
   headers['content-type'] ??= a.json !== undefined || a.echo ? 'application/json' : 'text/plain; charset=utf-8';
   headers['content-length'] = String(Buffer.byteLength(body));
   const bytes = req.method === 'HEAD' ? Buffer.alloc(0) : Buffer.from(body);
-  if (bytes.length > req.maxBytes) throw new UpstreamError('upstream response too large');
-  return { status: a.status ?? 200, type: headers['content-type'], headers, body: bytes };
+  // fetchPinned(): a body above maxBytes is refused, or with `truncate` cut to its first maxBytes.
+  if (bytes.length > req.maxBytes) {
+    if (!req.truncate) throw new UpstreamError('upstream response too large');
+    return { status: a.status ?? 200, type: headers['content-type'], headers, body: bytes.subarray(0, req.maxBytes), truncated: true };
+  }
+  return { status: a.status ?? 200, type: headers['content-type'], headers, body: bytes, truncated: false };
 }
 
 /** {"$repeat": [s, n]} → s repeated n times. */

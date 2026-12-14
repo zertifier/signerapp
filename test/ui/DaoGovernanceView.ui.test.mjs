@@ -2,13 +2,20 @@
 // Proposals come from DAO events decoded by the real F6 binding (a recording transport stands in for
 // /signerapp/api/rpc), so the results the view prints are the decoded events, not view state.
 // Run with `npm run test:ui`.
-import { test } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import React from 'react';
 import { Interface } from 'ethers/abi';
 import * as ui from './.out/entry.js';
 import { bindings, admissionPayload, removalPayload } from '../../src/contracts/index.js';
+import { sha256Hex } from '../../src/contracts/common.js';
+import { buildAdhesionVc, decodeJwt } from '../../src/services/credentialSet.js';
+import { createVcJwtWith, generateDidDocument } from '../../src/services/crypto.js';
+import { signerFromPem } from '../../src/services/signer.js';
+import { getAgreement } from '../../src/services/agreements.js';
+import { makeKeyResolver } from '../../src/services/adhesionChecks.js';
+import { makeThrowawayCert } from '../helpers.mjs';
 
 const { components, renderWithApp, textOf } = ui;
 const h = React.createElement;
@@ -204,8 +211,8 @@ test('Admission / Removal votes (DAO-mode spaces): execute after end, zero-vote 
 
   // Pending DAO-mode requests: #7 has no open vote (its proposal was executed) → offer one; #8 is open.
   assert.match(text, /Adhesion requests awaiting a DAO vote \(2\)/);
-  assert.match(text, /#7 · REGENAG-X · 0xb0b0000000000000000000000000000000000002 · claimed DID did:web:bob\.example \(not verified here\) Propose Admission Vote/);
-  assert.match(text, /#8 · REGENAG-X · 0xd00d000000000000000000000000000000000004 · claimed DID did:web:dave\.example \(not verified here\) Admission vote open \(proposal #4\)/);
+  assert.match(text, /#7 · REGENAG-X · 0xb0b0000000000000000000000000000000000002 · claimed DID did:web:bob\.example verifying adhesion credential… Propose Admission Vote/);
+  assert.match(text, /#8 · REGENAG-X · 0xd00d000000000000000000000000000000000004 · claimed DID did:web:dave\.example verifying adhesion credential… Admission vote open \(proposal #4\)/);
   // The Authority-mode space never gets DAO admission controls.
   assert.doesNotMatch(text, /#6 · EMPOWER-X/);
 });
@@ -235,7 +242,7 @@ test('applicants lead with their address; the DID from their own adhesion VC is 
   // The configured authority DID (set on-chain by the registry owner) keeps his DID-first layout.
   assert.match(text, /did:web:authority\.example 0xa0700000000000000000000000000000000000a1 Space Creator/);
   // A participant: address first, then the claimed DID.
-  assert.match(text, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example \(claimed in the adhesion credential, not verified here\) Participant Member/);
+  assert.match(text, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example \(claimed in the adhesion credential; see the check beside it\) verifying adhesion credential… Participant Member/);
   assert.doesNotMatch(text, /(?<!Claimed DID: )did:web:carol\.example 0xca4/);
 });
 
@@ -255,6 +262,13 @@ test('J6: vote buttons follow the balance at the proposal snapshot, not the curr
   const unread = render(active({ walletAddress: CAROL, daoTokenBalance: 1, daoProposals: withSnapshot(null) }));
   assert.match(cardOf(unread, 'Remove Carol?'), /aria-label="Vote Remove"/);
   assert.match(textOf(cardOf(unread, 'Remove Carol?')), /could not be read; the contract checks it when you vote/);
+  // No snapshotBalance from the chain slice yet (undefined): the current balance decides, no claim about the snapshot.
+  const notYet = render(active({ walletAddress: CAROL, daoTokenBalance: 1, daoProposals: proposals }));
+  assert.ok(proposals.every((p) => p.snapshotBalance === undefined));
+  assert.match(cardOf(notYet, 'Remove Carol?'), /aria-label="Vote Remove"/);
+  assert.doesNotMatch(textOf(cardOf(notYet, 'Remove Carol?')), /could not be read|You held no DAO Token/);
+  const noToken = render(active({ walletAddress: CAROL, daoTokenBalance: 0, daoProposals: proposals }));
+  assert.doesNotMatch(cardOf(noToken, 'Remove Carol?'), /aria-label="Vote /);
 });
 
 test('executed results say what the contracts did (J19 burn rule, mintAmount)', async () => {
@@ -299,51 +313,35 @@ test('wrong network: the chain guard status line, before any form is filled', ()
   assert.doesNotMatch(right, /Wrong network/);
 });
 
-test('the configured DAO address comes from slices.chain.contracts when daoContractAddress is not mapped yet', () => {
+test('the DAO address is useApp().daoContractAddress only (compat.js), never read from slice internals', () => {
   const ctx = active();
-  delete ctx.daoContractAddress;
   const html = renderWithApp(h(View, { initialTab: 'members' }), {
     ...ctx, daoContractAddress: undefined,
     slices: { chain: { chainId: 100, contracts: { dataSpaceDao: DAO }, errors: {} } }
   });
   const text = textOf(html);
-  assert.match(text, /DAO Smart Contract Active/);
-  assert.ok(html.toLowerCase().includes(DAO.slice(0, 10)));
-  // No daoBalances in the context: the view reads them itself (after render), so none is invented.
-  assert.match(text, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example .*… NOT READ/);
+  assert.match(text, /DAO Smart Contract Not Active/);
+  assert.doesNotMatch(text, /DAO Smart Contract Active/);
+  const mapped = textOf(renderWithApp(h(View, { initialTab: 'members' }), { ...ctx, daoContractAddress: DAO }));
+  assert.match(mapped, /DAO Smart Contract Active/);
+  // No daoBalances in the context: nothing is read by the view and nothing is invented.
+  assert.match(mapped, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example .*… NOT READ/);
 });
 
-test('interim balance reader: balanceOf / balanceAt as eth_call through the relay batch, 20 per request, null on failure', async () => {
-  const read = View.readDaoBalances;
-  assert.equal(typeof read, 'function');
-  const requests = [];
-  const batch = async (chainId, calls) => {
-    requests.push({ chainId, calls });
-    return calls.map((c) => {
-      const parsed = iface.parseTransaction({ data: c.params[0].data });
-      assert.equal(c.method, 'eth_call');
-      assert.equal(c.params[0].to, DAO);
-      assert.equal(c.params[1], 'latest');
-      const n = parsed.name === 'balanceAt' ? (parsed.args[1] >= 1009n ? 0n : 1n) : 2n;
-      return iface.encodeFunctionResult(parsed.name, [n]);
-    });
-  };
-  const queries = Array.from({ length: 25 }, (_, i) => ({ key: `m${i}`, account: ALICE }));
-  queries.push({ key: 'snap-before', account: CAROL, block: 1000 }, { key: 'snap-after', account: CAROL, block: 1009 });
-  const out = await read({ chainId: 100, address: DAO, queries, batch });
-  assert.equal(requests.length, 2, '27 reads in 2 relay requests (≤ 20 each)');
-  assert.ok(requests.every((r) => r.chainId === 100 && r.calls.length <= 20));
-  assert.equal(out.m0, 2);
-  assert.equal(out.m24, 2);
-  assert.equal(out['snap-before'], 1);
-  assert.equal(out['snap-after'], 0);
-  const snap = iface.parseTransaction({ data: requests[1].calls.at(-1).params[0].data });
-  assert.equal(snap.name, 'balanceAt');
-  assert.equal(snap.args[0].toLowerCase(), CAROL);
-  assert.equal(snap.args[1], 1009n);
-
-  const failing = await read({ chainId: 100, address: DAO, queries: [{ key: 'x', account: ALICE }], batch: async () => { throw new Error('relay down'); } });
-  assert.deepEqual(failing, { x: null }, 'a failed read is null (shown as not read), never 0');
+test('balances and snapshot balances come only through the context (daoBalances, proposal.snapshotBalance); the view reads nothing', async () => {
+  assert.equal(View.readDaoBalances, undefined, 'the interim reader is gone');
+  const src = fs.readFileSync(new URL('../../src/components/DaoGovernanceView.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /rpcBatch|eth_call|balanceAt|encodeFunctionData|readDaoBalances|chain\.contracts\?\.dataSpaceDao/);
+  const proposals = await decodedProposals();
+  // A rendering with no reads possible: the balances are the ones given, keyed by lowercase address.
+  const daoBalances = { [AUTHORITY]: 0, [ALICE]: 1, [CAROL]: 2, [BOB]: 1 };
+  const text = textOf(render(active({ daoBalances, daoProposals: proposals }), { initialTab: 'members' }));
+  assert.match(text, /did:web:carol\.example .*Participant Member · REGENAG-X 2 DAO ACTIVE/);
+  // snapshotBalance per proposal decides the vote buttons (J6), whatever the current balance.
+  const withSnap = proposals.map((p) => (p.id === 5 ? { ...p, snapshotBalance: 0 } : p));
+  const card = cardOf(render(active({ walletAddress: CAROL, daoTokenBalance: 3, daoBalances, daoProposals: withSnap })), 'Remove Carol?');
+  assert.doesNotMatch(card, /aria-label="Vote /);
+  assert.match(textOf(card), /You held no DAO Token when this proposal opened \(block 1009\)/);
 });
 
 test('a removed member whose tokens were burned shows BURNED / REMOVED', () => {
@@ -375,4 +373,109 @@ test('icons are lucide SVGs, no FontAwesome classes', () => {
   const html = render(active());
   assert.match(html, /<svg[^>]*lucide/);
   assert.doesNotMatch(html, /class="[^"]*\bfa[sr]? fa-/);
+});
+
+// Applicant credentials (P7, N-A4): the adhesion VC-JWT behind a claimed DID is verified as the Data
+// Spaces view does it. Throwaway P-256 certificates (openssl, deleted after the run); no network.
+const certs = {
+  erin: makeThrowawayCert({ curve: 'P-256', sans: 'DNS:erin.example.test' }),
+  erinOther: makeThrowawayCert({ curve: 'P-256', sans: 'DNS:erin.example.test' }),
+  fay: makeThrowawayCert({ curve: 'P-256', sans: 'DNS:fay.example.test' })
+};
+after(() => { for (const c of Object.values(certs)) c.cleanup(); });
+
+test('applicant adhesion credential: verified, or "invalid credential (not counted)" beside the claimed DID; never in a title', async () => {
+  const agreement = getAgreement('empower-x');
+  const ERIN = '0xe41e000000000000000000000000000000000005';
+  const FAY = '0xfa70000000000000000000000000000000000006';
+  const spaces = {
+    ...SPACES,
+    'regenag-x': { ...SPACES['regenag-x'], agreementSha256: `0x${agreement.sha256}` }
+  };
+  const payload = (domain, address) => buildAdhesionVc({
+    domain, space: 'regenag-x', agreement: { url: agreement.url, sha256: agreement.sha256, title: agreement.title },
+    form: { spaceName: 'REGENAG-X', walletAddress: address, orgName: 'Test Org' }, did: `did:web:${domain}`, origin: 'https://empower-x.io'
+  });
+  const signWith = async (cert, p) => createVcJwtWith({ signer: await signerFromPem(cert.keyPem), certPem: cert.certPem, payload: p });
+  const record = (jwt) => {
+    const { header, payload: decoded } = decodeJwt(jwt);
+    return { jwt, header, payload: decoded, sha256: sha256Hex(jwt), sha256Matches: true };
+  };
+  // Erin signed with a key that is not the one in her did.json; Fay's credential is good.
+  const erinJwt = await signWith(certs.erinOther, payload('erin.example.test', ERIN));
+  const fayJwt = await signWith(certs.fay, payload('fay.example.test', FAY));
+  const requests = [
+    ...REQUESTS,
+    { id: 21, spaceName: 'regenag-x', participantAddress: ERIN, participantDid: 'did:web:erin.example.test', status: 'Pending', adhesionVC: record(erinJwt) },
+    { id: 22, spaceName: 'regenag-x', participantAddress: FAY, participantDid: 'did:web:fay.example.test', status: 'Approved', adhesionVC: record(fayJwt) }
+  ];
+  const published = { 'did:web:erin.example.test': certs.erin.certPem, 'did:web:fay.example.test': certs.fay.certPem };
+  const resolveKey = makeKeyResolver({
+    resolveDidDocument: async (did) => generateDidDocument(did, null, published[did]),
+    fetchText: async (url) => published[`did:web:${new URL(url).host}`]
+  });
+
+  // The view's own check (what its effect runs after the render) fills the session results.
+  const results = await View.checkClaims(requests.filter((r) => r.id >= 21), spaces, resolveKey);
+  assert.deepEqual(Object.values(results).map((r) => r.status).sort(), ['invalid', 'valid']);
+
+  const ctx = active({ adhesionRequests: requests, adhesionSpaces: spaces, daoBalances: { [FAY]: 1 } });
+  const proposalsText = textOf(render(ctx));
+  assert.match(proposalsText, /#21 · REGENAG-X · 0xe41e000000000000000000000000000000000005 · claimed DID did:web:erin\.example\.test adhesion credential: invalid credential \(not counted\) Propose Admission Vote/);
+  const membersText = textOf(render(ctx, { initialTab: 'members' }));
+  assert.match(membersText, /0xfa70000000000000000000000000000000000006 Claimed DID: did:web:fay\.example\.test \(claimed in the adhesion credential; see the check beside it\) adhesion credential verified Participant Member · REGENAG-X 1 DAO ACTIVE/);
+  assert.doesNotMatch(membersText, /did:web:fay\.example\.test[^·]*invalid credential/);
+  // I10: a checked DID is never also called "not verified here" (the badge says the result).
+  assert.doesNotMatch(membersText, /did:web:fay\.example\.test[^·]*not verified here/);
+  assert.doesNotMatch(proposalsText, /did:web:erin\.example\.test \(not verified here\)/);
+
+  // A JWT that names another wallet than the one that sent it fails before any key is fetched.
+  const replayed = { id: 23, spaceName: 'regenag-x', participantAddress: BOB, participantDid: 'did:web:fay.example.test', status: 'Pending', adhesionVC: record(fayJwt) };
+  const [bad] = Object.values(await View.checkClaims([replayed], spaces, async () => { throw new Error('no key fetch expected'); }));
+  assert.equal(bad.status, 'invalid');
+  assert.match(bad.error, /signed for 0xfa70/);
+
+  // The DID is never put in a proposal title prefilled from these rows.
+  const src = fs.readFileSync(new URL('../../src/components/DaoGovernanceView.jsx', import.meta.url), 'utf8');
+  for (const title of src.matchAll(/openCreateModal\([^)]*`([^`]*)`\)/g)) assert.doesNotMatch(title[1], /participantDid|member\.did/);
+});
+
+test('D30: ENS off by default → his column reads "Member / DID", no lookup; on → "Member / ENS" with an opt-in "Look up ENS name"', async () => {
+  const daoBalances = { [AUTHORITY]: 0, [ALICE]: 1, [CAROL]: 1, [BOB]: 1 };
+  const calls = [];
+  const lookupEnsName = async (address) => { calls.push(address); return 'carol.eth'; };
+  const off = textOf(render(active({ daoBalances, ensLookupAvailable: false, lookupEnsName }), { initialTab: 'members' }));
+  assert.match(off, /Member \/ DID/);
+  assert.doesNotMatch(off, /ENS/);
+  const on = textOf(render(active({ daoBalances, ensLookupAvailable: true, lookupEnsName }), { initialTab: 'members' }));
+  assert.match(on, /Member \/ ENS/);
+  assert.equal(on.match(/Look up ENS name/g)?.length, 4, 'one opt-in link per member');
+  assert.deepEqual(calls, [], 'nothing is looked up on render');
+
+  // A click looks up that member only (replayed during the server render, as in Header.ui.test.mjs).
+  const find = (node, pred) => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) { for (const n of node) { const r = find(n, pred); if (r) return r; } return null; }
+    if (!node.props) return null;
+    if (pred(node)) return node;
+    return find(node.props.children, pred);
+  };
+  let clicked = false;
+  function Driver() {
+    const tree = View({ initialTab: 'members' });
+    if (!clicked) {
+      clicked = true;
+      const rows = [];
+      const collect = (n) => { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) return n.forEach(collect); if (n.type === 'tr' && n.key) rows.push(n); if (n.props) collect(n.props.children); };
+      collect(tree);
+      const carolRow = rows.find((r) => String(r.key).toLowerCase() === CAROL);
+      assert.ok(carolRow, 'Carol\'s row');
+      find(carolRow, (e) => e.type === 'button' && /Look up ENS name/.test(String(e.props.children))).props.onClick();
+    }
+    return tree;
+  }
+  const clickedText = textOf(renderWithApp(h(Driver), active({ daoBalances, ensLookupAvailable: true, lookupEnsName })));
+  assert.deepEqual(calls, [CAROL]);
+  assert.match(clickedText, /Looking up ENS name…/);
+  assert.equal(clickedText.match(/Look up ENS name/g)?.length, 3);
 });

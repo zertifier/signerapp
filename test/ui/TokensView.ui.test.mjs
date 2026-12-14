@@ -158,6 +158,15 @@ test('an unusable configured address (errors.config) and a chain with no contrac
     chain: { configured: false, contracts: { usdc: null }, usdcCheck: null } }));
   assert.match(none, /Balances not read: this server configures no contract on chain 100\./);
   assert.doesNotMatch(textOf(render()), /Balances not read|Server configuration/);
+  // No contract, but the slice did read the xDAI balances (a wallet is there): no "not read" banner.
+  const read = textOf(render({ xDaiBalance: '0.5', childXDaiBalance: null, usdcBalance: null, childUsdcBalance: null,
+    chain: { configured: false, contracts: { usdc: null }, usdcCheck: null } }));
+  assert.doesNotMatch(read, /Balances not read/);
+  // No contract and the xDAI reads failed: the real error, never "no contract" as the cause (I10).
+  const failed = textOf(render({ xDaiBalance: null, childXDaiBalance: null, usdcBalance: null, childUsdcBalance: null,
+    chain: { configured: false, contracts: { usdc: null }, usdcCheck: null, errors: { xDaiBalance: 'relay answered 429' } } }));
+  assert.doesNotMatch(failed, /this server configures no contract/);
+  assert.match(failed, /xDAI balance not read: relay answered 429\./);
 });
 
 test('his transfer form → transferPlan → transferXdai / transferUsdc(to, amount, source)', async () => {
@@ -288,4 +297,125 @@ test('transfer modal: while submitting, his wallet message and every control dis
   assert.ok(buttons(html).filter(x => x.text !== 'MetaMask').every(x => x.disabled));
   const child = textOf(modal({ status: 'submitting', amount: '1', source: 'child', dest: 'metamask' }));
   assert.match(child, /Generating & signing transaction\.\.\./);
+});
+
+// D11 (INT-B review): after a MetaMask/Trezor login the landing page is gone, so the Tokens page
+// offers "Add child wallet"; the session slice keeps the extension identity and adds the software
+// wallet as its child (reduceSoftwareLogin), and his Child Wallet cards and transfers then appear.
+const AddChildWallet = components['tokens/AddChildWallet.jsx'].default;
+const { reduceExtensionLogin, reduceSoftwareLogin, EMPTY_SESSION } = await import('../../src/context/slices/session.js');
+
+function find(node, pred) {
+  if (node === null || node === undefined || typeof node === 'boolean') return null;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const r = find(n, pred);
+      if (r) return r;
+    }
+    return null;
+  }
+  if (typeof node !== 'object' || !node.props) return null;
+  if (pred(node)) return node;
+  return find(node.props.children, pred);
+}
+/** Renders `Component` and replays one step per render pass (see LandingPage.ui.test.mjs). */
+function drive(Component, steps, overrides) {
+  const queue = steps.map((act) => ({ act, done: false }));
+  function Driver() {
+    const tree = Component({});
+    const next = queue.find((s) => !s.done);
+    if (next) {
+      next.done = true;
+      next.act(tree);
+    }
+    return tree;
+  }
+  return renderWithApp(h(Driver), overrides);
+}
+const byId = (tree, id) => {
+  const el = find(tree, (e) => e.props.id === id);
+  assert.ok(el, `#${id}`);
+  return el;
+};
+const click = (id) => (tree) => byId(tree, id).props.onClick({ preventDefault() {} });
+const change = (id, target) => (tree) => byId(tree, id).props.onChange({ target });
+const formOf = (tree) => find(tree, (e) => e.type === 'form');
+
+test('D11: browser-wallet login without a child → "Add child wallet"; software-only or both → no button', () => {
+  const extOnly = textOf(render({ childWalletAddress: null, childXDaiBalance: null, childUsdcBalance: null }));
+  assert.match(extOnly, /Child Wallet Address No child wallet open in this session Add child wallet/);
+  assert.doesNotMatch(extOnly, /Child Wallet 0x/);
+  assert.doesNotMatch(textOf(render()), /Add child wallet/);
+  assert.doesNotMatch(textOf(render({ walletAddress: CHILD, session: { extensionAddress: null } })), /Add child wallet/);
+});
+
+test('D11: a MetaMask login adds a keystore as child wallet, then his Child Wallet cards and transfers appear', async () => {
+  const calls = [];
+  const json = JSON.stringify({ version: 3, address: CHILD.slice(2), crypto: {} });
+  const prevReader = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsText(file) { this.onload({ target: { result: file.content } }); }
+  };
+  try {
+    const overrides = {
+      walletType: 'metamask',
+      connectWallet: async (kind, options) => { calls.push({ kind, options }); return { address: CHILD }; }
+    };
+    drive(AddChildWallet, [
+      click('btn-add-child-wallet'),
+      change('child-keystore-file', { files: [{ name: 'UTC--child.json', content: json }] }),
+      change('child-keystore-password', { value: 'throwaway-test-pass' }),
+      (tree) => formOf(tree).props.onSubmit({ preventDefault() {} })
+    ], overrides);
+  } finally {
+    globalThis.FileReader = prevReader;
+  }
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(calls, [{ kind: 'keystore', options: { json, password: 'throwaway-test-pass' } }]);
+
+  // The session slice: the MetaMask identity stays, the keystore wallet is its child.
+  const provider = { request: async () => null, on() {}, removeListener() {} };
+  const mm = reduceExtensionLogin(EMPTY_SESSION, 'metamask',
+    { provider, providerInfo: null, extensionAddress: MAIN, extensionChainId: 100 }, null).state;
+  const after = reduceSoftwareLogin(mm, 'keystore', CHILD);
+  assert.equal(after.state, mm);
+  assert.equal(after.lockSoftWallet, false);
+
+  // His page with that session: both addresses, both grids, four Transfer buttons, no "Add".
+  const html = render({ walletAddress: MAIN, walletType: 'metamask', childWalletAddress: CHILD });
+  const text = textOf(html);
+  assert.match(text, /Child Wallet Address/);
+  assert.match(text, new RegExp(`Child Wallet ${CHILD}`));
+  assert.doesNotMatch(text, /Add child wallet/);
+  assert.equal(buttons(html).filter(b => b.text === 'Transfer').length, 4);
+});
+
+test('D11: add child wallet → no file or password → said, nothing connected; passkey unlock goes through the vault', async () => {
+  const calls = [];
+  const connectWallet = async (kind, options) => { calls.push({ kind, options }); return { address: CHILD }; };
+  const panel = textOf(drive(AddChildWallet, [click('btn-add-child-wallet')], { connectWallet }));
+  assert.match(panel, /Keystore file .*Unlock keystore as child wallet/);
+  assert.match(panel, /Nothing is signed to open it/);
+  const missing = textOf(drive(AddChildWallet, [click('btn-add-child-wallet'), (tree) => formOf(tree).props.onSubmit({ preventDefault() {} })], { connectWallet }));
+  assert.match(missing, /Please select your KEYSTORE file\./);
+  assert.equal(calls.length, 0);
+
+  // No passkey support in this browser → no passkey option; with a passkey wallet → unlock it.
+  assert.doesNotMatch(textOf(drive(AddChildWallet, [click('btn-add-child-wallet')], { connectWallet, prfAvailable: false })), /passkey/i);
+  const logins = [];
+  const passkeyLogin = async (opts) => { logins.push({ kind: opts.kind, confirmed: await opts.confirmCreate() }); return { address: CHILD }; };
+  drive(AddChildWallet, [click('btn-add-child-wallet'), click('btn-child-passkey')],
+    { connectWallet, prfAvailable: true, passkeyWallets: [{ credentialId: 'c1', attachment: 'platform' }], passkeyLogin });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].kind, 'passkey');
+  await calls[0].options.unlock({});
+  assert.deepEqual(logins, [{ kind: 'passkey', confirmed: true }]);
+
+  // No passkey wallet yet: creating one needs his notice ticked first.
+  calls.length = 0;
+  const unticked = textOf(drive(AddChildWallet, [click('btn-add-child-wallet'), click('btn-child-passkey')],
+    { connectWallet, prfAvailable: true, passkeyWallets: [], passkeyLogin }));
+  assert.match(unticked, /Tick the notice above to create a passkey wallet in this browser\./);
+  assert.equal(calls.length, 0);
 });

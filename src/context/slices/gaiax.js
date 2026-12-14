@@ -10,7 +10,7 @@
 // from vault.getSigner(). The returned `signingKey` (the SigningKeyCard key, source 'tab') and
 // `activeSigningKey` (the key signing uses: the vault's first) hold public fields only; signing goes
 // through createVcJwtWith (certificate match, own did:web issuer, post-sign verification).
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   loadCertificateChain,
   parseCertificate,
@@ -135,7 +135,6 @@ const signerFitsCertificate = (signer, cert) => Boolean(signer && cert?.publicKe
 
 // session and vault are the slices this one may use (§3.2); vault.getSigner() is the vault's key.
 export function useGaiaxSlice({ session, vault } = {}) {
-  void session;
   useEffect(removeLegacyStorage, []);
 
   // Organisation data, filled from the certificate and editable.
@@ -259,6 +258,30 @@ export function useGaiaxSlice({ session, vault } = {}) {
     if (own && own !== vault?.getSigner?.()) clearSigner(own);
     setSigningKey(null);
   }, [signingKey, vault]);
+
+  // F4/I8: the SigningKeyCard key does not outlive the wallet session. When the wallet address
+  // changes from a logged-in one (logout, or a switch to another wallet) the tab key is forgotten
+  // (dropTabKey: wiped unless the vault holds that same Signer). A login (none -> address) keeps it.
+  // Nothing is signed here (N-S3).
+  const sessionWallet = session?.walletAddress ? String(session.walletAddress).toLowerCase() : null;
+  const previousWallet = useRef(sessionWallet);
+  useEffect(() => {
+    const before = previousWallet.current;
+    previousWallet.current = sessionWallet;
+    if (before && before !== sessionWallet) dropTabKey();
+  }, [sessionWallet, dropTabKey]);
+
+  // When the vault held the tab key's own Signer (keepKeyInVault, or vault.loadSigner of
+  // getCertificateSigner()) and drops it (vault.clearKey() wipes it), the tab key is gone too: only
+  // this slice's reference is dropped (the vault already called clearSigner on it).
+  const previousVaultSigner = useRef(vaultSigner);
+  useEffect(() => {
+    const before = previousVaultSigner.current;
+    previousVaultSigner.current = vaultSigner;
+    if (before && !vaultSigner && before === signingKey?.signer) {
+      setSigningKey(null);
+    }
+  }, [vaultSigner, signingKey]);
 
   const [clearingHouses] = useState(CLEARING_HOUSES);
   const [selectedCH, setSelectedCH] = useState(CLEARING_HOUSES[0]?.id);
@@ -544,6 +567,39 @@ export function useGaiaxSlice({ session, vault } = {}) {
     setIsCredentialsSigned(true);
   }, []);
 
+  // P6 (D27): PublishModal's onPublished({ host, results, checks, set }) for the set shown now. It
+  // is marked published (with the bytes that were read back, as loadPublishedCredentialSet keeps
+  // them) only when every read-back check passed (verifyPublished: served byte for byte as
+  // uploaded), the four JWT files are among them, the host is this set's domain, and the published
+  // set that verified (fetchPublishedCredentialSet) holds exactly the JWTs shown here. A legacy or a
+  // restored set is never marked. No fetch, no signing (N-S3). Returns whether the set is marked.
+  const markCredentialSetPublished = useCallback((result) => {
+    const info = credentialSetInfo;
+    if (!info || info.legacy || info.restored) return false;
+    if (info.published) return true;
+    const { host, checks, set } = result || {};
+    const domain = normalizeDomain(host);
+    if (!domain || buildDidWeb(domain) !== info.did || credentialSetLocation(domain).baseUrl !== info.baseUrl) return false;
+    if (!Array.isArray(checks) || checks.length === 0 || !checks.every(c => c?.ok === true)) return false;
+    const shown = {
+      legalPerson: legalPersonVC?._jwt?.jwt,
+      termsAndConditions: issuerTermsVC?._jwt?.jwt,
+      legalRegistrationNumber: notaryVC?._jwt?.jwt,
+      verifiablePresentation: presentationVP?._jwt?.jwt
+    };
+    for (const [name, jwt] of Object.entries(shown)) {
+      if (!jwt || !checks.some(c => c.name === `${name}.jwt`)) return false;
+      if (typeof set?.jwts?.[name] !== 'string' || set.jwts[name].trim() !== jwt.trim()) return false;
+    }
+    const publishedJwts = Object.freeze({
+      ...Object.fromEntries(Object.keys(shown).map(name => [name, set.jwts[name].trim()])),
+      compliance: set.compliance ?? null
+    });
+    // Only the set this check was made for: a set replaced meanwhile is left as it is.
+    setCredentialSetInfo(prev => (prev === info ? { ...prev, published: true, publishedJwts } : prev));
+    return true;
+  }, [credentialSetInfo, legalPersonVC, issuerTermsVC, notaryVC, presentationVP]);
+
   const clearCredentials = () => {
     dropCredentials();
     setCredentialError(null);
@@ -603,6 +659,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
     importNotaryCredential,
     loadPublishedCredentialSet,
     restoreCredentialSet,
+    markCredentialSetPublished,
     clearCredentials
   };
 }

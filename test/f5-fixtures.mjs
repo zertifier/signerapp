@@ -15,7 +15,7 @@ import {
   verifyNotaryCredential,
   buildServiceOfferingVp
 } from '../src/services/credentialSet.js';
-import { WEB3_DOMAIN, buildBlob, serializeBlob } from '../src/persistence/publicStore.js';
+import { WEB3_DOMAIN, buildBlob, serializeBlob, web3CredentialFrom } from '../src/persistence/publicStore.js';
 import { NOW, makeThrowawayCert, makeThrowawayNotary } from './helpers.mjs';
 
 export { NOW };
@@ -101,18 +101,15 @@ export const soVp = signSoVp('weather-api', soVc);
 export const soCompliance = signSoCompliance('weather-api', soVc);
 export const adhesionJwt = signOwn({ id: `${location.baseUrl}adhesion-empower-x.jwt`, type: ['VerifiableCredential', 'gx:DataSpaceAdhesionContract'] });
 
-// The wallet (throwaway) and a did:pkh web3 variant it signed (D26).
+// The wallet (throwaway) and a did:pkh web3 variant it signed (D26): the wallet's copy of the set's
+// LegalPerson, as the extras slice makes it (a variant that copies no saved set is never kept).
 export const wallet = Wallet.createRandom();
 export const address = wallet.address.toLowerCase();
 const sha256Hex = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 const WEB3_TYPES = { Credential: [{ name: 'credentialId', type: 'string' }, { name: 'credentialSha256', type: 'string' }, { name: 'issuerDid', type: 'string' }] };
 export async function web3Variant(signer = wallet, credentialOverrides = {}) {
   const credential = {
-    '@context': ['https://www.w3.org/ns/credentials/v2'],
-    id: `${location.baseUrl}legalPerson.jwt#web3`,
-    type: ['VerifiableCredential'],
-    issuer: `did:pkh:eip155:100:${wallet.address}`,
-    credentialSubject: { id: `${location.baseUrl}legalPerson.jwt#cs` },
+    ...web3CredentialFrom(set.legalPerson.jwt, 'legalPerson', `did:pkh:eip155:100:${wallet.address}`),
     ...credentialOverrides
   };
   const message = { credentialId: credential.id, credentialSha256: sha256Hex(canonicalJson(credential)), issuerDid: credential.issuer };

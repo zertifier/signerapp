@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/lib.php';
 require __DIR__ . '/lib-config.php';
+require_once __DIR__ . '/lib-jws.php'; // publish_sftp_supported(); declares functions, constants and PublishError only
 
 require_method('GET');
 require_same_origin();
@@ -37,7 +38,9 @@ exit;
  * five feature flags always present as booleans, gasRequest.mailto a string or
  * null, and every object-valued field an object in JSON even when empty
  * (json_decode(..., true) turns {} into [], which would go out as []).
- * signerapp/dev/api/config.mjs does the same.
+ * signerapp/dev/api/config.mjs does the same. publish.sftp is true only when
+ * this PHP can also do it (publish_sftp_supported(), as publish.php checks), so
+ * the app never offers an SFTP upload that would fail with 400.
  */
 function config_public_view(array $public): array {
     $flags = is_array($public['features'] ?? null) ? $public['features'] : [];
@@ -62,6 +65,9 @@ function config_public_view(array $public): array {
         $chains[(string)$id] = $chain;
     }
     $public['chains'] = (object)$chains;
+    if (is_array($public['publish'] ?? null)) {
+        $public['publish']['sftp'] = ($public['publish']['sftp'] ?? false) === true && publish_sftp_supported();
+    }
     foreach (['spaces', 'publish'] as $k) {
         $public[$k] = (object)(is_array($public[$k] ?? null) ? $public[$k] : []);
     }

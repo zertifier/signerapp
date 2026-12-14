@@ -3,13 +3,13 @@
 // notaries, Clearing Houses or other domains' did.json directly (no CORS), so
 // every such request goes through here. Allowlists live in ../../endpoints.json.
 import { didWebToDocumentUrl } from './crypto.js';
-import { createApiFetch, retryAfterMs } from './rateLimit.js';
+import { apiFetch, retryAfterMs } from './rateLimit.js';
 
 export const API_BASE = '/signerapp/api';
 
-// Every backend request goes through this: at most two in flight (nginx's per-visitor limit),
-// and a short 429 is retried as its Retry-After says (see rateLimit.js).
-const apiFetch = createApiFetch();
+// Every backend request goes through the app-wide apiFetch: at most two in flight (nginx's
+// per-visitor limit, shared with the relays), and a short 429 is retried as its Retry-After says
+// (see rateLimit.js).
 
 async function readResponse(res) {
   // The backend never answers HTML; an HTML page means /signerapp/api is not served here

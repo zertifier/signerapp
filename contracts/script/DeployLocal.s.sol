@@ -37,7 +37,9 @@ contract DeployLocal is Script {
     function run() external {
         require(isLocalChain(block.chainid, block.number), "DeployLocal is for a fresh anvil only");
         string memory out = vm.envOr("DEPLOY_OUT", string("deployments/local.json"));
-        uint256 deployBlock = block.number;
+        // The first broadcast transaction lands in the next block at the earliest (DEPLOY-CONTRACTS.md:
+        // deployBlock is the block of the first receipt), so no log of these contracts is older.
+        uint256 deployBlock = block.number + 1;
 
         vm.startBroadcast();
         Deployed memory d = _deploy(msg.sender);

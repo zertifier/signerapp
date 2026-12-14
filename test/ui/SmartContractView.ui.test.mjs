@@ -352,43 +352,55 @@ test('data registry: your own published JWT is sent as text; a set loaded withou
   assert.match(rules.dataProblem(unpublished), /Publish it first/);
 });
 
-test('data registry batch: registerDatas built by F6 and sent through the chain slice (runTx)', async () => {
-  const sent = [];
-  const ctx = chainCtx({ chain: { sendTx: (tx, opts) => { sent.push([tx, opts]); return never(); } } });
+test('data registry batch: the chain slice\'s registerDatasOnChain(keys, texts, encrypted) (runTx in the slice)', async () => {
+  const calls = [];
+  const ctx = chainCtx({ chain: { gaiax: { registerDatasOnChain: (keys, texts, enc) => { calls.push([keys, texts, enc]); return never(); } } } });
   drive({ initialContract: 'data', initialTab: 'registry', initialWriteMode: 'batch' }, [
     chooseJwt('tc'), tick('public-batch'), submitForm(0)
   ], ctx);
   await flush();
-  assert.equal(sent.length, 1);
-  const [tx, opts] = sent[0];
-  assert.equal(tx.to.toLowerCase(), DATA);
-  assert.match(tx.describe.fn, /^registerDatas\(/);
-  assert.equal(opts.expectEvent.name, 'DataRegistered');
+  assert.deepEqual(calls, [[[sha(TC_JWT)], [TC_JWT], [false]]]);
 });
 
 const records = (n) => Array.from({ length: n }, (_, i) => ({
   hashKey: `0x${(i + 1).toString(16).padStart(64, '0')}`, ipfsCID: LP_URL, encryption: 1, blockNumber: 7
 }));
 
-test('Delete Selected: deleteCredentials of the selected keys through the chain slice', async () => {
-  const sent = [];
-  const ctx = chainCtx({ records: { credentials: records(2) }, chain: { sendTx: (tx, opts) => { sent.push([tx, opts]); return never(); } } });
+test('Delete Selected: the chain slice\'s deleteCredentialsOnChain(selected keys)', async () => {
+  const calls = [];
+  const ctx = chainCtx({ records: { credentials: records(2) }, chain: { gaiax: { deleteCredentialsOnChain: (keys) => { calls.push(keys); return never(); } } } });
   drive({ initialTab: 'registry' }, [selectAll, clickButton('Delete Selected')], ctx);
   await flush();
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0][0].to.toLowerCase(), CRED);
-  assert.match(sent[0][0].describe.fn, /^deleteCredentials\(/);
-  assert.deepEqual(sent[0][0].describe.args[0].value.map((k) => k.toLowerCase()), records(2).map((r) => r.hashKey));
-  assert.equal(sent[0][1].expectEvent.name, 'CredentialDeleted');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].map((k) => k.toLowerCase()), records(2).map((r) => r.hashKey));
+});
+
+test('Delete Selected on the data registry: the chain slice\'s deleteDatasOnChain(selected keys)', async () => {
+  const calls = [];
+  const data = records(2).map(({ hashKey, blockNumber }) => ({ hashKey, data: TC_JWT, isEncrypted: false, blockNumber }));
+  const ctx = chainCtx({ records: { data }, chain: { gaiax: { deleteDatasOnChain: (keys) => { calls.push(keys); return never(); } } } });
+  drive({ initialContract: 'data', initialTab: 'registry' }, [selectAll, clickButton('Delete Selected')], ctx);
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].map((k) => k.toLowerCase()), records(2).map((r) => r.hashKey));
 });
 
 test('Delete Selected above 50 records is refused before anything is sent', async () => {
   const sent = [];
-  const ctx = chainCtx({ records: { credentials: records(51) }, chain: { sendTx: (tx) => { sent.push(tx); return never(); } } });
+  const ctx = chainCtx({ records: { credentials: records(51) }, chain: { gaiax: { deleteCredentialsOnChain: (keys) => { sent.push(keys); return never(); } } } });
   const html = drive({ initialTab: 'registry' }, [selectAll, clickButton('Delete Selected')], ctx);
   await flush();
   assert.deepEqual(sent, []);
   assert.match(textOf(html), /Select at most 50 records per transaction\./);
+});
+
+test('without the chain slice\'s gaiax functions nothing is sent: the view never builds or sends a transaction itself', async () => {
+  const sent = [];
+  const ctx = chainCtx({ records: { credentials: records(2) }, chain: { sendTx: (tx) => { sent.push(tx); return never(); } } });
+  const html = drive({ initialTab: 'registry' }, [selectAll, clickButton('Delete Selected')], ctx);
+  await flush();
+  assert.deepEqual(sent, [], 'no chainSlice.sendTx fallback');
+  assert.ok(html);
 });
 
 test('single delete: the record is read first; a missing one is not deleted', async () => {

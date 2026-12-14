@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FileCode, Database, Trash2, Plus, Copy, Server, Check, UploadCloud, Search, ShieldCheck, X, BookOpen, Terminal, AlertTriangle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { bindings, hashKeyOf } from '../contracts/index.js';
+import { hashKeyOf } from '../contracts/index.js';
 import { checkAddress } from '../contracts/common.js';
 import { CAPS } from '../contracts/gaiaxRegistries.js';
 import { HOSTED_FILE_NAMES, decodeJwt } from '../services/credentialSet.js';
@@ -33,6 +33,9 @@ const JWT_SOURCES = [
   { id: 'vp', label: 'Verifiable Presentation', file: HOSTED_FILE_NAMES.vp, selfIssued: true },
   { id: 'compliance', label: 'Compliance VC (Clearing House)', file: HOSTED_FILE_NAMES.compliance, selfIssued: false }
 ];
+
+// The batch writes and reads of the two registries, as the chain slice provides them (slices.chain.gaiax).
+const REGISTRY_FUNCTIONS = ['deleteCredentialsOnChain', 'registerDatasOnChain', 'deleteDatasOnChain', 'getCredentials', 'getDatas', 'getCredential', 'getData'];
 
 const HASH_KEY_RE = /^0x[0-9a-fA-F]{64}$/;
 const CID_RE = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58,}|z[1-9A-HJ-NP-Za-km-z]{40,})$/;
@@ -413,25 +416,15 @@ export default function SmartContractView({ initialContract = 'credential', init
   const singleEnabled = canRegister({ configured, hasWallet, rows: [singleRow], ticked: singleTicked, busy });
   const batchEnabled = !batchDuplicate && canRegister({ configured, hasWallet, rows: batchRowStates, ticked: batchTicked, busy });
 
-  // His batch writes and reads of the two registries: the chain slice's functions once it has them
-  // (.cr/P6.md), else F6's pure builders sent through the chain slice's runTx (I9) and F6's reads
-  // through the relay (D12).
+  // His batch writes and reads of the two registries: the chain slice's own functions only
+  // (slices.chain.gaiax: runTx with TxConfirmModal, chain re-check, receipt + event for the writes,
+  // I9/I10; eth_call through /signerapp/api/rpc for the reads, D12). One it does not provide fails
+  // with a message; the view never builds or sends a transaction itself.
   const registries = () => {
     const g = chainSlice.gaiax ?? {};
-    let local = null;
-    const b = () => (local ??= bindings({ defaultChainId: chainId, chains: configSlice.chains ?? {} }, chainId).gaiaxRegistries);
-    return {
-      getCredential: g.getCredential ?? ((owner, key) => b().getCredential(owner, key)),
-      getCredentials: g.getCredentials ?? ((owner, keys) => b().getCredentials(owner, keys)),
-      getData: g.getData ?? ((owner, key) => b().getData(owner, key)),
-      getDatas: g.getDatas ?? ((owner, keys) => b().getDatas(owner, keys)),
-      deleteCredentialsOnChain: g.deleteCredentialsOnChain
-        ?? ((keys) => chainSlice.sendTx(b().deleteCredentialsTx(keys), { expectEvent: b().expectCredentialEvent('CredentialDeleted') })),
-      registerDatasOnChain: g.registerDatasOnChain
-        ?? ((keys, texts, encrypted) => chainSlice.sendTx(b().registerDataBatchTx(keys, texts, encrypted), { expectEvent: b().expectDataEvent('DataRegistered') })),
-      deleteDatasOnChain: g.deleteDatasOnChain
-        ?? ((keys) => chainSlice.sendTx(b().deleteDataBatchTx(keys), { expectEvent: b().expectDataEvent('DataDeleted') }))
-    };
+    return Object.fromEntries(REGISTRY_FUNCTIONS.map((name) => [name, typeof g[name] === 'function'
+      ? g[name]
+      : () => Promise.reject(new Error(`${name}: not available from the chain slice.`))]));
   };
 
   const copyCode = () => {

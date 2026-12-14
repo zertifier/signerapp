@@ -51,7 +51,7 @@ test('a sent request: same-origin POST of exactly the five fields, {sent: true}'
   }
 });
 
-test('N-G1: not configured (503) or mail failure (502): {sent: false, mailto} for the mailto: fallback', async () => {
+test('N-G1: not configured (503) or mail failure (502): {sent: false, mailto, status} for the mailto: fallback', async () => {
   const answers = [
     json(503, { error: 'gas requests are not configured on this server', mailto: 'gas@example.org' }),
     json(503, { error: 'gas requests are not configured on this server', mailto: null }),
@@ -59,9 +59,9 @@ test('N-G1: not configured (503) or mail failure (502): {sent: false, mailto} fo
   ];
   const m = mockFetch((n) => answers[n - 1]);
   try {
-    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: 'gas@example.org' });
-    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: null });
-    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: 'gas@example.org' });
+    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: 'gas@example.org', status: 503 });
+    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: null, status: 503 });
+    assert.deepEqual(await requestGas(FORM), { sent: false, mailto: 'gas@example.org', status: 502 });
   } finally {
     m.restore();
   }
