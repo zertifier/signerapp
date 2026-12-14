@@ -1,11 +1,43 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   FileText, Upload, CheckCircle2, ChevronDown, ChevronUp, Download,
-  Shield, AlertTriangle, Copy, Check, Sparkles, Trash2
+  Shield, AlertTriangle, Copy, Check, Sparkles, Trash2, Database, Fingerprint, RefreshCw, XCircle
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { parseCertificateChainToJson } from '../services/crypto';
+import {
+  parseCertificateChainToJson, parseLeafCertificate, didDomainCandidates, buildDidWeb, samePublicKey
+} from '../services/crypto';
+import { resolveDidDocument } from '../services/api';
+import { createDid } from '../api/mydid';
+import NotEnabled from './common/NotEnabled';
 import SigningKeyCard from './SigningKeyCard';
+
+// Josep's Certificate Management page (b4290ec), as HEAD keeps it: only public certificates are
+// read here, the key goes in the Signing key card, and nothing is signed on this page (F6, N-S3).
+// Restored: his "Generate Credentials" button (it opens the Credentials page; signing happens there
+// after the terms are accepted), his on-chain certificate record (C3: offered as "Load it?", never
+// loaded or signed by itself, accepted only if its DID is did:web:<one of the certificate's domains>,
+// D9), and the mydid DID creation (C4, D23: opt-in, public certificates only, after a tick).
+
+// The on-chain record (CredentialsStorage.getPem of the logged-in wallet) as an offer, or why not (D9).
+function onChainCertificateOffer(record, loadedFingerprint) {
+  if (!record || record.empty || !record.pemData) return null;
+  if (!/-----BEGIN CERTIFICATE-----/.test(record.pemData)) {
+    return { usable: false, reason: `The record is not a readable PEM certificate (encType ${record.encType || 'none'}); records written by the old app were encrypted and cannot be read here.` };
+  }
+  if (/PRIVATE KEY/.test(record.pemData)) return { usable: false, reason: 'The record holds a private key: it is not loaded.' };
+  let domains;
+  try {
+    domains = didDomainCandidates(parseLeafCertificate(record.pemData).dnsNames);
+  } catch (err) {
+    return { usable: false, reason: `The stored certificate cannot be read: ${err.message}` };
+  }
+  const domain = domains.find(d => buildDidWeb(d) === record.did);
+  if (!domain) {
+    return { usable: false, reason: `The stored DID ${record.did || '(none)'} is not did:web:<one of the stored certificate's domains>: it is not offered.` };
+  }
+  return { usable: true, pem: record.pemData, did: record.did, domain, loaded: Boolean(loadedFingerprint) };
+}
 
 export default function CertificateManagementView({ setCurrentView }) {
   const {
@@ -18,12 +50,17 @@ export default function CertificateManagementView({ setCurrentView }) {
     certDomain,
     x509Cert,
     handleCertUpload,
-    clearCredentials
+    clearCredentials,
+    walletAddress,
+    slices
   } = useApp();
+  const config = slices?.config;
+  const chainId = slices?.chain?.chainId ?? config?.defaultChainId ?? 100;
+  const storageAddress = slices?.chain?.contracts?.credentialsStorage ?? null;
+  const mydidEnabled = config?.features?.mydid === true;
 
   const fileInputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [isOrgDataExpanded, setIsOrgDataExpanded] = useState(true);
   const [isChainInspectorOpen, setIsChainInspectorOpen] = useState(false);
   const [certViewFormat, setCertViewFormat] = useState('pem'); // 'pem' | 'json'
   const [selectedCertTab, setSelectedCertTab] = useState('all'); // 'all' (Full Chain) | 0 | 1 | ...
@@ -32,17 +69,14 @@ export default function CertificateManagementView({ setCurrentView }) {
   const [loadError, setLoadError] = useState('');
 
   // Parse X.509 certificate chain into structured JSON & individual items
+  const certContent = x509Cert?.content ?? null;
   const parsedChain = React.useMemo(() => {
-    if (!x509Cert?.content) return { certificates: [], items: [] };
-    return parseCertificateChainToJson(x509Cert.content);
-  }, [x509Cert?.content]);
+    if (!certContent) return { certificates: [], items: [] };
+    return parseCertificateChainToJson(certContent);
+  }, [certContent]);
 
-  // Reset selected tab if out of bounds when certificate changes
-  React.useEffect(() => {
-    if (selectedCertTab !== 'all' && typeof selectedCertTab === 'number' && selectedCertTab >= parsedChain.items.length) {
-      setSelectedCertTab('all');
-    }
-  }, [parsedChain.items.length, selectedCertTab]);
+  // A tab out of bounds (another certificate) shows the full chain.
+  const activeCertTab = typeof selectedCertTab === 'number' && selectedCertTab < parsedChain.items.length ? selectedCertTab : 'all';
 
   // Build active JSON string and active PEM string according to selected tab
   const fullchainJsonString = React.useMemo(() => {
@@ -51,27 +85,14 @@ export default function CertificateManagementView({ setCurrentView }) {
   }, [parsedChain]);
 
   const displayedContent = React.useMemo(() => {
-    if (!x509Cert?.content) return '';
+    if (!certContent) return '';
     if (certViewFormat === 'json') {
-      if (selectedCertTab === 'all' || typeof selectedCertTab !== 'number' || !parsedChain.items[selectedCertTab]) {
-        return fullchainJsonString;
-      }
-      return JSON.stringify(parsedChain.items[selectedCertTab].json, null, 2);
-    } else {
-      if (selectedCertTab === 'all' || typeof selectedCertTab !== 'number' || !parsedChain.items[selectedCertTab]) {
-        return parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n\n');
-      }
-      return parsedChain.items[selectedCertTab].pem;
+      if (activeCertTab === 'all') return fullchainJsonString;
+      return JSON.stringify(parsedChain.items[activeCertTab].json, null, 2);
     }
-  }, [x509Cert?.content, certViewFormat, selectedCertTab, fullchainJsonString, parsedChain]);
-
-  const countries = [
-    { code: 'ES', name: 'ES — Spain' },
-    { code: 'DE', name: 'DE — Germany' },
-    { code: 'FR', name: 'FR — France' },
-    { code: 'IT', name: 'IT — Italy' },
-    { code: 'BE', name: 'BE — Belgium' }
-  ];
+    if (activeCertTab === 'all') return parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n\n');
+    return parsedChain.items[activeCertTab].pem;
+  }, [certContent, certViewFormat, activeCertTab, fullchainJsonString, parsedChain]);
 
   const showTempStatus = (msg) => {
     setStatusBanner(msg);
@@ -92,7 +113,6 @@ export default function CertificateManagementView({ setCurrentView }) {
     reader.onload = (event) => {
       try {
         const loaded = handleCertUpload(file.name, event.target.result);
-        setIsOrgDataExpanded(true);
         const count = (loaded.pem.match(/-----BEGIN CERTIFICATE-----/g) || []).length;
         showTempStatus(`Certificate "${file.name}" loaded: a chain of ${count} public certificate${count === 1 ? '' : 's'} (fullchain.pem).`);
       } catch (err) {
@@ -167,6 +187,74 @@ export default function CertificateManagementView({ setCurrentView }) {
     if (setCurrentView) setCurrentView('did');
   };
 
+  // ---------------------------------------------------------------- on-chain certificate record (C3, D9)
+  // Read (getPem, no signature) for the logged-in wallet; offered with "Load it?", never loaded by itself.
+  // Through the chain slice (slices.chain.storage.getPem), not a contract binding in the view (§3.2).
+  const getPem = slices?.chain?.storage?.getPem;
+  const pemKey = storageAddress && walletAddress && typeof getPem === 'function' ? `${chainId}|${storageAddress}|${walletAddress.toLowerCase()}` : null;
+  const [onChainRead, setOnChainRead] = useState({ key: null, record: null, error: null });
+  const [dismissedOffer, setDismissedOffer] = useState(null);
+  useEffect(() => {
+    if (!pemKey) return undefined;
+    let live = true;
+    getPem(walletAddress).then(
+      (record) => { if (live) setOnChainRead({ key: pemKey, record, error: null }); },
+      (err) => { if (live) setOnChainRead({ key: pemKey, record: null, error: err.message }); }
+    );
+    return () => { live = false; };
+  }, [pemKey, getPem, walletAddress]);
+  const onChainRecord = onChainRead.key === pemKey ? onChainRead.record : null;
+  const offer = onChainCertificateOffer(onChainRecord, x509Cert?.fingerprint);
+  const offerIsLoaded = Boolean(offer?.usable && x509Cert?.content && parsedChain.items[0]
+    && offer.pem.replace(/\s+/g, '').includes(parsedChain.items[0].pem.replace(/\s+/g, '')));
+  const showOffer = offer && !offerIsLoaded && dismissedOffer !== pemKey;
+  const handleLoadOnChain = () => {
+    if (!offer?.usable) return;
+    if (x509Cert?.content && !window.confirm('Replace the loaded certificate with the one stored on Gnosis Chain? Its key must then be loaded again.')) return;
+    setLoadError('');
+    try {
+      handleCertUpload('fullchain.pem', offer.pem, { domain: offer.domain });
+      showTempStatus(`Certificate loaded from your record on Gnosis Chain (${offer.did}). Nothing was signed.`);
+    } catch (err) {
+      setLoadError(`The certificate stored on Gnosis Chain was not loaded: ${err.message}`);
+    }
+  };
+
+  // ---------------------------------------------------------------- mydid DID (C4, D23)
+  // Opt-in: the public certificate chain is uploaded to the mydid service only after the tick and the
+  // click. The DID it returns is shown only as an alternative DID, and as matching only when its
+  // did.json carries this certificate's key (N-M3); it is never used to sign and never stored.
+  // The tick is for one certificate: it is not carried over to another one loaded later.
+  const consentKey = x509Cert?.fingerprint || certContent || null;
+  const [mydidConsentFor, setMydidConsentFor] = useState(null); // the certificate ticked for, or null
+  const mydidConsent = Boolean(consentKey) && mydidConsentFor === consentKey;
+  const setMydidConsent = (on) => setMydidConsentFor(on ? consentKey : null);
+  const [mydid, setMydid] = useState({ running: false, result: null, error: null, forCert: null });
+  const handleCreateMydid = async () => {
+    if (!certContent || !mydidConsent) return;
+    const fullchain = parsedChain.items.map(it => it.pem.trim()).filter(Boolean).join('\n') + '\n';
+    const forCert = x509Cert?.fingerprint ?? null;
+    setMydid({ running: true, result: null, error: null, forCert });
+    try {
+      const answer = await createDid(fullchain);
+      let match = 'unchecked';
+      let detail = 'Its did.json could not be read to compare keys.';
+      try {
+        if (!/^did:web:/.test(answer.did)) throw new Error('not a did:web');
+        const doc = await resolveDidDocument(answer.did);
+        const keys = (doc.verificationMethod || []).map(v => v.publicKeyJwk).filter(Boolean);
+        match = keys.some(k => samePublicKey(k, x509Cert?.publicKeyJwk)) ? 'match' : 'mismatch';
+        detail = match === 'match' ? "Its did.json carries this certificate's public key." : "Its did.json does not carry this certificate's public key.";
+      } catch (err) {
+        detail = `Its did.json could not be checked (${err.message}).`;
+      }
+      setMydid({ running: false, result: { ...answer, match, detail }, error: null, forCert });
+    } catch (err) {
+      setMydid({ running: false, result: null, error: err.notEnabled ? 'Not enabled on this server.' : err.message, forCert });
+    }
+  };
+  const mydidResult = mydid.forCert === (x509Cert?.fingerprint ?? null) ? mydid : { running: false, result: null, error: null };
+
   return (
     <div style={styles.container}>
       {/* Page Header */}
@@ -190,7 +278,28 @@ export default function CertificateManagementView({ setCurrentView }) {
         </div>
       )}
 
-      {/* X.509 Certificate Upload & fullchain.pem Generator Card */}
+      {/* His on-chain certificate record (C3): a suggestion only */}
+      {showOffer && (
+        <div role="status" style={{ ...styles.successBanner, backgroundColor: offer.usable ? 'rgba(2, 132, 199, 0.06)' : 'rgba(245, 158, 11, 0.08)', border: offer.usable ? '1px solid rgba(2, 132, 199, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)', flexWrap: 'wrap' }}>
+          <Database size={18} style={{ color: offer.usable ? '#0284c7' : '#d97706', flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: '240px' }}>
+            {offer.usable
+              ? <>A certificate (fullchain.pem) and the DID <code>{offer.did}</code> are stored on Gnosis Chain for your wallet (CredentialsStorage). Load it?</>
+              : <>A certificate record is stored on Gnosis Chain for your wallet, but it is not offered: {offer.reason}</>}
+          </span>
+          {offer.usable && (
+            <button type="button" className="btn-primary" onClick={handleLoadOnChain} style={styles.smallBtn}>
+              <Download size={13} />
+              <span>Load it</span>
+            </button>
+          )}
+          <button type="button" className="btn-secondary" onClick={() => setDismissedOffer(pemKey)} style={styles.smallBtn}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* X.509 / EV SSL Certificate Upload & fullchain.pem Generator Card */}
       <div className="glass-panel" style={styles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
           <h2 style={{ ...styles.sectionTitle, margin: 0 }}>
@@ -479,7 +588,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                             key={idx}
                             type="button"
                             onClick={() => setSelectedCertTab(idx)}
-                            style={selectedCertTab === idx ? styles.certTabBtnActive : styles.certTabBtn}
+                            style={activeCertTab === idx ? styles.certTabBtnActive : styles.certTabBtn}
                           >
                             <span>{`Cert ${idx + 1}: ${item.type}`}</span>
                           </button>
@@ -488,7 +597,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                           <button
                             type="button"
                             onClick={() => setSelectedCertTab('all')}
-                            style={selectedCertTab === 'all' ? styles.certTabBtnActive : styles.certTabBtn}
+                            style={activeCertTab === 'all' ? styles.certTabBtnActive : styles.certTabBtn}
                           >
                             <span>Full Chain ({parsedChain.items.length})</span>
                           </button>
@@ -535,15 +644,67 @@ export default function CertificateManagementView({ setCurrentView }) {
 
       {x509Cert && <SigningKeyCard />}
 
+      {/* mydid DID creation (C4, D23): opt-in, public certificates only */}
+      {x509Cert && (mydidEnabled ? (
+        <div className="glass-panel" style={styles.card}>
+          <h2 style={{ ...styles.sectionTitle, marginBottom: '0.75rem' }}>
+            <Fingerprint size={20} style={{ color: '#7c3aed' }} />
+            Create a DID with mydid (optional, third-party service)
+          </h2>
+          <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5, margin: '0 0 0.75rem' }}>
+            Uploads your <strong>public</strong> certificate chain (fullchain.pem, no private key) to the mydid DID service, operated by a third party,
+            which creates a DID for it. That DID is an <strong>alternative DID (not usable for Gaia-X signing)</strong>: your Gaia-X credentials are
+            always issued as <code>did:web:&lt;your domain&gt;</code>. Nothing is uploaded until you tick the box and press the button.
+          </p>
+          <label style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.82rem', cursor: 'pointer' }}>
+            <input type="checkbox" checked={mydidConsent} onChange={(e) => setMydidConsent(e.target.checked)} />
+            <span>I agree to upload my public certificate chain to the mydid service.</span>
+          </label>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={handleCreateMydid}
+              disabled={!mydidConsent || mydidResult.running}
+              style={{ ...styles.smallBtn, opacity: (!mydidConsent || mydidResult.running) ? 0.55 : 1 }}
+            >
+              {mydidResult.running ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Fingerprint size={13} />}
+              <span>{mydidResult.running ? 'Uploading the public chain...' : 'Upload the public chain and create a DID'}</span>
+            </button>
+          </div>
+          {mydidResult.error && (
+            <div role="alert" style={{ ...styles.successBanner, marginTop: '0.75rem', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
+              <XCircle size={16} style={{ color: '#dc2626', flexShrink: 0 }} />
+              <span>No DID created: {mydidResult.error}</span>
+            </div>
+          )}
+          {mydidResult.result && (
+            <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.8rem' }}>
+              <div>
+                <strong>{mydidResult.result.match === 'match' ? 'Alternative DID (not usable for Gaia-X signing):' : 'DID returned (not matching this certificate, not used):'}</strong>{' '}
+                <code className="mono-display" style={{ wordBreak: 'break-all' }}>{mydidResult.result.did}</code>
+              </div>
+              <div style={{ color: mydidResult.result.match === 'match' ? 'var(--color-success-text)' : '#b45309' }}>{mydidResult.result.detail}</div>
+              {mydidResult.result.upstream && <div style={{ color: 'hsl(var(--color-text-muted))' }}>Created by {mydidResult.result.upstream}.</div>}
+            </div>
+          )}
+        </div>
+      ) : (
+        <NotEnabled feature="DID creation with mydid">
+          Creating an alternative DID with the mydid service (it receives your public certificate chain) is switched off on this server.
+        </NotEnabled>
+      ))}
+
       {/* Centered Action Button: Generate Credentials -> Credentials Management */}
       <div style={{ display: 'flex', justifyContent: 'center', margin: '0.25rem 0 1rem' }}>
         <button
           type="button"
           onClick={handleGoToGenerateCredentials}
+          title="Opens Credentials Management: the set is signed there, with your certificate's key, after you accept the Gaia-X Terms and Conditions"
           style={styles.generateCredsBtn}
         >
           <Sparkles size={17} />
-          <span>Go to Credentials Management →</span>
+          <span>Generate Credentials (Go to Credentials Management) →</span>
         </button>
       </div>
     </div>

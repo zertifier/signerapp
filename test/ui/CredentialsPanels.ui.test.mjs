@@ -1,0 +1,325 @@
+// P3a: the restored credentials panels (src/components/credentials/*.jsx), Josep's removed
+// DidCredentialsView panels from b4290ec as presentational components. Run with `npm run test:ui`.
+// First render only (SSR): no effect runs, nothing is fetched or signed. Throwaway keys only.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import React from 'react';
+import { Wallet } from 'ethers/wallet';
+import * as ui from './.out/entry.js';
+
+const { components, renderWithApp, textOf } = ui;
+const h = React.createElement;
+const C = (name) => {
+  const mod = components[`credentials/${name}.jsx`];
+  assert.ok(mod, `credentials/${name}.jsx exists`);
+  return mod.default;
+};
+const render = (el) => renderWithApp(el, {});
+const has = (text, labels) => { for (const l of labels) assert.ok(text.includes(l), `label: ${l}`); };
+
+// ---------------------------------------------------------------- throwaway JWTs
+
+const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
+function makeJwt(payload, { curve = 'P-256', alg = 'ES256', hash = 'sha256', kid = 'did:web:acme.example#X509-JWK' } = {}) {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: curve });
+  const input = `${b64u({ alg, typ: 'vc+jwt', cty: 'vc', iss: 'did:web:acme.example', kid })}.${b64u(payload)}`;
+  const sig = crypto.sign(hash, Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' });
+  return { jwt: `${input}.${sig.toString('base64url')}`, jwk: publicKey.export({ format: 'jwk' }) };
+}
+const LP = { '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', 'gx:LegalPerson'], id: 'https://acme.example/.well-known/legalPerson.jwt', issuer: 'did:web:acme.example', credentialSubject: { 'schema:name': 'ACME SL' } };
+const unescapeHref = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
+const hrefs = (html) => [...html.matchAll(/href="(data:[^"]*)"/g)].map(m => unescapeHref(m[1]));
+
+// ---------------------------------------------------------------- C5 domain selector
+
+test('C5 DomainSelector: his banner, the certificate domains, did:web and the .well-known did.json; expiry never signs', () => {
+  const html = render(h(C('DomainSelector'), {
+    domains: ['acme.example', 'www.acme.example'], domain: 'acme.example', didWeb: 'did:web:acme.example',
+    didJsonUrl: 'https://acme.example/.well-known/did.json', validityMonths: 6,
+    validity: { validFrom: '2026-12-11T00:00:00Z', validUntil: '2027-06-11T00:00:00Z' }, didHosting: { status: 'found', httpStatus: 200, idMatches: true },
+    onCheckDid() {}, onDomainChange() {}, onValidityChange() {},
+    pem: { stored: false, state: 'ready', onSave() {} }
+  }));
+  const text = textOf(html);
+  has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example', 'https://acme.example/.well-known/did.json', 'Save fullchain.pem & DID to Blockchain']);
+  assert.match(html, /<option value="www.acme.example"/);
+  assert.doesNotMatch(text, /encrypted/i, 'the PEM record is public data (D9)');
+});
+
+// ---------------------------------------------------------------- C7 hosted files
+
+test('C7 HostedFilesRow: pills of the set with n/m live and Check hosting; rate-limited says nothing about the file', () => {
+  const html = render(h(C('HostedFilesRow'), {
+    baseUrl: 'https://acme.example/.well-known/', files: ['did.json', 'cert.pem', 'legalPerson.jwt'],
+    hosting: { 'did.json': { status: 'found', httpStatus: 200 }, 'cert.pem': { status: 'missing', httpStatus: 404 }, 'legalPerson.jwt': { status: 'rate-limited' } },
+    onCheck() {}
+  }));
+  const text = textOf(html);
+  has(text, ['Hosted Files', '1/3 live', 'Check hosting', 'rate limited', 'says nothing about whether it is published']);
+  assert.match(html, /href="https:\/\/acme.example\/.well-known\/cert.pem"/);
+});
+
+// ---------------------------------------------------------------- C8 terms
+
+test('C8 TermsDetails: awaiting acceptance until accepted; the stated hash and the real signature of termsAndConditions.jwt', () => {
+  const T = C('TermsDetails');
+  has(textOf(render(h(T, { termsHash: 'ab'.repeat(32) }))), ['Gaia-X Terms & Conditions', 'Awaiting your acceptance', 'Gaia-X Terms Hash & Cryptographic Details']);
+  const { jwt } = makeJwt({ credentialSubject: { gaiaxTermsAndConditions: 'ab'.repeat(32) } }, { curve: 'P-384', alg: 'ES384', hash: 'sha384' });
+  const text = textOf(render(h(T, { termsHash: 'ab'.repeat(32), termsAccepted: true, tcJwt: jwt })));
+  assert.match(text, /Stated in termsAndConditions.jwt, signed with your certificate's ECDSA P-384 key/);
+  assert.doesNotMatch(text, /Signed automatically/);
+});
+
+// ---------------------------------------------------------------- C9 notary / Clearing House
+
+test('C9 NotaryCard / ClearingHouseCard: his titles; health is "Not checked" until op=health answered, never a fixed "Active"', () => {
+  const actors = [{ id: 'n1', name: 'Notary One', endpoint: 'https://notary.example/api', did: 'did:web:notary.example' }];
+  const notary = textOf(render(h(C('NotaryCard'), { notaries: actors, selectedNotary: 'n1', onCheckHealth() {}, onInspect() {} })));
+  has(notary, ['Gaia-X Registration Notary Service', 'Notary One', 'Not checked', 'Check status']);
+  assert.doesNotMatch(notary, /\bActive\b|Production/);
+  const ch = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: actors, selectedCH: 'n1', health: { n1: { ok: false, status: 503 } } })));
+  has(ch, ['Select Danube Clearing House (v3 Dispatcher & v2 GXDCH)', 'Unreachable · HTTP 503']);
+});
+
+test('C16 DidInspector: first render is the real lookup of the actor did.json (no invented document)', () => {
+  const text = textOf(render(h(C('DidInspector'), {
+    actor: { id: 'n1', name: 'Notary One', did: 'did:web:notary.example', didUrl: 'https://notary.example/.well-known/did.json', isNotary: true },
+    fetchDidDocument: () => new Promise(() => {})
+  })));
+  has(text, ['Searching for did.json on server...', 'https://notary.example/.well-known/did.json', 'Close']);
+});
+
+// ---------------------------------------------------------------- C11 card + F4 download
+
+test('C11/F4 CredentialCard: Info, Template, Verify, View and Download give the exact JWT bytes, never a re-signed credential', () => {
+  const { jwt } = makeJwt(LP);
+  const html = render(h(C('CredentialCard'), {
+    idKey: 'lp', name: 'LegalPerson Verifiable Credential', title: 'ACME SL', issuerText: 'Issued by did:web:acme.example',
+    jwt, fileName: 'legalPerson.jwt', onInfo() {}, onTemplate() {}, onVerify() {}, onView() {}
+  }));
+  has(textOf(html), ['LegalPerson Verifiable Credential', 'ES256 Signed']);
+  for (const label of ['Credential information', 'Credential template', 'Verify Credential', 'View Credential', 'Download Credential']) {
+    assert.ok(html.includes(`aria-label="${label}"`), label);
+  }
+  const links = hrefs(html);
+  assert.equal(links.length, 1, 'one download link while the menu is closed');
+  assert.equal(decodeURIComponent(links[0].replace('data:application/jwt;charset=utf-8,', '')), jwt, 'the .jwt download is the JWT given, byte for byte');
+  assert.match(html, /download="legalPerson.jwt"/);
+});
+
+test('C11 CredentialCard: a failed verification shows his red Fail badge; a web3 variant shows the D26 badge', () => {
+  const card = C('CredentialCard');
+  assert.match(textOf(render(h(card, { idKey: 'vp', name: 'VP', title: 't', issuerText: 'i', jwt: makeJwt(LP).jwt, failed: true }))), /Fail/);
+  const web3 = textOf(render(h(card, { idKey: 'legalPerson', name: 'LP', title: 't', issuerText: 'i', json: { id: 'x' }, badge: 'web3' })));
+  assert.match(web3, /Web3 signed — not Gaia-X compliance material/);
+});
+
+test('CredentialInfoModal: Credential Details with the signer DID from the credential (no placeholder domain)', () => {
+  const text = textOf(render(h(C('CredentialInfoModal'), { idKey: 'notary', didWeb: 'did:web:acme.example', issuerDid: 'did:web:notary.example' })));
+  has(text, ['Credential Details', 'What is it for?', 'Who signs it?', 'did:web:notary.example']);
+  assert.doesNotMatch(text, /mydid/);
+});
+
+// ---------------------------------------------------------------- template + JWT viewer
+
+test('TemplateModal: his Catalan tabs and buttons; the JWT tab never invents a signature', () => {
+  const T = C('TemplateModal');
+  const text = textOf(render(h(T, { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', companyName: 'ACME SL', countryCode: 'ES' })));
+  has(text, ['Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags', 'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json Danube)', 'Copiar Template', 'Tancar']);
+  assert.doesNotMatch(text, /zertifier/i);
+});
+
+test('C13 JwtViewer: his three parts, Copiar Header/Payload/JWT and Download .jwt of the exact JWT; VP inspector lists enveloped credentials', () => {
+  const inner = makeJwt(LP).jwt;
+  const { jwt } = makeJwt({ type: ['VerifiablePresentation'], verifiableCredential: [{ '@context': 'https://www.w3.org/ns/credentials/v2', type: 'EnvelopedVerifiableCredential', id: `data:application/vc+jwt,${inner}` }] });
+  const html = render(h(C('JwtViewer'), { title: 'Verifiable Presentation', jwt, fileName: 'verifiablePresentation.jwt', hostedUrl: 'https://acme.example/.well-known/verifiablePresentation.jwt' }));
+  const text = textOf(html);
+  has(text, ['Format VC-JWT (3 parts: Capçalera • Payload • Signatura)', 'PART 1', 'PART 2', 'PART 3', 'Copiar Header', 'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Enveloped credentials (1)', 'gx:LegalPerson', `Token JWT Compacte (${jwt.length} caràcters)`]);
+  assert.equal(decodeURIComponent(hrefs(html)[0].replace('data:application/jwt;charset=utf-8,', '')), jwt);
+});
+
+// ---------------------------------------------------------------- C14 verification report (F5)
+
+test('C14/F5 VerificationReport: R\' = u1·G + u2·Q with the signer public key gives MATCH; another key gives MISMATCH and fails the report', () => {
+  const VR = C('VerificationReport');
+  const { jwt, jwk } = makeJwt(LP, { curve: 'P-384', alg: 'ES384', hash: 'sha384' });
+  const report = { idKey: 'lp', name: 'LegalPerson', title: 'ACME SL', checks: [{ name: 'Signature', ok: true, detail: 'checked' }] };
+  const good = textOf(render(h(VR, { report, jwt, publicJwk: jwk, initialTab: 'math' })));
+  has(good, ['Verification Report', 'Standard Report', 'Mathematical Step-by-Step', 'Close Report', 'MATCH! (ECDSA Signature VALID)', 'SHA-384']);
+  assert.ok(textOf(render(h(VR, { report, jwt, publicJwk: jwk }))).includes('Verification Successful'));
+
+  const other = makeJwt(LP, { curve: 'P-384', alg: 'ES384', hash: 'sha384' }).jwk;
+  const bad = textOf(render(h(VR, { report, jwt, publicJwk: other, initialTab: 'math' })));
+  assert.match(bad, /MISMATCH! \(ECDSA Signature INVALID\)/);
+  const badStd = textOf(render(h(VR, { report, jwt, publicJwk: other })));
+  assert.match(badStd, /Verification Failed/, 'the report never says valid when the point check fails');
+});
+
+test('F5 VerificationReport: without the signer public key there is no point check and no fake R\'', () => {
+  const { jwt } = makeJwt(LP);
+  const report = { idKey: 'notary', name: 'Notary', title: 't', checks: [{ name: 'x', ok: false, detail: 'issuer key not resolved' }] };
+  const text = textOf(render(h(C('VerificationReport'), { report, jwt, publicJwk: null, initialTab: 'math' })));
+  assert.match(text, /Not computed: no public key was given for the signer/);
+  assert.doesNotMatch(text, /MATCH!/);
+  assert.match(textOf(render(h(C('VerificationReport'), { report, jwt }))), /Verification Failed/);
+});
+
+test('C14 VerificationReport (web3): ecrecover of the EIP-712 signature against the did:pkh address', async () => {
+  const wallet = Wallet.createRandom();
+  const credential = { id: 'urn:uuid:1', type: ['VerifiableCredential'], issuer: `did:pkh:eip155:100:${wallet.address}`, credentialSubject: { name: 'ACME' } };
+  const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
+  const domain = { name: 'SignerApp did:pkh credential', version: '1', chainId: 100 };
+  const types = { Credential: [{ name: 'credentialId', type: 'string' }, { name: 'credentialSha256', type: 'string' }, { name: 'issuerDid', type: 'string' }] };
+  const message = { credentialId: credential.id, credentialSha256: crypto.createHash('sha256').update(canonical(credential)).digest('hex'), issuerDid: credential.issuer };
+  const proofValue = await wallet.signTypedData(domain, types, message);
+  const variant = { ...credential, proof: { type: 'EthereumEip712Signature2021', proofValue, eip712: { domain, types, primaryType: 'Credential', message } } };
+  const report = { idKey: 'legalPerson', name: 'LP', title: 'web3', checks: [{ name: 'EIP-712', ok: true, detail: 'x' }] };
+  const VR = C('VerificationReport');
+  assert.match(textOf(render(h(VR, { report, web3Variant: variant, initialTab: 'math' }))), /MATCH! \(Signature VALID\)/);
+  const tampered = { ...variant, credentialSubject: { name: 'EVIL' } };
+  assert.match(textOf(render(h(VR, { report, web3Variant: tampered, initialTab: 'math' }))), /MISMATCH!.*changed after it was signed/);
+});
+
+// ---------------------------------------------------------------- C15 lab
+
+test('C15 CryptoLabModal: his steps and buttons; it signs with its own throwaway key, never the certificate key', () => {
+  const text = textOf(render(h(C('CryptoLabModal'), { officialTermsHash: 'ab'.repeat(32) })));
+  has(text, ['Cryptographic Signatures & Integrity Lab', 'Digital Fingerprint (SHA-256 Hashing)', 'Restore Official', 'The Digital Signature', 'Integrity & Authenticity Verification', 'Close Lab', 'own throwaway key', 'never uses your certificate key']);
+  assert.match(text, /VERIFICATION: WAITING FOR THE LAB KEY/, 'no verdict before the lab key exists');
+});
+
+// ---------------------------------------------------------------- C17 hosting guide, toolbar
+
+test('C17 HostingGuide: his five sections for the /.well-known/ layout, Download ZIP Package and Clear', () => {
+  const text = textOf(render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', onDownloadZip() {}, onClear() {} })));
+  has(text, ['Web Hosting Publication Instructions', '1. Where should the did.json file be hosted? (Gaia-X Danube)', '2. Server Directory Structure (Danube)', '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'https://acme.example/.well-known/did.json', 'location ^~ /.well-known/', 'Download ZIP Package', 'Clear']);
+  assert.doesNotMatch(text, /docs\/danube/);
+});
+
+test('CredentialsToolbar: Signed Gaia-X Credentials, n/5 Ready, Download (.zip), Where to host did.json?', () => {
+  const text = textOf(render(h(C('CredentialsToolbar'), { signed: true, readyCount: 4, onDownloadZip() {}, onHostingGuide() {}, onClear() {} })));
+  has(text, ['Signed Gaia-X Credentials', '4/5 Ready', 'Download (.zip)', 'Where to host did.json?']);
+});
+
+// ---------------------------------------------------------------- C20 compliance logs (F2)
+
+test('C20 ComplianceLogModal: real lines only; success banner only when a compliance credential was issued', () => {
+  const M = C('ComplianceLogModal');
+  const failed = textOf(render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], chName: 'CH One' })));
+  has(failed, ['GAIA-X COMPLIANCE ENGINE', 'GAIA-X COMPLIANCE LOGS (Danube v3 / v2)', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
+  assert.doesNotMatch(failed, /Conformant|Approved/);
+  assert.match(textOf(render(h(M, { logs: [], issued: false }))), /No compliance credential was issued/);
+  assert.match(textOf(render(h(M, { logs: [{ type: 'success', text: 'compliance.jwt received' }], issued: true }))), /Compliance credential issued/);
+  assert.match(textOf(render(h(M, { logs: [], isSubmitting: true }))), /Verifying\.\.\./);
+  const card = C('ComplianceCardPlaceholder');
+  has(textOf(render(h(card, { orgName: 'ACME', error: { status: 409, detail: 'x' }, onViewLogs() {} }))), ['GXDCH Failed', 'View Logs', 'HTTP 409']);
+  has(textOf(render(h(card, { orgName: 'ACME' }))), ['Not Generated']);
+});
+
+// ---------------------------------------------------------------- C19 preflight (F2)
+
+test('C19/F2 Preflight: shows only the checks it is given, with source and HTTP status; never a compliance verdict', () => {
+  const P = C('Preflight');
+  const empty = textOf(render(h(P, { preflight: null, onRun() {} })));
+  has(empty, ['Pre-flight check', 'Run pre-flight check', 'the Clearing House decides']);
+  assert.doesNotMatch(empty, /passed|Conformant|Approved/);
+  const text = textOf(render(h(P, { preflight: { checks: [
+    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/did.json', httpStatus: 200 },
+    { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
+    { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
+  ] } })));
+  has(text, ['did.json resolves', 'HTTP 200', 'invalid VAT', '1 of 3 checks passed (information only — the Clearing House decides)']);
+  assert.doesNotMatch(text, /Conformant|Approved|0 errors/);
+});
+
+// ---------------------------------------------------------------- C12 web3 tab (D26)
+
+test('C12/D26 Web3Tab: X.509 and did:pkh tabs; sign button needs a wallet and a signed set; the badge says not compliance material', () => {
+  const W = C('Web3Tab');
+  const x509 = textOf(render(h(W, { activeTab: 'x509' }, h('p', null, 'x509 content'))));
+  has(x509, ['Gaia-X (X.509 certificate)', 'Web3 (did:pkh)', 'x509 content']);
+  const noWallet = render(h(W, { activeTab: 'web3', hasSignedSet: true, onSign() {} }));
+  has(textOf(noWallet), ['Sign web3 variants with my wallet', 'Web3 signed — not Gaia-X compliance material', 'Connect a wallet']);
+  assert.match(noWallet, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Sign web3 variants with my wallet/s);
+  const address = '0x' + '11'.repeat(20);
+  const signed = textOf(render(h(W, { activeTab: 'web3', walletAddress: address, hasSignedSet: true, variants: { legalPerson: { id: 'x', issuer: `did:pkh:eip155:100:${address}` } }, onSign() {} })));
+  has(signed, ['LegalPerson Verifiable Credential (did:pkh)', `did:pkh:eip155:100:${address}`]);
+});
+
+// ---------------------------------------------------------------- C21 on-chain (D27)
+
+test('C21/D27 OnChainTab: not configured is the truthful notice; register stays disabled until a JWT is selected and the tick is ticked', () => {
+  const O = C('OnChainTab');
+  assert.match(textOf(render(h(O, { configured: false }))), /GaiaXCredentialRegistry: contract not configured/);
+  const { jwt } = makeJwt(LP);
+  const html = render(h(O, { configured: true, walletAddress: '0x' + '22'.repeat(20), credentials: [{ idKey: 'lp', fileName: 'legalPerson.jwt', jwt, url: 'https://acme.example/.well-known/legalPerson.jwt' }], registered: [] }));
+  const text = textOf(html);
+  has(text, ['Register a published credential on Gnosis Chain', 'public and permanent', 'IPFS CID or published URL', 'No credential registered by this wallet.']);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Register on Gnosis Chain/s);
+  assert.doesNotMatch(html, /bafy|Qm[1-9A-HJ-NP-Za-km-z]{44}/, 'no generated CID');
+});
+
+// ---------------------------------------------------------------- review fixes (P3a round 2)
+
+test('C14 VerificationReport (web3): credentialSha256 compared as persistence does (0x prefix, upper case accepted)', async () => {
+  const wallet = Wallet.createRandom();
+  const credential = { id: 'urn:uuid:2', type: ['VerifiableCredential'], issuer: `did:pkh:eip155:100:${wallet.address}`, credentialSubject: { name: 'ACME' } };
+  const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}` : JSON.stringify(v));
+  const domain = { name: 'SignerApp did:pkh credential', version: '1', chainId: 100 };
+  const types = { Credential: [{ name: 'credentialId', type: 'string' }, { name: 'credentialSha256', type: 'string' }, { name: 'issuerDid', type: 'string' }] };
+  const sha = `0x${crypto.createHash('sha256').update(canonical(credential)).digest('hex').toUpperCase()}`;
+  const message = { credentialId: credential.id, credentialSha256: sha, issuerDid: credential.issuer };
+  const proofValue = await wallet.signTypedData(domain, types, message);
+  const variant = { ...credential, proof: { type: 'EthereumEip712Signature2021', proofValue, eip712: { domain, types, primaryType: 'Credential', message } } };
+  const report = { idKey: 'legalPerson', name: 'LP', title: 'web3', checks: [{ name: 'EIP-712', ok: true, detail: 'x' }] };
+  const text = textOf(render(h(C('VerificationReport'), { report, web3Variant: variant, initialTab: 'math' })));
+  assert.match(text, /MATCH! \(Signature VALID\)/);
+  assert.doesNotMatch(text, /changed after it was signed/);
+});
+
+test('C14/I10 VerificationReport: the public key shows where it came from; without a source it says so', () => {
+  const VR = C('VerificationReport');
+  const { jwt, jwk } = makeJwt(LP);
+  const report = { idKey: 'notary', name: 'Notary', title: 't', checks: [{ name: 'Signature', ok: true, detail: 'checked' }] };
+  const src = 'https://notary.example/.well-known/did.json, fetched 2026-12-14T10:00:00Z';
+  const withSource = textOf(render(h(VR, { report, jwt, publicJwk: jwk, keySource: src, initialTab: 'math' })));
+  has(withSource, ['Public Key Source:', src, 'MATCH! (ECDSA Signature VALID)']);
+  const noSource = textOf(render(h(VR, { report, jwt, publicJwk: jwk, initialTab: 'math' })));
+  has(noSource, ['not stated by the caller (unknown source)', 'source not stated']);
+});
+
+test('C17 HostingGuide: the folder tree is drawn from the files of the ZIP; read-only copies and web3/ are named, not hosted', () => {
+  const zipFiles = ['did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt', 'verifiablePresentation.jwt',
+    'legalPerson.json', 'termsAndConditions.json', 'legalRegistrationNumber.json', 'verifiablePresentation.json', 'compliance.jwt',
+    'serviceOffering-demo.jwt', 'web3/legalPerson.web3.json', 'README.txt'];
+  const html = render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', zipFiles, onDownloadZip() {} }));
+  const tree = /<pre[^>]*>([^<]*public_html[^<]*)<\/pre>/.exec(html)?.[1] || '';
+  for (const f of ['did.json', 'cert.pem', 'legalPerson.jwt', 'compliance.jwt', 'serviceOffering-demo.jwt']) assert.ok(tree.includes(f), `tree: ${f}`);
+  for (const f of ['README.txt', 'legalPerson.json', 'web3/']) assert.ok(!tree.includes(f), `not in the tree: ${f}`);
+  const text = textOf(html);
+  has(text, ['They need not be published', 'README.txt', 'The web3/ folder of the ZIP holds the did:pkh variants']);
+  assert.doesNotMatch(text, /compliance\.jwt is added when/, 'compliance.jwt is in the ZIP');
+});
+
+test('C12/D26 Web3Tab: the note mentions the ZIP web3/ folder only when the caller builds it', () => {
+  const W = C('Web3Tab');
+  assert.doesNotMatch(textOf(render(h(W, { activeTab: 'web3' }))), /web3\//);
+  assert.match(textOf(render(h(W, { activeTab: 'web3', zipHasWeb3: true }))), /the ZIP keeps them apart under web3\//);
+});
+
+test('C20/C19 ComplianceLogModal: the real pre-flight results are printed as log lines (his flow) and never change the banner', () => {
+  const M = C('ComplianceLogModal');
+  const preflight = { checks: [
+    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/did.json', httpStatus: 200 },
+    { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
+    { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
+  ] };
+  const html = render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], preflight, chName: 'CH One' }));
+  const text = textOf(html);
+  has(text, ['[PRE-FLIGHT] OK did.json resolves (source: https://acme.example/.well-known/did.json, HTTP 200)', '[PRE-FLIGHT] FAILED VIES answer: invalid VAT (source: notary)',
+    '[PRE-FLIGHT] NOT RUN Clearing House dry check: not run', '1 of 3 checks passed (information only — the Clearing House decides)', 'Compliance verification failed']);
+  assert.doesNotMatch(text, /Conformant|Approved/);
+  assert.ok(text.indexOf('[PRE-FLIGHT] OK') < text.indexOf('HTTP 409 from the Clearing House'), 'pre-flight lines come first');
+  assert.match(textOf(render(h(M, { logs: [], preflight, issued: false }))), /No compliance credential was issued/);
+});

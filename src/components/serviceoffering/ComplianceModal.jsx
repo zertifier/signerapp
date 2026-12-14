@@ -1,0 +1,117 @@
+import React, { useState } from 'react';
+import { ShieldCheck, Server } from 'lucide-react';
+
+// Submitting a service offering to a Gaia-X Clearing House (D18, N-SO3), in the look of Josep's
+// FTP progress modal (b4 ServiceOfferingView.jsx:1741-1810): first the consent (what is sent, to
+// whom), then one log line per real step. Nothing is sent before the box is ticked and the button
+// pressed (I3). Owner: P9.
+//
+//   <ComplianceModal offering clearingHouses selectedCH onSubmit={(chId, consent, onLog) => Promise} onClose />
+
+export default function ComplianceModal({ offering, clearingHouses = [], selectedCH, onSubmit, onClose }) {
+  const [chId, setChId] = useState(selectedCH || clearingHouses[0]?.id || '');
+  const [consent, setConsent] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [logs, setLogs] = useState([]);
+  const [outcome, setOutcome] = useState(null); // 'ok' | 'error'
+
+  const ch = clearingHouses.find(c => c.id === chId);
+  const slug = offering?.slug;
+
+  const submit = async () => {
+    if (!consent || !ch || running) return;
+    setRunning(true);
+    setOutcome(null);
+    setLogs([]);
+    const onLog = (text, type = 'info') => setLogs(prev => [...prev, { text, type }]);
+    try {
+      await onSubmit(ch.id, consent, onLog);
+      setOutcome('ok');
+    } catch (err) {
+      onLog(`[ERROR] ${err.message}`, 'error');
+      setOutcome('error');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div style={styles.modalOverlay}>
+      <div style={{ ...styles.modalContent, width: '680px', maxWidth: '95%' }}>
+        <div style={styles.modalHeader}>
+          <h3 style={styles.modalTitle}>
+            <ShieldCheck size={20} style={{ color: '#06b6d4' }} />
+            Submit Service Offering to Clearing House
+          </h3>
+          {!running && <button type="button" style={styles.modalCloseBtn} onClick={onClose}>×</button>}
+        </div>
+
+        <div style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
+          <div style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5 }}>
+            The app sends <code>serviceOffering-{slug}.vp.jwt</code> to the Clearing House you choose, through the SignerApp relay. This presentation
+            contains, in full, your legal person, terms and conditions and registration number credentials and this offering
+            (<strong>{offering?.name}</strong>). The Clearing House answers with a compliance credential
+            (<code>serviceOffering-{slug}.compliance.jwt</code>), which is kept only if it verifies and covers this offering.
+            Your credential set must already be published at your domain&apos;s <code>/.well-known/</code>.
+          </div>
+
+          <div>
+            <label className="form-label" htmlFor="so-ch">Clearing House</label>
+            <select id="so-ch" className="form-select" value={chId} onChange={(e) => setChId(e.target.value)} disabled={running}>
+              {clearingHouses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+
+          <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.82rem', color: 'hsl(var(--color-text-primary))', cursor: 'pointer' }}>
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={running} style={{ marginTop: '0.2rem' }} />
+            <span>I agree to send this presentation, with the credentials it contains, to {ch?.name || 'the chosen Clearing House'}.</span>
+          </label>
+
+          {(logs.length > 0 || running) && (
+            <div style={styles.logBox}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
+                <span style={{ color: '#06b6d4', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Server size={14} style={{ animation: running ? 'spin 2s linear infinite' : 'none' }} />
+                  COMPLIANCE LOGS & PROGRESS
+                </span>
+                <span style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{ch?.name}</span>
+              </div>
+              {logs.map((log, idx) => (
+                <div key={idx} style={{
+                  color: log.type === 'error' ? '#be123b' : log.type === 'success' ? '#047857' : log.type === 'warn' ? '#b45309' : '#0891b2',
+                  wordBreak: 'break-all',
+                  fontWeight: '600',
+                  whiteSpace: 'pre-wrap'
+                }}>
+                  {log.text}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div style={styles.modalFooter}>
+          {outcome === 'ok' && <span style={{ marginRight: 'auto', color: 'var(--color-success-text)', fontWeight: 700, fontSize: '0.8rem' }}>Compliance credential received and verified.</span>}
+          <button type="button" onClick={onClose} disabled={running} className="btn-secondary" style={{ padding: '0.6rem 1.5rem', marginRight: '0.5rem', opacity: running ? 0.5 : 1 }}>
+            Close
+          </button>
+          <button type="button" onClick={submit} disabled={!consent || !ch || running} className="btn-primary" style={{ padding: '0.6rem 1.5rem', opacity: !consent || !ch || running ? 0.5 : 1 }}>
+            <ShieldCheck size={14} />
+            <span>{running ? 'Submitting…' : 'Submit to Clearing House'}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const styles = {
+  modalOverlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 },
+  modalContent: { backgroundColor: 'hsl(var(--bg-card))', border: '1px solid var(--border-color)', borderRadius: '16px', boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(139, 92, 246, 0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden', maxHeight: '90vh' },
+  modalHeader: { padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
+  modalTitle: { fontSize: '1.15rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', display: 'flex', alignItems: 'center', gap: '0.5rem', fontFamily: 'var(--font-display)' },
+  modalCloseBtn: { background: 'none', border: 'none', color: 'hsl(var(--color-text-muted))', fontSize: '1.5rem', cursor: 'pointer', padding: 0, lineHeight: 1 },
+  modalBody: { display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto', textAlign: 'left' },
+  modalFooter: { padding: '1rem 1.5rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'var(--bg-card-subtle)' },
+  logBox: { fontFamily: 'var(--font-mono)', fontSize: '0.75rem', backgroundColor: '#ffffff', color: '#1e293b', border: '1px solid var(--border-color)', borderRadius: '8px', padding: '0.75rem 1rem', maxHeight: '280px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '0.45rem', lineHeight: '1.4' }
+};

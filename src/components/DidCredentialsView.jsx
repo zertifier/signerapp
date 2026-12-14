@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  FileText, CheckCircle2, ChevronDown, ChevronUp, Download, Eye, Globe, Award, CheckCheck,
-  Landmark, RefreshCw, Shield, AlertTriangle, Trash2, XCircle, ExternalLink, Clock, KeyRound, Building
+  FileText, CheckCircle2, ChevronDown, ChevronUp, Download, CheckCheck, RefreshCw, AlertTriangle, XCircle,
+  KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZERTIFIER_DANUBE_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
+import { ZERTIFIER_DANUBE_CREDENTIALS, buildDidWeb, didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
@@ -12,16 +12,45 @@ import {
   computeValidity,
   credentialSetFiles,
   decodeJwt,
-  fetchPublishedCredentialSet,
   locationFromBaseUrl,
   locationFromDid,
   verifyJwsWithJwk,
   verifyNotaryCredential,
   REGISTRATION_NUMBER_FIELDS
 } from '../services/credentialSet';
-import { fetchPublicText as fetchText, resolvePublic, resolveDidDocument, submitToClearingHouse } from '../services/api';
+import { resolvePublic, resolveDidDocument } from '../services/api';
 import { hostedFileStatus, mapWithConcurrency, MAX_CONCURRENT_REQUESTS } from '../services/rateLimit';
 import { celebrate } from '../services/confetti';
+import { verify } from '../api/verify';
+import { credentialsStorage } from '../contracts';
+import PublishModal from './common/PublishModal';
+import DomainSelector from './credentials/DomainSelector';
+import HostedFilesRow from './credentials/HostedFilesRow';
+import TermsDetails from './credentials/TermsDetails';
+import NotaryCard from './credentials/NotaryCard';
+import ClearingHouseCard from './credentials/ClearingHouseCard';
+import DidInspector from './credentials/DidInspector';
+import CredentialsToolbar from './credentials/CredentialsToolbar';
+import CredentialCard from './credentials/CredentialCard';
+import ComplianceCardPlaceholder from './credentials/ComplianceCardPlaceholder';
+import ComplianceLogModal from './credentials/ComplianceLogModal';
+import CredentialInfoModal from './credentials/CredentialInfoModal';
+import TemplateModal from './credentials/TemplateModal';
+import JwtViewer from './credentials/JwtViewer';
+import VerificationReport from './credentials/VerificationReport';
+import CryptoLabModal from './credentials/CryptoLabModal';
+import HostingGuide from './credentials/HostingGuide';
+import Web3Tab from './credentials/Web3Tab';
+import Preflight from './credentials/Preflight';
+import OnChainTab from './credentials/OnChainTab';
+
+// Josep's Credentials Management page (b4290ec DidCredentialsView) on HEAD's signing, notary,
+// compliance and publishing logic (§1.1 rule 2): his banner, terms box, notary and Clearing House
+// cards, credential cards, modals and tabs are the panels of ./credentials/ (P3a); this file wires
+// them (P3b). Nothing is signed, sent or written without a click on a control naming the action
+// (I3): loading the page, a certificate, a restored set, a domain or an expiry signs nothing (F6).
+// Gaia-X material is signed only with the certificate's key (I2); the did:pkh variants with the
+// wallet (D26); the published presentation is submitted unchanged (F1).
 
 const TERMS_URL = 'https://gaia-x.gitlab.io/technical-committee/service-characteristics-working-group/service-characteristics/enums/GaiaXTermsAndConditions/';
 
@@ -33,13 +62,35 @@ const COUNTRIES = [
   { code: 'BE', name: 'BE — Belgium' }
 ];
 
+// His card names (b4 renderCredentialCard) and HEAD's credential titles.
 const CREDENTIAL_INFO = {
-  lp: { title: 'LegalPerson Verifiable Credential (gx:LegalPerson)', signer: 'own' },
-  tc: { title: 'Issuer Verifiable Credential (Gaia-X Terms & Conditions)', signer: 'own' },
-  notary: { title: 'LegalRegistrationNumber Verifiable Credential', signer: 'notary' },
-  vp: { title: 'Signed Verifiable Presentation (VP)', signer: 'own' },
-  compliance: { title: 'Gaia-X Compliance Verifiable Credential (GXDCH)', signer: 'ch' }
+  lp: { name: 'LegalPerson Verifiable Credential', title: 'LegalPerson Verifiable Credential (gx:LegalPerson)', signer: 'own' },
+  tc: { name: 'Issuer Verifiable Credential (Gaia-X Terms & Conditions)', title: 'Issuer Verifiable Credential (Gaia-X Terms & Conditions)', signer: 'own' },
+  notary: { name: 'LegalRegistrationNumber Verifiable Credential', title: 'LegalRegistrationNumber Verifiable Credential', signer: 'notary' },
+  vp: { name: 'Signed Verifiable Presentation (VP)', title: 'Verifiable Presentation Document', signer: 'own' },
+  compliance: { name: 'Gaia-X Compliance Verifiable Credential (GXDCH)', title: 'Gaia-X Compliance Verifiable Credential (GXDCH)', signer: 'ch' }
 };
+const WEB3_FILES = {
+  legalPerson: 'legalPerson.web3.json',
+  termsAndConditions: 'termsAndConditions.web3.json',
+  verifiablePresentation: 'verifiablePresentation.web3.json'
+};
+const WEB3_TITLES = {
+  legalPerson: 'LegalPerson Verifiable Credential (did:pkh)',
+  termsAndConditions: 'Issuer Verifiable Credential (did:pkh)',
+  verifiablePresentation: 'Verifiable Presentation (did:pkh)'
+};
+const WEB3_README = [
+  'did:pkh "web3" variants (SignerApp)',
+  '',
+  'These JSON credentials are copies of your LegalPerson, Terms and Conditions and presentation,',
+  'issued by your wallet\'s did:pkh and signed with an EIP-712 signature (EthereumEip712Signature2021)',
+  'over each credential\'s id, the SHA-256 of its contents and its issuer, on Gnosis Chain (chain 100).',
+  '',
+  'They are NOT Gaia-X compliance material: do not publish them in /.well-known/ and do not submit',
+  'them to a Clearing House. Your Gaia-X credentials are the .jwt files at the top of this ZIP.',
+  ''
+].join('\n');
 
 const downloadBlob = (blob, filename) => {
   const a = document.createElement('a');
@@ -51,7 +102,10 @@ const downloadBlob = (blob, filename) => {
   URL.revokeObjectURL(a.href);
 };
 
+const jwtOf = (vc) => vc?._jwt?.jwt ?? null;
+
 export default function DidCredentialsView({ setCurrentView }) {
+  const app = useApp();
   const {
     orgName, setOrgName,
     lrnType, setLrnType,
@@ -61,7 +115,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     certDomain, certDomains, setDidDomain,
     x509Cert,
     didWeb,
-    signingKey,
+    activeSigningKey,
     termsAccepted, setTermsAccepted,
     termsHash,
     legalPersonVC,
@@ -73,14 +127,23 @@ export default function DidCredentialsView({ setCurrentView }) {
     credentialSetInfo,
     credentialError,
     credentialNotice,
-    clearingHouses, selectedCH, setSelectedCH,
-    notaries, selectedNotary, setSelectedNotary,
+    clearingHouses = [], selectedCH, setSelectedCH,
+    notaries = [], selectedNotary, setSelectedNotary,
     credentialValidityMonths, setCredentialValidityMonths,
     generateCredentials,
     importNotaryCredential,
     loadPublishedCredentialSet,
-    clearCredentials
-  } = useApp();
+    clearCredentials,
+    walletAddress,
+    web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
+    preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation: submitPublished,
+    registeredCredentials, registerCredentialOnChain, deleteCredentialOnChain,
+    slices
+  } = app;
+  const config = slices?.config;
+  const chainSlice = slices?.chain;
+  const publishEnabled = config?.features?.publish === true;
+  const chainId = chainSlice?.chainId ?? config?.defaultChainId ?? 100;
 
   const location = (() => {
     try {
@@ -124,11 +187,12 @@ export default function DidCredentialsView({ setCurrentView }) {
   const baseUrl = location?.baseUrl;
   useEffect(() => {
     if (!baseUrl) return undefined;
+    const runs = hostingRun;
     // Checked once the URL changes (another domain or certificate), right after this render.
     const timer = setTimeout(() => checkHosting(baseUrl), 0);
     return () => {
       clearTimeout(timer);
-      hostingRun.current++; // stop the check of the previous set
+      runs.current++; // stop the check of the previous set
       setIsCheckingHosting(false);
     };
   }, [baseUrl, checkHosting]);
@@ -167,17 +231,78 @@ export default function DidCredentialsView({ setCurrentView }) {
     }
   };
 
+  // ---------------------------------------------------------------- fullchain.pem & DID on Gnosis (C6, D9)
+  // His "Save fullchain.pem & DID to Blockchain" buttons, on CredentialsStorage.setPem with public data:
+  // the certificate chain and did:web:<domain>, "PLAIN" (nothing to encrypt). The record of the logged-in
+  // wallet is read (getPem) to show whether one is stored; writing needs a click and the wallet's
+  // confirmation (TxConfirmModal, I9).
+  const chainConfig = config?.config ?? null;
+  const storageAddress = chainSlice?.contracts?.credentialsStorage ?? null;
+  const pemKey = storageAddress && walletAddress ? `${chainId}|${storageAddress}|${walletAddress.toLowerCase()}` : null;
+  const [pemRead, setPemRead] = useState({ key: null, record: null, error: null });
+  const [pemGeneration, setPemGeneration] = useState(0);
+  const getPem = chainSlice?.storage?.getPem;
+  useEffect(() => {
+    if (!pemKey || typeof getPem !== 'function') return undefined;
+    let live = true;
+    getPem(walletAddress).then(
+      (record) => { if (live) setPemRead({ key: pemKey, record, error: null }); },
+      (err) => { if (live) setPemRead({ key: pemKey, record: null, error: err.message }); }
+    );
+    return () => { live = false; };
+  }, [pemKey, getPem, walletAddress, pemGeneration]);
+  const pemRecord = pemRead.key === pemKey ? pemRead.record : null;
+  const [pemAction, setPemAction] = useState(null); // 'save' | 'delete' | null
+  // Only the own did:web:<SAN> (D9) of a set that is not the read-only legacy one is written.
+  const pemDidOk = Boolean(didWeb && certDomain && didWeb === buildDidWeb(certDomain) && !location?.legacy);
+  const handleSavePem = async () => {
+    if (!x509Cert?.content || !pemDidOk) return;
+    setPemAction('save');
+    try {
+      await chainSlice.storage.setPem(x509Cert.content, didWeb);
+      showTempStatus(`fullchain.pem and ${didWeb} stored on Gnosis Chain (CredentialsStorage.setPem, public data).`);
+      setPemGeneration(g => g + 1);
+    } catch (err) {
+      showTempStatus(`Not stored on-chain: ${err.message}`);
+    } finally {
+      setPemAction(null);
+    }
+  };
+  const handleDeletePem = async () => {
+    if (!window.confirm('Write empty values over your fullchain.pem & DID record on Gnosis Chain? The earlier values stay readable in the chain\'s history.')) return;
+    setPemAction('delete');
+    try {
+      await chainSlice.sendTx(credentialsStorage.forChain({ config: chainConfig, chainId }).setPemTx('', '', ''));
+      showTempStatus('Your fullchain.pem & DID record on Gnosis Chain was emptied (the earlier values stay in the chain\'s history).');
+      setPemGeneration(g => g + 1);
+    } catch (err) {
+      showTempStatus(`Not deleted on-chain: ${err.message}`);
+    } finally {
+      setPemAction(null);
+    }
+  };
+  const pemPanel = {
+    stored: Boolean(pemRecord && !pemRecord.empty),
+    did: pemRecord?.did || undefined,
+    state: !x509Cert?.content ? 'no-certificate' : !storageAddress ? 'not-configured' : !walletAddress ? 'no-wallet' : !pemDidOk ? 'legacy' : 'ready',
+    onSave: handleSavePem,
+    onDelete: handleDeletePem,
+    isSaving: pemAction === 'save',
+    isDeleting: pemAction === 'delete'
+  };
+
   // ---------------------------------------------------------------- signing (only on a button press)
   const [isSigning, setIsSigning] = useState(false);
   const [showNotaryPaste, setShowNotaryPaste] = useState(false);
   const [notaryPaste, setNotaryPaste] = useState('');
-  const [showNotaryDetails, setShowNotaryDetails] = useState(false);
-  const [showChDetails, setShowChDetails] = useState(false);
   const [isOrgDataExpanded, setIsOrgDataExpanded] = useState(true);
+  // His "Fail" badges: the cards whose last verification failed (a new set starts clean).
+  const [failedCredentials, setFailedCredentials] = useState([]);
 
+  // The key signing uses: the vault's when it is this certificate's, else the Signing key card's (F1).
   const missing = [
     !x509Cert?.content && 'the X.509 certificate',
-    !signingKey && "the certificate's private key",
+    !activeSigningKey && "the certificate's private key",
     !didWeb && 'a DID (the certificate names no domain)',
     !termsAccepted && 'your acceptance of the Gaia-X Terms and Conditions'
   ].filter(Boolean);
@@ -190,7 +315,10 @@ export default function DidCredentialsView({ setCurrentView }) {
     setIsSigning(true);
     try {
       const vp = await generateCredentials();
-      if (vp) showTempStatus('Credential set signed. Download the ZIP and publish its files at https://<domain>/.well-known/ before submitting it.');
+      if (vp) {
+        setFailedCredentials([]);
+        showTempStatus('Credential set signed. Download the ZIP and publish its files at https://<domain>/.well-known/ before submitting it.');
+      }
     } finally {
       setIsSigning(false);
     }
@@ -203,6 +331,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       if (res.success) {
         setNotaryPaste('');
         setShowNotaryPaste(false);
+        setFailedCredentials([]);
         showTempStatus('Credential set signed with the pasted notary credential.');
       } else if (res.error) {
         showTempStatus(res.error);
@@ -225,41 +354,90 @@ export default function DidCredentialsView({ setCurrentView }) {
   const signedMonthsDiffer = isCredentialsSigned && credentialSetInfo && !credentialSetInfo.published
     && credentialSetInfo.monthsRequested !== undefined && credentialSetInfo.monthsRequested !== credentialValidityMonths;
 
+  // ---------------------------------------------------------------- notary / Clearing House status (C9)
+  // The real health of every allowlisted notary and Clearing House, on click (D22, J17).
+  const [health, setHealth] = useState({ results: null, checkedAt: null, cached: false, error: null });
+  const [isCheckingHealth, setIsCheckingHealth] = useState(false);
+  const handleCheckHealth = async () => {
+    setIsCheckingHealth(true);
+    try {
+      const r = await verify('health', {});
+      const results = Object.fromEntries((r.results || []).map(x => [x.id, { ok: Boolean(x.ok), status: x.status, error: x.error, upstream: x.upstream }]));
+      setHealth({ results, checkedAt: r.checkedAt ?? null, cached: Boolean(r.cached), error: null });
+    } catch (err) {
+      setHealth(prev => ({ ...prev, error: err.message }));
+      showTempStatus(`Status not checked: ${err.message}`);
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  };
+  const [inspecting, setInspecting] = useState(null); // actor whose did.json is shown
+  const actorProps = {
+    health: health.results, healthCheckedAt: health.checkedAt, healthCached: health.cached,
+    isCheckingHealth, onCheckHealth: handleCheckHealth, onInspect: setInspecting
+  };
+
   // ---------------------------------------------------------------- export
+  const setJwts = {
+    legalPerson: jwtOf(legalPersonVC),
+    termsAndConditions: jwtOf(issuerTermsVC),
+    legalRegistrationNumber: jwtOf(notaryVC),
+    verifiablePresentation: jwtOf(presentationVP),
+    compliance: jwtOf(complianceVC)
+  };
+  const setFiles = () => credentialSetFiles({
+    did: didWeb,
+    didDocument: credentialSetInfo?.didDocument,
+    certPem: credentialSetInfo?.certPem || x509Cert?.content,
+    jwts: setJwts,
+    clearingHouses
+  });
+
+  // The did:pkh variants signed in this session, or those restored for this wallet (F5); in both cases
+  // only the copies of the LegalPerson, Terms and presentation shown now (web3VariantsForSet).
+  const restoredWeb3 = slices?.persist?.restored?.web3;
+  const shownWeb3 = location?.legacy ? {} : Object.keys(web3Variants || {}).length
+    ? web3Variants
+    : (restoredWeb3 && typeof web3VariantsForSet === 'function' ? web3VariantsForSet(restoredWeb3) : {});
+
+  // The ZIP: the set's files, and (D26) the web3 variants apart under web3/, never among the files
+  // to publish.
+  const zipFilesOf = () => {
+    const files = setFiles();
+    const web3Names = Object.keys(WEB3_FILES).filter(k => shownWeb3?.[k]);
+    if (web3Names.length) {
+      files.push(...web3Names.map(k => ({ name: `web3/${WEB3_FILES[k]}`, content: `${JSON.stringify(shownWeb3[k], null, 2)}\n` })));
+      files.push({ name: 'web3/README.txt', content: WEB3_README });
+    }
+    return files;
+  };
   const handleDownloadZip = () => {
     if (!isCredentialsSigned || !location || location.legacy) return;
     try {
-      const files = credentialSetFiles({
-        did: didWeb,
-        didDocument: credentialSetInfo?.didDocument,
-        certPem: credentialSetInfo?.certPem || x509Cert?.content,
-        jwts: {
-          legalPerson: legalPersonVC?._jwt?.jwt,
-          termsAndConditions: issuerTermsVC?._jwt?.jwt,
-          legalRegistrationNumber: notaryVC?._jwt?.jwt,
-          verifiablePresentation: presentationVP?._jwt?.jwt,
-          compliance: complianceVC?._jwt?.jwt
-        },
-        clearingHouses
-      });
-      downloadBlob(generateZipBlob(files), `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`);
+      downloadBlob(generateZipBlob(zipFilesOf()), `gaiax_credentials_${location.domain.replace(/[^a-zA-Z0-9_-]/g, '_')}.zip`);
     } catch (err) {
       alert(`Cannot export the credential set: ${err.message}`);
     }
   };
 
-  // Single files keep their hosted names: the ids inside the credentials point at them.
-  const downloadCredentialJwt = (credential, idKey) => {
-    const jwt = credential?._jwt?.jwt;
-    if (!jwt) return;
-    downloadBlob(new Blob([jwt], { type: 'application/jwt' }), HOSTED_FILE_NAMES[idKey]);
-  };
+  // Publish over FTPS/SFTP (D20): only when the server has it on; the ZIP stays the default.
+  const [showPublish, setShowPublish] = useState(false);
+  const publishFiles = (() => {
+    if (!showPublish) return [];
+    try {
+      return setFiles();
+    } catch {
+      return [];
+    }
+  })();
 
   // ---------------------------------------------------------------- Clearing House submission
   const [isSubmittingCH, setIsSubmittingCH] = useState(false);
   const [submissionLogs, setSubmissionLogs] = useState([]);
   const [showLogsPopup, setShowLogsPopup] = useState(false);
   const [complianceError, setComplianceError] = useState(null);
+  const [submissionIssued, setSubmissionIssued] = useState(false);
+  const [submissionPreflight, setSubmissionPreflight] = useState(null);
 
   // Submits exactly the presentation published at <baseUrl>verifiablePresentation.jwt, after checking
   // the whole published set, and only if it is the presentation shown here (if one is shown).
@@ -269,28 +447,25 @@ export default function DidCredentialsView({ setCurrentView }) {
     if (!currentCH || !location || location.legacy) return;
     setIsSubmittingCH(true);
     setComplianceError(null);
+    setSubmissionIssued(false);
     setSubmissionLogs([]);
+    setSubmissionPreflight(null);
     setShowLogsPopup(true);
     const addLog = (text, type = 'info') => setSubmissionLogs(prev => [...prev, { text, type }]);
 
     try {
-      addLog(`Reading and verifying the set published at ${location.baseUrl}`);
-      let published;
-      try {
-        published = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses });
-      } catch (err) {
-        throw new Error(`The published set is not complete or does not verify (${err.message}). Publish the ZIP's files at ${location.baseUrl} first.`, { cause: err });
-      }
-      const vpJwt = published.jwts.verifiablePresentation;
-      const local = presentationVP?._jwt?.jwt;
-      if (local && local !== vpJwt) {
-        throw new Error(`Publish the ZIP's files at ${location.baseUrl} first: the published presentation differs from the one shown here.`);
-      }
-      addLog('The published files verify' + (local ? ' and are the ones shown here.' : '.'), 'success');
-      if (!local) await loadPublishedCredentialSet(location.baseUrl);
-
-      addLog(`[HTTP] POST ${location.presentationUrl} (application/vp+jwt) to ${currentCH.name}: ${currentCH.endpoint}?vcid=${location.complianceVcId}`);
-      const res = await submitToClearingHouse({ chId: currentCH.id, vcid: location.complianceVcId, vpJwt });
+      // His flow printed pre-flight lines first: here the real read-only checks (C19), information
+      // only. A result for this DID from the last 5 minutes is reused instead of asking again.
+      const pre = await runPreflight?.({ reuseRecent: true });
+      if (pre) setSubmissionPreflight(pre);
+      // Reads and verifies the published set and POSTs its verifiablePresentation.jwt bytes unchanged
+      // (gaiaxExtras.submitPublishedPresentationWith: no signer is involved, §11.1 F1).
+      const { published, res } = await submitPublished({
+        clearingHouse: currentCH,
+        log: addLog,
+        // No presentation shown here: show the published set once it verifies, before it is sent.
+        onVerified: presentationVP?._jwt?.jwt ? undefined : () => loadPublishedCredentialSet(location.baseUrl)
+      });
       const body = res.text.trim();
 
       if (res.status !== 200 && res.status !== 201) {
@@ -306,6 +481,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering this set's three credentials. Valid until ${issued.payload.validUntil}.`, 'success');
       addLog(`Download the ZIP again (it now includes compliance.jwt) and publish compliance.jwt in ${location.baseUrl}`, 'info');
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
+      setSubmissionIssued(true);
       celebrate({ particleCount: 120 });
     } catch (err) {
       addLog(`[ERROR] ${err.message}`, 'error');
@@ -316,11 +492,33 @@ export default function DidCredentialsView({ setCurrentView }) {
   };
 
   // ---------------------------------------------------------------- viewing and verifying one credential
-  const [viewing, setViewing] = useState(null); // { idKey, credential }
-  const [report, setReport] = useState(null); // { idKey, checks: [{ name, ok, detail }] }
+  const [viewing, setViewing] = useState(null); // { idKey, credential } or { web3: name }
+  const [report, setReport] = useState(null); // { idKey, title, name, timestamp, checks, jwt, publicJwk, web3Variant }
   const [verifyingKey, setVerifyingKey] = useState(null);
+  const [infoKey, setInfoKey] = useState(null);
+  const [showTemplate, setShowTemplate] = useState(false);
+  const [showLab, setShowLab] = useState(false);
+  const [showHostingHelp, setShowHostingHelp] = useState(false);
+  const [activeCredTab, setActiveCredTab] = useState('x509');
+  const [showOnChain, setShowOnChain] = useState(false);
 
   const ownKey = credentialSetInfo?.didDocument?.verificationMethod?.[0]?.publicKeyJwk || x509Cert?.publicKeyJwk;
+
+  // The PUBLIC key that signed a notary or Clearing House credential, from its live did.json (F5:
+  // the report's point check uses public keys only).
+  const issuerJwkOf = async (header) => {
+    try {
+      const doc = await resolveDidDocument(header.iss);
+      const vm = (doc.verificationMethod || []).find(v => v.id === header.kid || `${doc.id}${v.id}` === header.kid);
+      if (!vm?.publicKeyJwk) return { jwk: null, source: null };
+      return { jwk: vm.publicKeyJwk, source: `${didWebToDocumentUrl(header.iss)} (${header.kid}), fetched ${new Date().toISOString()}` };
+    } catch {
+      return { jwk: null, source: null };
+    }
+  };
+  const ownKeySource = credentialSetInfo?.didDocument?.verificationMethod?.[0]?.publicKeyJwk
+    ? `did.json of ${didWeb} (#X509-JWK)`
+    : 'certificate leaf (cert.pem)';
 
   const verifyCredential = async (idKey, credential) => {
     setVerifyingKey(idKey);
@@ -334,9 +532,13 @@ export default function DidCredentialsView({ setCurrentView }) {
       }
     };
     const jwt = credential?._jwt?.jwt;
+    let publicJwk = null;
+    let keySource = null;
     try {
       const { header, payload } = decodeJwt(jwt);
       if (CREDENTIAL_INFO[idKey].signer === 'own') {
+        publicJwk = ownKey || null;
+        keySource = ownKey ? ownKeySource : null;
         await check('Issuer', () => {
           if (header.iss !== didWeb || payload.issuer !== didWeb) throw new Error(`iss ${header.iss} / issuer ${payload.issuer}, expected ${didWeb}`);
           if (header.kid !== `${didWeb}#X509-JWK`) throw new Error(`kid ${header.kid}`);
@@ -356,19 +558,21 @@ export default function DidCredentialsView({ setCurrentView }) {
           await verifyNotaryCredential(jwt, { notaryDid: entry.did, vcId: location.notaryVcId, subjectId: location.notarySubjectId, type, value }, { resolveDidDocument });
           return `${header.alg} signature verified with ${header.kid} from ${entry.name}'s live did.json; id, subject and number match this set`;
         });
+        ({ jwk: publicJwk, source: keySource } = await issuerJwkOf(header));
       } else {
         await check('Compliance credential', async () => {
           const ok = await checkComplianceCredential(jwt, {
             location, clearingHouses, resolveDidDocument,
             credentials: {
-              legalPerson: legalPersonVC?._jwt?.jwt,
-              termsAndConditions: issuerTermsVC?._jwt?.jwt,
-              legalRegistrationNumber: notaryVC?._jwt?.jwt,
-              verifiablePresentation: presentationVP?._jwt?.jwt
+              legalPerson: setJwts.legalPerson,
+              termsAndConditions: setJwts.termsAndConditions,
+              legalRegistrationNumber: setJwts.legalRegistrationNumber,
+              verifiablePresentation: setJwts.verifiablePresentation
             }
           });
           return `Signed by ${ok.clearingHouse.name} (verified with its live did.json), for ${location.complianceVcId}; issued after this presentation, and its digests match the credentials shown here`;
         });
+        ({ jwk: publicJwk, source: keySource } = await issuerJwkOf(header));
       }
       await check('Validity period', () => {
         const from = Date.parse(payload.validFrom);
@@ -387,35 +591,160 @@ export default function DidCredentialsView({ setCurrentView }) {
     } catch (err) {
       checks.push({ name: 'JWT', ok: false, detail: err.message });
     }
+    const failed = checks.some(c => !c.ok);
+    setFailedCredentials(prev => (failed ? [...new Set([...prev, idKey])] : prev.filter(k => k !== idKey)));
     setVerifyingKey(null);
-    setReport({ idKey, checks });
+    setReport({
+      idKey, title: CREDENTIAL_INFO[idKey].name, name: HOSTED_FILE_NAMES[idKey], timestamp: new Date().toISOString(),
+      checks, jwt, publicJwk, keySource, web3Variant: null
+    });
   };
 
-  const currentNotary = notaries.find(n => n.id === selectedNotary) || notaries[0];
+  const verifyWeb3 = async (name) => {
+    const variant = shownWeb3?.[name];
+    if (!variant) return;
+    setVerifyingKey(`web3:${name}`);
+    const checks = await checkWeb3Variant(variant);
+    const failed = checks.some(c => !c.ok);
+    setFailedCredentials(prev => (failed ? [...new Set([...prev, `web3:${name}`])] : prev.filter(k => k !== `web3:${name}`)));
+    setVerifyingKey(null);
+    setReport({ idKey: name, title: WEB3_TITLES[name], name: WEB3_FILES[name], timestamp: new Date().toISOString(), checks, jwt: null, publicJwk: null, keySource: null, web3Variant: variant });
+  };
+
+  const [web3Notice, setWeb3Notice] = useState(null);
+  const handleSignWeb3 = async () => {
+    setWeb3Notice(null);
+    try {
+      await signWeb3Variants();
+      setWeb3Notice('Signed with your wallet and checked: three did:pkh variants (not Gaia-X compliance material).');
+    } catch {
+      // web3Error says why
+    }
+  };
+
+  // ---------------------------------------------------------------- on-chain registration (C21, D27)
+  const credentialRegistryAddress = chainSlice?.contracts?.credentialRegistry ?? null;
+  // The bytes the published set loaded with (credentialSetInfo.publishedJwts), never the current
+  // state: a compliance credential issued by a later submission is offered once it is published and loaded.
+  const publishedJwts = credentialSetInfo?.published ? credentialSetInfo.publishedJwts : null;
+  const publishedForChain = publishedJwts && location && !location.legacy && credentialSetInfo.baseUrl === location.baseUrl
+    ? Object.entries(HOSTED_FILE_NAMES)
+      .map(([idKey, fileName]) => ({ idKey, fileName, jwt: { lp: publishedJwts.legalPerson, tc: publishedJwts.termsAndConditions, notary: publishedJwts.legalRegistrationNumber, vp: publishedJwts.verifiablePresentation, compliance: publishedJwts.compliance }[idKey], url: `${location.baseUrl}${fileName}` }))
+      .filter(c => c.jwt)
+    : [];
+  const [chainTx, setChainTx] = useState({ pending: null, txHash: null, error: null });
+  const handleRegister = async ({ hashKey, cid, encryption, fileName }) => {
+    setChainTx({ pending: 'register', txHash: null, error: null });
+    try {
+      const r = await registerCredentialOnChain(hashKey, cid, encryption);
+      setChainTx({ pending: null, txHash: r?.hash ?? null, error: null });
+      showTempStatus(`${fileName} registered on Gnosis Chain (GaiaXCredentialRegistry).`);
+    } catch (err) {
+      setChainTx({ pending: null, txHash: null, error: err.message });
+    }
+  };
+  const handleDeleteRegistration = async (hashKey) => {
+    if (!window.confirm('Delete this record from GaiaXCredentialRegistry? The registration stays in the chain\'s history.')) return;
+    setChainTx({ pending: hashKey, txHash: null, error: null });
+    try {
+      const r = await deleteCredentialOnChain(hashKey);
+      setChainTx({ pending: null, txHash: r?.hash ?? null, error: null });
+    } catch (err) {
+      setChainTx({ pending: null, txHash: null, error: err.message });
+    }
+  };
+
   const currentCH = clearingHouses.find(ch => ch.id === selectedCH) || clearingHouses[0];
-  const foundCount = CREDENTIAL_FILES.filter(f => hosting[f]?.status === 'found').length;
-  const rateLimitedCount = CREDENTIAL_FILES.filter(f => hosting[f]?.status === 'rate-limited').length;
   const didJsonUrl = didWebToDocumentUrl(didWeb);
+  const didHosting = hosting['did.json'] ? { status: hosting['did.json'].status, httpStatus: hosting['did.json'].httpStatus } : { status: 'idle' };
+  const presentCards = [['lp', legalPersonVC], ['tc', issuerTermsVC], ['notary', notaryVC], ['vp', presentationVP], ['compliance', complianceVC]];
+  const readyCount = presentCards.filter(([k, c]) => c && !failedCredentials.includes(k)).length;
+  const keySourceText = activeSigningKey
+    ? activeSigningKey.source === 'vault'
+      ? `${activeSigningKey.alg} key from the vault (${slices?.vault?.protectionLabel || 'unlocked for this session'})`
+      : `${activeSigningKey.alg} private key loaded for this tab`
+    : "The certificate's private key is not loaded";
+  const validityNote = credentialSetInfo?.published ? 'published set; the expiry setting applies only when you sign a new set' : null;
 
   return (
     <div style={styles.container}>
+      {/* Header */}
       <div>
         <h1 style={styles.title}>Credentials Management</h1>
         <p style={styles.subtitle}>
-          Sign the Gaia-X Danube credential set of your organisation with your certificate&apos;s key, export it for
-          {' '}<code>https://&lt;domain&gt;/.well-known/</code> (DID <code>did:web:&lt;domain&gt;</code>) and submit the published presentation to a Clearing House.
+          Configure the identity of the participant, sign the Gaia-X terms and conditions, and generate or manage your signed Verifiable Credentials.
+          {' '}The set is signed with your certificate&apos;s key, published at <code>https://&lt;domain&gt;/.well-known/</code> (DID <code>did:web:&lt;domain&gt;</code>)
+          and its published presentation is submitted to a Clearing House.
         </p>
       </div>
 
-      {/* Where the set lives, validity and hosted files */}
-      <div className="glass-panel" style={styles.banner}>
-        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
-          <label style={styles.inlineLabel}>
-            <span style={{ whiteSpace: 'nowrap' }}>Published at</span>
-            <code style={{ fontSize: '0.76rem', color: '#64748b', wordBreak: 'break-all' }}>
-              {location ? location.baseUrl : 'no domain in the certificate'}
-            </code>
-          </label>
+      {/* Credential Set Selector Banner (his sub-identifier banner: one set per domain, J12) */}
+      <DomainSelector
+        domains={certDomains || []}
+        domain={certDomain}
+        onDomainChange={setDidDomain}
+        didWeb={location ? didWeb : null}
+        didJsonUrl={location ? didJsonUrl : null}
+        validityMonths={credentialValidityMonths}
+        onValidityChange={setCredentialValidityMonths}
+        validity={effectiveValidity}
+        validityNote={validityNote}
+        didHosting={didHosting}
+        onCheckDid={location ? () => checkHosting(location.baseUrl) : undefined}
+        statusBanner={statusBanner}
+        pem={pemPanel}
+      >
+        {location?.legacy && (
+          <div style={styles.noticeLine}>
+            <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>
+              This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported, submitted,
+              stored on-chain or signed again (no did:pkh copies).
+              Signing creates the set of <code>did:web:{location.domain}</code> at <code>https://{location.domain}/.well-known/</code>.
+            </span>
+          </div>
+        )}
+        {signedMonthsDiffer && (
+          <div style={styles.noticeLine}>The expiry setting changed: sign again to apply it.</div>
+        )}
+        {credentialNotice && (
+          <div style={styles.noticeLine}>
+            <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>{credentialNotice}</span>
+          </div>
+        )}
+        {credentialError && (
+          <div style={styles.errorLine}>
+            <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>Credentials not signed: {credentialError}</span>
+          </div>
+        )}
+        {pemRecord && !pemRecord.empty && pemRecord.did && pemRecord.did !== didWeb && (
+          <div style={styles.noticeLine}>
+            <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <span>Your record on Gnosis Chain names {pemRecord.did}, not {didWeb || 'this certificate'}: update it if this is now your set.</span>
+          </div>
+        )}
+        <HostedFilesRow
+          baseUrl={location?.baseUrl}
+          files={CREDENTIAL_FILES}
+          hosting={hosting}
+          isChecking={isCheckingHosting}
+          onCheck={() => checkHosting(location.baseUrl)}
+          actions={(
+            <button
+              type="button"
+              onClick={handleLoadPublishedSet}
+              disabled={isLoadingPublished || CREDENTIAL_FILES.some(f => hosting[f]?.status !== 'found')}
+              title="Downloads the published files, verifies every signature and shows them here (nothing is signed)"
+              style={styles.miniBtn}
+            >
+              <Download size={11} />
+              <span>{isLoadingPublished ? 'Loading...' : 'Load published set'}</span>
+            </button>
+          )}
+        />
+        <div>
           <button
             type="button"
             onClick={handleLoadLegacySet}
@@ -426,386 +755,156 @@ export default function DidCredentialsView({ setCurrentView }) {
             <Download size={11} />
             <span>{isLoadingPublished ? 'Loading...' : 'Load legacy Zertifier set'}</span>
           </button>
-          {certDomains?.length > 1 && (
-            <label style={styles.inlineLabel}>
-              <span style={{ whiteSpace: 'nowrap' }}>Domain</span>
-              <select
-                className="form-input"
-                value={certDomain}
-                onChange={(e) => setDidDomain(e.target.value)}
-                title="The certificate names several domains: the DID and the files use the one chosen here"
-                style={{ height: '40px', fontSize: '0.84rem', fontFamily: 'var(--font-mono)' }}
-              >
-                {certDomains.map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
-            </label>
-          )}
-
-          <div style={styles.expiryBox}>
-            <span style={{ fontSize: '0.78rem', fontWeight: '700', color: '#334155', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}>
-              <Clock size={15} style={{ color: '#0284c7' }} />
-              Expiry:
-            </span>
-            <div style={{ display: 'inline-flex', gap: '0.25rem', backgroundColor: '#f1f5f9', padding: '2px', borderRadius: '7px' }}>
-              {[3, 6, 12].map((months) => {
-                const isSelected = credentialValidityMonths === months;
-                return (
-                  <button
-                    key={months}
-                    type="button"
-                    // Only the setting: it applies the next time the set is signed, never to a loaded or signed set.
-                    onClick={() => setCredentialValidityMonths(months)}
-                    style={{ ...styles.expiryBtn, fontWeight: isSelected ? '700' : '600', backgroundColor: isSelected ? '#0284c7' : 'transparent', color: isSelected ? '#ffffff' : '#64748b' }}
-                  >
-                    {months} months
-                  </button>
-                );
-              })}
-            </div>
-          </div>
         </div>
-
-        {statusBanner && (
-          <div style={styles.statusBanner}>
-            <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
-            <span>{statusBanner}</span>
-          </div>
-        )}
-
-        {location && (
-          <div style={styles.didBox}>
-            <div style={styles.didRow}>
-              <strong style={styles.didLabel}>DID (did:web):</strong>
-              <code className="mono-display" style={{ color: '#e11d48', fontWeight: '700', fontSize: '0.84rem' }}>{didWeb}</code>
-            </div>
-            <div style={styles.didRow}>
-              <strong style={styles.didLabel}>did.json:</strong>
-              <a href={didJsonUrl} target="_blank" rel="noopener noreferrer" style={styles.link}>
-                {didJsonUrl} <ExternalLink size={12} />
-              </a>
-            </div>
-            <div style={styles.didRow}>
-              <strong style={styles.didLabel}>Validity (validUntil):</strong>
-              <span style={{ color: '#059669', fontSize: '0.82rem', fontWeight: '700' }}>
-                {effectiveValidity ? `${effectiveValidity.validFrom} to ${effectiveValidity.validUntil}` : 'n/a'}
-                {effectiveValidity?.limitedBy && effectiveValidity.limitedBy !== 'months' && (
-                  <span style={{ color: '#64748b', fontWeight: '500' }}>
-                    {' '}· limited by the {effectiveValidity.limitedBy === 'certificate' ? "certificate's expiry (notAfter)" : "notary credential's expiry"}
-                  </span>
-                )}
-                {credentialSetInfo?.published && <span style={{ color: '#64748b', fontWeight: '500' }}> · published set; the expiry setting applies only when you sign a new set</span>}
-              </span>
-            </div>
-            {location.legacy && (
-              <div style={{ fontSize: '0.78rem', color: '#b45309', display: 'flex', gap: '0.4rem' }}>
-                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>
-                  This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported or submitted.
-                  Signing creates the set of <code>did:web:{location.domain}</code> at <code>https://{location.domain}/.well-known/</code>.
-                </span>
-              </div>
-            )}
-            {signedMonthsDiffer && (
-              <div style={{ fontSize: '0.78rem', color: '#b45309' }}>The expiry setting changed: sign again to apply it.</div>
-            )}
-            {credentialNotice && (
-              <div style={{ fontSize: '0.78rem', color: '#b45309', display: 'flex', gap: '0.4rem' }}>
-                <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>{credentialNotice}</span>
-              </div>
-            )}
-            {credentialError && (
-              <div style={styles.errorLine}>
-                <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span>Credentials not signed: {credentialError}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {location && (
-          <div style={styles.hostedBox}>
-            <div style={styles.hostedHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', minWidth: 0 }}>
-                <Globe size={14} style={{ color: '#64748b', flexShrink: 0 }} />
-                <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155' }}>Hosted Files</span>
-                <a href={location.baseUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: '#0284c7', textDecoration: 'none', wordBreak: 'break-all' }}>
-                  {location.baseUrl}
-                </a>
-                <span style={{ ...styles.countPill, ...(foundCount === CREDENTIAL_FILES.length ? styles.countPillOk : {}) }}>
-                  {isCheckingHosting ? 'Checking...' : `${foundCount}/${CREDENTIAL_FILES.length} live`}
-                </span>
-              </div>
-              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                <button type="button" onClick={() => checkHosting(location.baseUrl)} disabled={isCheckingHosting} style={styles.miniBtn}>
-                  <RefreshCw size={11} style={isCheckingHosting ? { animation: 'spin 1s linear infinite' } : {}} />
-                  <span>Check hosting</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLoadPublishedSet}
-                  disabled={isLoadingPublished || foundCount < CREDENTIAL_FILES.length}
-                  title="Downloads the published files, verifies every signature and shows them here (nothing is signed)"
-                  style={styles.miniBtn}
-                >
-                  <Download size={11} />
-                  <span>{isLoadingPublished ? 'Loading...' : 'Load published set'}</span>
-                </button>
-              </div>
-            </div>
-            <div style={styles.pills}>
-              {CREDENTIAL_FILES.map(name => {
-                const st = hosting[name];
-                const isFound = st?.status === 'found';
-                const isMissing = st?.status === 'missing' || st?.status === 'error';
-                const isRateLimited = st?.status === 'rate-limited';
-                return (
-                  <a
-                    key={name}
-                    href={`${location.baseUrl}${name}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={isRateLimited ? 'Not checked: the SignerApp backend limited the requests (HTTP 429). Try "Check hosting" again in a moment.'
-                      : st?.status === 'error' ? 'Could not be checked (network or server error)' : undefined}
-                    style={{ ...styles.pill, ...(isFound ? styles.pillFound : isMissing ? styles.pillMissing : isRateLimited ? styles.pillRateLimited : {}) }}
-                  >
-                    {isFound && <CheckCircle2 size={11} style={{ color: '#10b981' }} />}
-                    {isMissing && <XCircle size={11} style={{ color: '#ef4444' }} />}
-                    {isRateLimited && <Clock size={11} style={{ color: '#d97706' }} />}
-                    {st?.status === 'checking' && <RefreshCw size={10} style={{ color: '#0284c7', animation: 'spin 1s linear infinite' }} />}
-                    <span style={{ fontSize: '0.66rem', fontFamily: 'var(--font-mono)', fontWeight: '600' }}>{name}</span>
-                    {isRateLimited
-                      ? <span style={{ fontSize: '0.59rem', fontWeight: '700' }}>rate limited</span>
-                      : st?.httpStatus ? <span style={{ fontSize: '0.59rem', fontFamily: 'var(--font-mono)', fontWeight: '700' }}>{st.httpStatus}</span> : null}
-                  </a>
-                );
-              })}
-            </div>
-            {rateLimitedCount > 0 && !isCheckingHosting && (
-              <div style={{ fontSize: '0.74rem', color: '#b45309', marginTop: '0.4rem' }}>
-                {rateLimitedCount} file{rateLimitedCount === 1 ? ' was' : 's were'} not checked: the SignerApp backend is limiting requests from you (HTTP 429).
-                This says nothing about whether {rateLimitedCount === 1 ? 'it is' : 'they are'} published. Try &quot;Check hosting&quot; again in a moment.
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      </DomainSelector>
 
       <div style={styles.workspace}>
-        {/* Left: what is needed to sign */}
+        {/* Left Form Panel */}
         <div className="glass-panel" style={styles.formPanel}>
-          <h2 style={styles.sectionTitle}>
-            <KeyRound size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
-            Certificate and signing key
-          </h2>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1.5rem' }}>
-            <StatusLine ok={Boolean(x509Cert?.content)} text={x509Cert ? `Certificate: ${x509Cert.filename}${x509Cert.isEvSsl ? ' (EV-SSL)' : ' (no EV-SSL OID: Clearing Houses will reject it)'}` : 'No certificate loaded'} />
-            <StatusLine ok={Boolean(signingKey)} text={signingKey ? `${signingKey.alg} private key loaded for this tab` : "The certificate's private key is not loaded"} />
-            {(!x509Cert || !signingKey) && setCurrentView && (
-              <button type="button" className="btn-secondary" onClick={() => setCurrentView('certificate')} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
-                Go to Certificate →
-              </button>
-            )}
-          </div>
-
-          <h2 style={styles.sectionTitle}>
-            <Award size={20} style={{ color: '#eab308' }} />
-            Gaia-X Terms & Conditions
-          </h2>
-          <div style={styles.termsBox}>
-            <p style={{ fontSize: '0.82rem', lineHeight: 1.5, margin: '0 0 0.6rem', color: 'hsl(var(--color-text-secondary))' }}>
-              The issuer of Gaia-X credentials agrees to keep them up to date with any technical, organisational or legal change,
-              and accepts that its certificate or key is marked untrusted if Gaia-X finds inaccurate statements in them.
-              {' '}<a href={TERMS_URL} target="_blank" rel="noopener noreferrer" style={styles.link}>Official text <ExternalLink size={11} /></a>
-            </p>
-            <div style={styles.certMeta}>
-              <span style={styles.metaLabel}>SHA-256 of the official text (gaiaxTermsAndConditions):</span>
-              <span className="mono-display" style={{ ...styles.metaVal, wordBreak: 'break-all' }}>{termsHash}</span>
-            </div>
-            <label style={styles.checkboxRow}>
-              <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} />
-              <span>
-                On behalf of <strong>{orgName || 'the organisation'}</strong>, I accept the Gaia-X Terms and Conditions.
-                Signing the set includes a credential (termsAndConditions.jwt) that states this acceptance.
-              </span>
-            </label>
-          </div>
-
-          <div onClick={() => setIsOrgDataExpanded(!isOrgDataExpanded)} style={{ ...styles.sectionTitle, cursor: 'pointer', marginTop: '1.5rem' }}>
-            <Building size={20} style={{ color: '#0284c7' }} />
-            <span style={{ flex: 1 }}>Organisation data (from the certificate)</span>
-            {isOrgDataExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-          {isOrgDataExpanded && (
-            <div style={styles.formGrid}>
-              <div style={styles.formGroupFull}>
-                <label className="form-label">Legal name</label>
-                <input className="form-input" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
-              </div>
-              <div style={styles.formGroup}>
-                <label className="form-label">Registration number type</label>
-                <select className="form-select" value={lrnType} onChange={(e) => setLrnType(e.target.value)}>
-                  <option value="vatID">VAT ID</option>
-                  <option value="leiCode">LEI code</option>
-                  <option value="EORI">EORI</option>
-                  <option value="taxID">Tax ID</option>
-                </select>
-              </div>
-              <div style={styles.formGroup}>
-                <label className="form-label">Registration number</label>
-                <input className="form-input mono-display" value={lrnValue} onChange={(e) => setLrnValue(e.target.value)} placeholder="ESB05303755" />
-              </div>
-              <div style={styles.formGroupFull}>
-                <label className="form-label">Country (headquarters and legal address)</label>
-                <select
-                  className="form-select"
-                  value={hqCountry}
-                  onChange={(e) => { setHqCountry(e.target.value); setLegalCountry(e.target.value); }}
-                >
-                  {!COUNTRIES.some(c => c.code === hqCountry) && <option value={hqCountry}>{hqCountry || '—'}</option>}
-                  {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
-                </select>
-              </div>
-            </div>
-          )}
-
-          <h2 style={{ ...styles.sectionTitle, marginTop: '1.5rem' }}>
-            <Shield size={20} style={{ color: '#10b981' }} />
-            Registration Notary
-          </h2>
-          <select className="form-select" value={selectedNotary} onChange={(e) => setSelectedNotary(e.target.value)} style={{ cursor: 'pointer' }}>
-            {notaries.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
-          </select>
-          {currentNotary && (
-            <ActorDetails actor={currentNotary} open={showNotaryDetails} onToggle={() => setShowNotaryDetails(v => !v)} endpointLabel="Notary endpoint" />
-          )}
-
-          <button
-            type="button"
-            onClick={handleSign}
-            disabled={isSigning || missing.length > 0}
-            className="btn-primary"
-            style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
-            title="Asks the notary for the registration number credential, then signs legal person, terms and presentation"
-          >
-            {isSigning ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} />}
-            <span>{isSigning ? 'Asking the notary and signing...' : 'Ask the notary and sign the credential set'}</span>
-          </button>
-          {missing.length > 0 && (
-            <p style={styles.hint}>Needs {missing.join(', ')}.</p>
-          )}
-          <button type="button" onClick={() => setShowNotaryPaste(v => !v)} style={{ ...styles.linkBtn, marginTop: '0.5rem' }}>
-            {showNotaryPaste ? 'Hide' : 'Use a notary credential I already have'}
-          </button>
-          {showNotaryPaste && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-              <textarea
-                className="form-input mono-display"
-                rows={3}
-                value={notaryPaste}
-                onChange={(e) => setNotaryPaste(e.target.value)}
-                placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
-                style={{ fontSize: '0.72rem' }}
-              />
-              <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
-                Verify it and sign the set
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Right: the credentials and the Clearing House */}
-        <div style={styles.outputPanel}>
-          <div className="glass-panel" style={{ marginBottom: '1.5rem' }}>
-            <div style={styles.credHeaderRow}>
-              <h3 style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, margin: 0 }}>
-                {credentialSetInfo?.published ? 'Published Gaia-X Credentials' : 'Signed Gaia-X Credentials'}
-              </h3>
-              {isCredentialsSigned && (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {!location?.legacy && (
-                    <button onClick={handleDownloadZip} title="did.json, cert.pem, the JWTs, .json copies and README.txt with the publishing instructions" style={styles.zipBtn}>
-                      <Download size={15} />
-                      <span>Download (.zip)</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) clearCredentials(); }}
-                    title="Clear everything from this tab"
-                    style={styles.trashBtn}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
+          <div>
+            <h2 style={styles.sectionTitle}>
+              <KeyRound size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
+              Certificate and signing key
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.75rem' }}>
+              <StatusLine ok={Boolean(x509Cert?.content)} text={x509Cert ? `Certificate: ${x509Cert.filename}${x509Cert.isEvSsl ? ' (EV-SSL)' : ' (no EV-SSL OID: Clearing Houses will reject it)'}` : 'No certificate loaded'} />
+              <StatusLine ok={Boolean(activeSigningKey)} text={keySourceText} />
+              {(!x509Cert || !activeSigningKey) && setCurrentView && (
+                <button type="button" className="btn-secondary" onClick={() => setCurrentView('certificate')} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
+                  Go to Certificate →
+                </button>
               )}
             </div>
+          </div>
 
-            {!isCredentialsSigned ? (
-              <div style={styles.emptyCredentials}>
-                <FileText size={48} style={{ color: 'var(--border-color)', marginBottom: '1rem' }} />
-                <p style={{ color: 'hsl(var(--color-text-muted))' }}>
-                  Sign the set on the left, or load the published set if its files are already online.
-                </p>
-              </div>
-            ) : (
-              <div style={styles.credentialsList}>
-                {renderCredentialCard('lp', legalPersonVC, `Issued by ${didWeb}`)}
-                {renderCredentialCard('tc', issuerTermsVC, `Issued by ${didWeb}`)}
-                {renderCredentialCard('notary', notaryVC, `Issued by ${notaryVC?._jwt?.header?.iss}`)}
-                {renderCredentialCard('vp', presentationVP, `Signed by ${didWeb}`)}
-                {complianceVC
-                  ? renderCredentialCard('compliance', complianceVC, `Issued by ${complianceVC._jwt?.header?.iss}`)
-                  : (
-                    <div style={{ ...styles.placeholderCard, ...(complianceError ? styles.placeholderCardError : {}) }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', flex: 1, minWidth: '240px' }}>
-                        <div style={{ fontWeight: '700', fontSize: '0.88rem' }}>{CREDENTIAL_INFO.compliance.title}</div>
-                        <div style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
-                          {complianceError
-                            ? `${complianceError.status ? `HTTP ${complianceError.status} · ` : ''}${complianceError.message.slice(0, 400)}`
-                            : 'Not issued yet: publish the set, then submit the published presentation below.'}
-                        </div>
-                      </div>
-                      {complianceError && (
-                        <button type="button" onClick={() => setShowLogsPopup(true)} style={styles.miniBtn}>
-                          <Eye size={13} />
-                          <span>View Logs</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+          {/* Terms & conditions */}
+          <div>
+            <TermsDetails termsHash={termsHash} termsAccepted={termsAccepted} tcJwt={setJwts.termsAndConditions} onOpenLab={() => setShowLab(true)}>
+              <p style={{ fontSize: '0.82rem', lineHeight: 1.5, margin: '0 0 0.6rem', color: 'hsl(var(--color-text-secondary))' }}>
+                The issuer of Gaia-X credentials agrees to keep them up to date with any technical, organisational or legal change,
+                and accepts that its certificate or key is marked untrusted if Gaia-X finds inaccurate statements in them.
+                {' '}<a href={TERMS_URL} target="_blank" rel="noopener noreferrer" style={styles.link}>Official text</a>
+              </p>
+              <label style={styles.checkboxRow}>
+                <input type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} />
+                <span>
+                  On behalf of <strong>{orgName || 'the organisation'}</strong>, I accept the Gaia-X Terms and Conditions.
+                  Signing the set includes a credential (termsAndConditions.jwt) that states this acceptance.
+                </span>
+              </label>
+            </TermsDetails>
+          </div>
+
+          <div>
+            <div onClick={() => setIsOrgDataExpanded(!isOrgDataExpanded)} style={{ ...styles.sectionTitle, cursor: 'pointer' }}>
+              <Building size={20} style={{ color: '#0284c7' }} />
+              <span style={{ flex: 1 }}>Organisation data (from the certificate)</span>
+              {isOrgDataExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </div>
+            {isOrgDataExpanded && (
+              <div style={{ ...styles.formGrid, marginTop: '1rem' }}>
+                <div style={styles.formGroupFull}>
+                  <label className="form-label">Legal name</label>
+                  <input className="form-input" value={orgName} onChange={(e) => setOrgName(e.target.value)} />
+                </div>
+                <div style={styles.formGroup}>
+                  <label className="form-label">Registration number type</label>
+                  <select className="form-select" value={lrnType} onChange={(e) => setLrnType(e.target.value)}>
+                    <option value="vatID">VAT ID</option>
+                    <option value="leiCode">LEI code</option>
+                    <option value="EORI">EORI</option>
+                    <option value="taxID">Tax ID</option>
+                  </select>
+                </div>
+                <div style={styles.formGroup}>
+                  <label className="form-label">Registration number</label>
+                  <input className="form-input mono-display" value={lrnValue} onChange={(e) => setLrnValue(e.target.value)} placeholder="ESB05303755" />
+                </div>
+                <div style={styles.formGroupFull}>
+                  <label className="form-label">Country (headquarters and legal address)</label>
+                  <select
+                    className="form-select"
+                    value={hqCountry}
+                    onChange={(e) => { setHqCountry(e.target.value); setLegalCountry(e.target.value); }}
+                  >
+                    {!COUNTRIES.some(c => c.code === hqCountry) && <option value={hqCountry}>{hqCountry || '—'}</option>}
+                    {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </select>
+                </div>
               </div>
             )}
           </div>
+        </div>
 
-          <div className="glass-panel">
-            <h3 style={{ ...styles.sectionTitle, marginBottom: '0.85rem' }}>
-              <Landmark size={18} style={{ color: '#06b6d4' }} />
-              Clearing House
-            </h3>
-            <select className="form-select" value={selectedCH} onChange={(e) => setSelectedCH(e.target.value)} style={{ cursor: 'pointer' }}>
-              {clearingHouses.map(ch => <option key={ch.id} value={ch.id}>{ch.name}</option>)}
-            </select>
-            {currentCH && (
-              <ActorDetails actor={currentCH} open={showChDetails} onToggle={() => setShowChDetails(v => !v)} endpointLabel="Compliance endpoint" />
-            )}
+        {/* Right Output Panel */}
+        <div style={styles.outputPanel}>
+          {/* Gaia-X Registration Notary Service: the notary's credential, then the set signed with the certificate's key */}
+          <NotaryCard notaries={notaries} selectedNotary={selectedNotary} onSelect={setSelectedNotary} {...actorProps}>
             <button
+              type="button"
+              onClick={handleSign}
+              disabled={isSigning || missing.length > 0}
+              className="btn-primary"
+              style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
+              title="Asks the notary for the registration number credential, then signs legal person, terms and presentation with the certificate's key"
+            >
+              {isSigning ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} />}
+              <span>{isSigning ? 'Asking the notary and signing...' : 'Ask the notary and sign the credential set'}</span>
+            </button>
+            {missing.length > 0 && (
+              <p style={styles.hint}>Needs {missing.join(', ')}.</p>
+            )}
+            <button type="button" onClick={() => setShowNotaryPaste(v => !v)} style={{ ...styles.linkBtn, marginTop: '0.5rem' }}>
+              {showNotaryPaste ? 'Hide' : 'Use a notary credential I already have'}
+            </button>
+            {showNotaryPaste && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+                <textarea
+                  className="form-input mono-display"
+                  rows={3}
+                  value={notaryPaste}
+                  onChange={(e) => setNotaryPaste(e.target.value)}
+                  placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
+                  style={{ fontSize: '0.72rem' }}
+                />
+                <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
+                  Verify it and sign the set
+                </button>
+              </div>
+            )}
+          </NotaryCard>
+
+          {/* Clearing House Selection */}
+          <ClearingHouseCard clearingHouses={clearingHouses} selectedCH={selectedCH} onSelect={setSelectedCH} {...actorProps}>
+            <div style={{ marginTop: '1rem' }}>
+              <Preflight
+                preflight={preflight}
+                onRun={() => runPreflight()}
+                isRunning={isRunningPreflight}
+                disabled={!location || location.legacy}
+                error={preflightError}
+              />
+            </div>
+            <button
+              type="button"
               onClick={submitPublishedPresentation}
               disabled={isSubmittingCH || !location || location.legacy}
               className="btn-primary"
               style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)', opacity: (isSubmittingCH || !location || location.legacy) ? 0.55 : 1 }}
-              title={location ? `Verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
+              title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
             >
               {isSubmittingCH ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCheck size={16} />}
-              <span>{isSubmittingCH ? 'Connecting to Clearing House...' : 'Submit the published presentation'}</span>
+              <span>{isSubmittingCH ? 'Connecting to Clearing House...' : 'Submit the published presentation to a GXDCH for compliance checking'}</span>
             </button>
             <p style={styles.hint}>
-              Only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/'} is submitted,
+              First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
+              the VAT number to VIES; a result from the last 5 minutes is reused). Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/'} is submitted,
               after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
             </p>
             {x509Cert && !x509Cert.isEvSsl && (
               <div style={styles.warnBox}>
                 <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span>This certificate has no EV-SSL OID (2.23.140.1.1): Gaia-X Clearing Houses will reject the submission.</span>
+                <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1): Gaia-X Clearing Houses will reject the submission.</span>
               </div>
             )}
             {complianceVC && (
@@ -816,104 +915,238 @@ export default function DidCredentialsView({ setCurrentView }) {
                 </span>
               </div>
             )}
-          </div>
-        </div>
-      </div>
+          </ClearingHouseCard>
 
-      {viewing && (
-        <Modal title={CREDENTIAL_INFO[viewing.idKey].title} onClose={() => setViewing(null)}>
-          {(() => {
-            const j = viewing.credential._jwt;
-            return (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                <div style={styles.metaLabel}>Hosted as <code>{location?.baseUrl}{HOSTED_FILE_NAMES[viewing.idKey]}</code></div>
-                <div style={styles.metaLabel}>Header</div>
-                <pre style={styles.codeBlock}>{JSON.stringify(j.header, null, 2)}</pre>
-                <div style={styles.metaLabel}>Payload</div>
-                <pre style={{ ...styles.codeBlock, maxHeight: '320px' }}>{JSON.stringify(j.payload, null, 2)}</pre>
-                <div style={styles.metaLabel}>Compact JWT</div>
-                <div style={{ ...styles.codeBlock, wordBreak: 'break-all', maxHeight: '160px', overflowY: 'auto' }}>
-                  {j.jwt.split('.').map((part, i) => (
-                    <React.Fragment key={i}>
-                      {i > 0 && <span style={{ color: '#ffffff', fontWeight: 'bold' }}>.</span>}
-                      <span style={{ color: ['#06b6d4', '#a78bfa', '#10b981'][i] }}>{part}</span>
-                    </React.Fragment>
-                  ))}
-                </div>
-                <button type="button" className="btn-secondary" onClick={() => downloadCredentialJwt(viewing.credential, viewing.idKey)} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
-                  <Download size={13} />
-                  <span>Download {HOSTED_FILE_NAMES[viewing.idKey]}</span>
+          {/* Credentials Visualization */}
+          <div className="glass-panel" style={{ flex: 1 }}>
+            <CredentialsToolbar
+              signed={isCredentialsSigned}
+              readyCount={readyCount}
+              totalCount={5}
+              onDownloadZip={location && !location.legacy ? handleDownloadZip : undefined}
+              onHostingGuide={() => setShowHostingHelp(true)}
+              onClear={() => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) clearCredentials(); }}
+            />
+            {isCredentialsSigned && publishEnabled && location && !location.legacy && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowPublish(true)}
+                  title={`Uploads the set to https://${location.domain}/.well-known/ on your server over FTPS or SFTP, authorised with your certificate's key`}
+                  style={styles.publishBtn}
+                >
+                  <Server size={15} />
+                  <span>Publish to your server (FTPS / SFTP)</span>
                 </button>
               </div>
-            );
-          })()}
-        </Modal>
-      )}
+            )}
 
-      {report && (
-        <Modal title={`Verification: ${CREDENTIAL_INFO[report.idKey].title}`} onClose={() => setReport(null)}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {report.checks.map((c, i) => (
-              <div key={i} style={{ ...styles.checkRow, borderColor: c.ok ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.35)' }}>
-                {c.ok ? <CheckCircle2 size={16} style={{ color: '#10b981', flexShrink: 0 }} /> : <XCircle size={16} style={{ color: '#ef4444', flexShrink: 0 }} />}
-                <div>
-                  <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{c.name}</div>
-                  <div style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-word' }}>{c.detail}</div>
+            <Web3Tab
+              activeTab={activeCredTab}
+              onTabChange={setActiveCredTab}
+              walletAddress={walletAddress || null}
+              hasSignedSet={Boolean(setJwts.legalPerson && setJwts.termsAndConditions && setJwts.verifiablePresentation) && !location?.legacy}
+              variants={shownWeb3}
+              onSign={handleSignWeb3}
+              isSigning={isSigningWeb3}
+              signError={web3Error}
+              onVerify={verifyWeb3}
+              onView={(k) => setViewing({ web3: k })}
+              verifyingKey={verifyingKey?.startsWith?.('web3:') ? verifyingKey.slice(5) : null}
+              failedKeys={failedCredentials.filter(k => k.startsWith('web3:')).map(k => k.slice(5))}
+              zipHasWeb3
+            >
+              {!isCredentialsSigned ? (
+                <div style={styles.emptyCredentials}>
+                  <FileText size={48} style={{ color: 'var(--border-color)', marginBottom: '1rem' }} />
+                  <p style={{ color: 'hsl(var(--color-text-muted))' }}>
+                    Sign the set with &quot;Ask the notary and sign the credential set&quot;, or load the published set if its files are already online.
+                  </p>
                 </div>
-              </div>
-            ))}
-          </div>
-        </Modal>
-      )}
+              ) : (
+                <div style={styles.credentialsList}>
+                  {presentCards.filter(([idKey, credential]) => credential && idKey !== 'compliance').map(([idKey, credential]) => renderCard(idKey, credential))}
+                  {complianceVC
+                    ? renderCard('compliance', complianceVC)
+                    : (
+                      <ComplianceCardPlaceholder
+                        orgName={orgName}
+                        error={complianceError ? {
+                          status: complianceError.status || undefined,
+                          detail: complianceError.message.slice(0, 400),
+                          chName: complianceError.chName
+                        } : null}
+                        onViewLogs={complianceError ? () => setShowLogsPopup(true) : undefined}
+                      />
+                    )}
+                </div>
+              )}
+            </Web3Tab>
+            {web3Notice && activeCredTab === 'web3' && <p style={{ ...styles.hint, color: 'var(--color-success-text)' }}>{web3Notice}</p>}
 
-      {showLogsPopup && (
-        <Modal title="Clearing House submission" onClose={() => setShowLogsPopup(false)}>
-          <div style={styles.logBox}>
-            {submissionLogs.map((l, i) => (
-              <div key={i} style={{ color: { success: '#34d399', error: '#f87171', warn: '#fbbf24' }[l.type] || '#cbd5e1', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                {l.text}
-              </div>
-            ))}
-            {isSubmittingCH && <div style={{ color: '#93c5fd' }}>...</div>}
-          </div>
-        </Modal>
-      )}
-    </div>
-  );
-
-  function renderCredentialCard(idKey, credential, issuerText) {
-    if (!credential) return null;
-    const info = CREDENTIAL_INFO[idKey];
-    const badge = info.signer === 'own' ? `${credential._jwt?.header?.alg} Signed` : info.signer === 'notary' ? 'Notary' : 'GXDCH';
-    return (
-      <div style={styles.credCard} key={idKey}>
-        <div style={styles.credCardHeader}>
-          <div style={{ minWidth: 0 }}>
-            <h4 style={styles.credCardTitle}>{HOSTED_FILE_NAMES[idKey]}</h4>
-            <span style={styles.credCardType}>{info.title}</span>
-            <span style={styles.credCardIssuer}>{issuerText}</span>
-          </div>
-          <div style={styles.credCardRight}>
-            <span className={`badge ${info.signer === 'own' ? 'badge-success' : 'badge-primary'}`} style={{ whiteSpace: 'nowrap' }}>{badge}</span>
-            <div style={styles.cardActions}>
-              <button
-                onClick={() => verifyCredential(idKey, credential)}
-                disabled={verifyingKey !== null}
-                style={{ ...styles.actionBtn, color: '#10b981', cursor: verifyingKey !== null ? 'not-allowed' : 'pointer' }}
-                title="Verify"
+            {/* On-chain registration of the published credentials (C21, D27) */}
+            <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={showOnChain}
+                onClick={() => setShowOnChain(v => !v)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOnChain(v => !v); } }}
+                style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, cursor: 'pointer', fontSize: '0.95rem' }}
               >
-                {verifyingKey === idKey ? <RefreshCw size={16} style={{ animation: 'spin 1s linear infinite' }} /> : <Shield size={16} />}
-              </button>
-              <button onClick={() => setViewing({ idKey, credential })} style={styles.actionBtn} title="View the JWT">
-                <Eye size={16} />
-              </button>
-              <button onClick={() => downloadCredentialJwt(credential, idKey)} style={styles.actionBtn} title={`Download ${HOSTED_FILE_NAMES[idKey]}`}>
-                <Download size={16} />
-              </button>
+                <Blocks size={17} style={{ color: '#8b5cf6' }} />
+                <span style={{ flex: 1 }}>On-chain registration (GaiaXCredentialRegistry)</span>
+                {showOnChain ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </div>
+              {showOnChain && (
+                <div style={{ marginTop: '0.85rem' }}>
+                  {!credentialSetInfo?.published && credentialRegistryAddress && (
+                    <p style={{ ...styles.hint, marginTop: 0, marginBottom: '0.6rem' }}>
+                      Only published bytes are registered: publish the set, then &quot;Load published set&quot; above.
+                    </p>
+                  )}
+                  <OnChainTab
+                    configured={Boolean(credentialRegistryAddress)}
+                    chainId={chainId}
+                    baseUrl={location && !location.legacy ? location.baseUrl : null}
+                    credentials={publishedForChain}
+                    registered={walletAddress ? (registeredCredentials ?? null) : null}
+                    isLoadingList={Boolean(chainSlice?.loading)}
+                    listError={chainSlice?.errors?.registeredCredentials || null}
+                    onRefresh={chainSlice?.refresh}
+                    walletAddress={walletAddress || null}
+                    onRegister={handleRegister}
+                    onDelete={handleDeleteRegistration}
+                    pending={chainTx.pending}
+                    txHash={chainTx.txHash}
+                    error={chainTx.error}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {viewing && (() => {
+        if (viewing.web3) {
+          return (
+            <JwtViewer
+              title={WEB3_TITLES[viewing.web3]}
+              json={shownWeb3?.[viewing.web3] ?? null}
+              fileName={WEB3_FILES[viewing.web3]}
+              onClose={() => setViewing(null)}
+            />
+          );
+        }
+        return (
+          <JwtViewer
+            title={CREDENTIAL_INFO[viewing.idKey].name}
+            jwt={jwtOf(viewing.credential)}
+            fileName={HOSTED_FILE_NAMES[viewing.idKey]}
+            hostedUrl={location && !location.legacy ? `${location.baseUrl}${HOSTED_FILE_NAMES[viewing.idKey]}` : null}
+            onClose={() => setViewing(null)}
+          />
+        );
+      })()}
+
+      {report && (
+        <VerificationReport
+          report={{ idKey: report.idKey, title: report.title, name: report.name, timestamp: report.timestamp, checks: report.checks }}
+          jwt={report.jwt}
+          publicJwk={report.publicJwk}
+          keySource={report.keySource}
+          web3Variant={report.web3Variant}
+          onClose={() => setReport(null)}
+        />
+      )}
+
+      {showLogsPopup && (
+        <ComplianceLogModal
+          logs={submissionLogs}
+          preflight={submissionPreflight}
+          isSubmitting={isSubmittingCH}
+          issued={submissionIssued}
+          chName={currentCH?.name}
+          onClose={() => setShowLogsPopup(false)}
+        />
+      )}
+
+      {showHostingHelp && (
+        <HostingGuide
+          didWeb={location && !location.legacy ? didWeb : null}
+          baseUrl={location && !location.legacy ? location.baseUrl : null}
+          hasCompliance={Boolean(complianceVC)}
+          zipFiles={isCredentialsSigned && location && !location.legacy ? (() => { try { return zipFilesOf().map(f => f.name); } catch { return null; } })() : null}
+          onDownloadZip={handleDownloadZip}
+          zipDisabled={!isCredentialsSigned || !location || location.legacy}
+          onClear={isCredentialsSigned ? () => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) { clearCredentials(); setShowHostingHelp(false); } } : undefined}
+          onClose={() => setShowHostingHelp(false)}
+        />
+      )}
+
+      {inspecting && <DidInspector actor={inspecting} onClose={() => setInspecting(null)} />}
+
+      {infoKey && (
+        <CredentialInfoModal
+          idKey={infoKey}
+          didWeb={didWeb}
+          issuerDid={{ notary: notaryVC?._jwt?.header?.iss, compliance: complianceVC?._jwt?.header?.iss }[infoKey] ?? null}
+          onClose={() => setInfoKey(null)}
+        />
+      )}
+
+      {showTemplate && (
+        <TemplateModal
+          didWeb={location && !location.legacy ? didWeb : null}
+          baseUrl={location && !location.legacy ? location.baseUrl : null}
+          companyName={orgName}
+          countryCode={hqCountry}
+          validFrom={effectiveValidity?.validFrom}
+          validUntil={effectiveValidity?.validUntil}
+          validityMonths={credentialValidityMonths}
+          lpJwt={setJwts.legalPerson}
+          didDocument={credentialSetInfo?.didDocument ?? null}
+          certPem={x509Cert?.content ?? null}
+          onClose={() => setShowTemplate(false)}
+        />
+      )}
+
+      {showLab && <CryptoLabModal officialTermsHash={termsHash} onClose={() => setShowLab(false)} />}
+
+      {showPublish && (
+        <PublishModal
+          open
+          files={publishFiles}
+          host={location?.domain}
+          onClose={() => setShowPublish(false)}
+          onPublished={() => { if (location) checkHosting(location.baseUrl); }}
+        />
+      )}
+    </div>
+  );
+
+  function renderCard(idKey, credential) {
+    const info = CREDENTIAL_INFO[idKey];
+    const issuer = idKey === 'notary' || idKey === 'compliance' ? credential._jwt?.header?.iss : didWeb;
+    return (
+      <CredentialCard
+        key={idKey}
+        idKey={idKey}
+        name={info.name}
+        title={idKey === 'vp' ? info.title : (orgName || info.title)}
+        issuerText={`${idKey === 'vp' ? 'Signed' : 'Issued'} by ${issuer}`}
+        jwt={jwtOf(credential)}
+        fileName={HOSTED_FILE_NAMES[idKey]}
+        badge={info.signer}
+        failed={failedCredentials.includes(idKey)}
+        onInfo={() => setInfoKey(idKey)}
+        onTemplate={idKey === 'lp' ? () => setShowTemplate(true) : undefined}
+        onVerify={() => verifyCredential(idKey, credential)}
+        isVerifying={verifyingKey === idKey}
+        verifyDisabled={verifyingKey !== null}
+        onView={() => setViewing({ idKey, credential })}
+      />
     );
   }
 }
@@ -927,49 +1160,27 @@ function StatusLine({ ok, text }) {
   );
 }
 
-function ActorDetails({ actor, open, onToggle, endpointLabel }) {
-  return (
-    <div style={styles.actorBox}>
-      <div role="button" tabIndex={0} onClick={onToggle} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }} style={styles.actorHeader}>
-        <span style={{ fontWeight: '700', fontSize: '0.84rem' }}>{actor.name}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-          {actor.apiVersion && <span className="badge badge-primary" style={{ fontSize: '0.65rem' }}>{actor.apiVersion}</span>}
-          <span className="badge badge-success" style={{ fontSize: '0.65rem' }}>{actor.isProduction ? 'Production' : 'Sandbox'}</span>
-          {open ? <ChevronUp size={15} style={{ color: '#64748b' }} /> : <ChevronDown size={15} style={{ color: '#64748b' }} />}
-        </div>
-      </div>
-      {open && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', paddingTop: '0.5rem', borderTop: '1px solid var(--border-color)', fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))' }}>
-          {actor.legalName && <div><strong>Operator:</strong> {actor.legalName}{actor.region ? ` (${actor.region})` : ''}</div>}
-          <div><strong>{endpointLabel}:</strong> <code style={{ color: '#06b6d4', wordBreak: 'break-all' }}>{actor.endpoint}</code></div>
-          <div><strong>did:web:</strong> <code style={{ color: '#10b981', wordBreak: 'break-all' }}>{actor.did}</code></div>
-          <div>
-            <strong>did.json:</strong>{' '}
-            <a href={actor.didUrl} target="_blank" rel="noopener noreferrer" style={styles.link}>{actor.didUrl} <ExternalLink size={11} /></a>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div style={styles.modalOverlay} onClick={onClose}>
-      <div style={{ ...styles.modalContent, maxWidth: '820px', maxHeight: '90vh' }} onClick={(e) => e.stopPropagation()}>
-        <div style={styles.modalHeader}>
-          <h3 style={styles.modalTitle}>{title}</h3>
-          <button onClick={onClose} style={styles.modalCloseBtn} aria-label="Close">
-            <XCircle size={20} />
-          </button>
-        </div>
-        <div style={{ ...styles.modalBody, overflowY: 'auto' }}>{children}</div>
-      </div>
-    </div>
-  );
-}
-
 const styles = {
+  noticeLine: {
+    fontSize: '0.78rem',
+    color: '#b45309',
+    display: 'flex',
+    gap: '0.4rem'
+  },
+  publishBtn: {
+    height: '36px',
+    padding: '0 1rem',
+    fontSize: '0.8rem',
+    fontWeight: '700',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.45rem',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    background: 'linear-gradient(98deg, #2563eb 0%, #7c3aed 100%)',
+    color: '#ffffff',
+    border: 'none'
+  },
   container: {
     display: 'flex',
     flexDirection: 'column',

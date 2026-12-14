@@ -1,8 +1,9 @@
 // Gaia-X slice: the certificate, its DID and domain, the validity, the terms acceptance, the notary
 // and compliance credentials, signing the set, the SigningKeyCard state and the cleanup of legacy
 // storage. Moved verbatim from AppContext.jsx (HEAD 40aa4dc) by INT-A; owned by F1 in wave 1 and
-// P3b in wave 2. AppContext.jsx spreads the returned object into the context value, so every name
-// here is what the components read through useApp().
+// P3b in wave 2 (restoreCredentialSet for F5's restore, .cr/F5.md). AppContext.jsx spreads the
+// returned object into the context value, so every name here is what the components read through
+// useApp().
 //
 // F1: the certificate's key never leaves this slice (I8). The SigningKeyCard key is held as a
 // Signer (src/services/signer.js, key material in a module-private WeakMap); the vault's key comes
@@ -41,6 +42,42 @@ import {
 } from '../../services/credentialSet';
 import { requestNotaryCredential, resolveDidDocument, fetchPublicText } from '../../services/api';
 import ENDPOINTS from '../../../endpoints.json';
+
+/**
+ * D5: keeps the certificate's key (the SigningKeyCard Signer) in this browser's key vault, encrypted.
+ * The vault controller wraps the key it holds, so the Signer is handed to it first and awaited
+ * (vault.loadSigner is async). A different key the vault already holds (generated or imported on the
+ * Keys page) is never replaced, wiped or filed under this certificate: that is refused. After storing,
+ * the new entry is unlocked again so the vault holds its own copy with the entry's protection; the
+ * tab key stays as it was, so Lock wipes only the vault's copy. Returns { entry, reopened }.
+ */
+export async function keepCertificateKeyInVault(vault, signer, { certPem, passphrase, passkey = false } = {}) {
+  if (!vault || typeof vault.storeInVault !== 'function' || typeof vault.loadSigner !== 'function') {
+    throw new Error('The key vault is not available in this browser.');
+  }
+  if (!signer) throw new Error("Load the certificate's key first.");
+  if (!certPem) throw new Error('Load the certificate first.');
+  if (!passkey) {
+    const strength = typeof vault.passphraseStrength === 'function' ? vault.passphraseStrength(passphrase) : null;
+    if (strength && !strength.acceptable) throw new Error(strength.reasons?.[0] || 'Choose a stronger passphrase.');
+  }
+  const held = typeof vault.getSigner === 'function' ? vault.getSigner() : null;
+  if (held && held !== signer) {
+    throw new Error('The key vault holds another key in this session (Keys page): lock it there first. It is not replaced or kept under this certificate.');
+  }
+  if (!held) await vault.loadSigner(signer, { source: 'tab' });
+  const entry = await vault.storeInVault(passkey ? { certPem, passkey: true } : { certPem, passphrase });
+  let reopened = false;
+  if (entry?.id && typeof vault.unlockFromVault === 'function') {
+    try {
+      await vault.unlockFromVault(entry.id, passkey ? {} : { passphrase });
+      reopened = true;
+    } catch {
+      reopened = false; // the tab key stays the one in use; Lock then forgets it too
+    }
+  }
+  return { entry, reopened };
+}
 
 // A signed credential as kept in state: its JWT payload plus the JWT itself (no "proof" blocks).
 const credentialFromJwt = (jwt) => {
@@ -296,6 +333,11 @@ export function useGaiaxSlice({ session, vault } = {}) {
   // callers sign through createVcJwtWith / createJws, which re-check it against the certificate.
   const getCertificateSigner = useCallback(() => signerInUse, [signerInUse]);
 
+  // D5: the SigningKeyCard key into the browser's key vault, encrypted (keepCertificateKeyInVault).
+  const keepKeyInVault = useCallback(({ passphrase, passkey = false } = {}) => keepCertificateKeyInVault(
+    vault, tabKey?.signer ?? null, { certPem: x509Cert?.content ?? null, passphrase, passkey }
+  ), [vault, tabKey, x509Cert]);
+
   // Signs one credential payload (issuer = this certificate's did:web) with the certificate's key.
   // Only on a button press: callers name the action on the control (I3).
   const signCredential = useCallback(async (payload, { typ = 'vc+jwt' } = {}) => {
@@ -475,11 +517,32 @@ export function useGaiaxSlice({ session, vault } = {}) {
       didDocument: published.didDocument,
       certPem: published.certPem,
       validity: { validFrom: vp.validFrom, validUntil: vp.validUntil, limitedBy: null },
-      published: true
+      published: true,
+      // The verified bytes as published (D27: only these are registered on-chain). A compliance
+      // credential issued later by a submission is not among them until it is published and loaded.
+      publishedJwts: Object.freeze({ ...published.jwts, compliance: published.compliance ?? null })
     });
     setIsCredentialsSigned(true);
     return { success: true, did: location.did };
   }, [handleCertUpload, notaries, clearingHouses]);
+
+  // Puts back a credential set restored from this browser's public data (F5, D25). The caller
+  // (the persistence slice) has re-verified every JWT; nothing is signed or fetched here (I3, N-S3).
+  // `domain` is the DID's domain the set was checked against (issuer did:web:<domain>).
+  const restoreCredentialSet = useCallback(({ jwts, domain, didDocument, certPem, validity, compliance }) => {
+    const location = credentialSetLocation(domain);
+    setLegacySetDid(null);
+    setLegalPersonVC(credentialFromJwt(jwts.legalPerson));
+    setIssuerTermsVC(credentialFromJwt(jwts.termsAndConditions));
+    setNotaryVC(credentialFromJwt(jwts.legalRegistrationNumber));
+    setPresentationVP(credentialFromJwt(jwts.verifiablePresentation));
+    setComplianceVC(compliance ? credentialFromJwt(compliance) : null);
+    setCredentialSetInfo({
+      did: location.did, legacy: false, baseUrl: location.baseUrl, didDocument, certPem,
+      validity, restored: true
+    });
+    setIsCredentialsSigned(true);
+  }, []);
 
   const clearCredentials = () => {
     dropCredentials();
@@ -516,7 +579,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
     handleCertUpload,
     signingKey: publicSigningKey, loadSigningKey, clearSigningKey,
     activeSigningKey: publicActiveSigningKey,
-    getCertificateSigner, signCredential,
+    getCertificateSigner, signCredential, keepKeyInVault,
 
     termsAccepted, setTermsAccepted,
     termsHash: OFFICIAL_DANUBE_TERMS_HASH,
@@ -539,6 +602,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
     generateCredentials,
     importNotaryCredential,
     loadPublishedCredentialSet,
+    restoreCredentialSet,
     clearCredentials
   };
 }
