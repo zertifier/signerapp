@@ -451,15 +451,18 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
   const issuer = typeof payload.issuer === 'object' ? payload.issuer?.id : payload.issuer;
   if (issuer !== header.iss) fail(`issuer ${issuer} differs from the header's ${header.iss}`);
   if (payload.id !== location.complianceVcId) fail(`id is ${payload.id}, expected ${location.complianceVcId}`);
-  const entries = payload.credentialSubject?.['gx:compliantCredentials'] || [];
-  const covered = entries.map(c => c.id).sort();
-  const expected = Object.values(COVERED_FILES).map(f => `${location.baseUrl}${f}`).sort();
-  if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
   if (!(Date.parse(payload.validUntil) > now.getTime())) fail(`expired on ${payload.validUntil}`);
 
   for (const name of [...Object.keys(COVERED_FILES), 'verifiablePresentation']) {
     if (!credentials?.[name]) fail(`the set's ${name}.jwt is needed to check it`);
   }
+  // A Clearing House lists each credential under the credential's own id, which is not always its
+  // URL (sets signed outside this app use ids like did:web:…#legal-person).
+  const ownId = (name) => decodeJwt(credentials[name]).payload.id;
+  const entries = payload.credentialSubject?.['gx:compliantCredentials'] || [];
+  const covered = entries.map(c => c.id).sort();
+  const expected = Object.keys(COVERED_FILES).map(ownId).sort();
+  if (JSON.stringify(covered) !== JSON.stringify(expected)) fail(`it covers ${covered.join(', ') || 'nothing'}, not this set's credentials`);
   // A Clearing House answers only after the presentation was signed and published: an older
   // compliance credential belongs to an earlier signing of this folder.
   const vpFrom = Date.parse(decodeJwt(credentials.verifiablePresentation).payload.validFrom);
@@ -468,7 +471,7 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
   if (!(issued >= vpFrom)) fail(`it was issued on ${payload.validFrom}, before this set's presentation (${new Date(vpFrom).toISOString()}): it belongs to an earlier signing`);
   // And it must cover these exact credentials: digestSRI is the hash of each one's canonical payload.
   for (const [name, file] of Object.entries(COVERED_FILES)) {
-    const entry = entries.find(c => c.id === `${location.baseUrl}${file}`);
+    const entry = entries.find(c => c.id === ownId(name));
     const sri = String(entry?.digestSRI ?? entry?.['gx:digestSRI'] ?? '');
     const alg = sri.split('-')[0];
     if (!SRI_HASHES[alg]) fail(`it has no usable digestSRI for ${file}`);
