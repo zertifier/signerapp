@@ -12,10 +12,13 @@ import { styles } from './styles';
 // each decision is downloaded as a Safe Transaction Builder file: nothing is sent from here (§9 A8).
 // Everyone else sees his "Not Accredited (Governance)" chip. A rejection or removal needs its public
 // reason; an adhesion credential that could not be checked can be checked again (onRecheck).
+// Browser mode (`gate.browser`, services/browserAdhesion.js): the same buttons; the decision is
+// signed and kept in this browser, nothing is sent and nothing is removed.
 export default function GovernanceActions({ request, gate, onView, onApprove, onReject, onRemove, onRecheck, networkName = 'Gnosis', busy }) {
   const [form, setForm] = useState(null); // 'reject' | 'remove'
   const [reason, setReason] = useState('');
   const viaSafe = gate.via === 'safe';
+  const inBrowser = Boolean(gate.browser);
   const pending = request.status === 'Pending';
   const working = Boolean(busy);
 
@@ -51,7 +54,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
               disabled={!gate.canApprove || working}
               className="btn-cyan max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0 max-lg:!text-[0.75rem]"
               style={{ ...smallBtn, padding: '0.35rem 0.75rem', ...disabledLook(!gate.canApprove || working) }}
-              title={gate.reason || (viaSafe ? 'Signs the approval credential and downloads the Safe transaction' : 'Signs the approval credential and sends approve() from your wallet')}
+              title={gate.reason || (inBrowser ? "Signs the approval credential with the Authority's certificate key and keeps it in this browser" : viaSafe ? 'Signs the approval credential and downloads the Safe transaction' : 'Signs the approval credential and sends approve() from your wallet')}
             >
               {viaSafe ? <Download size={12} /> : <Check size={12} />}
               <span>Approve & Co-sign</span>
@@ -127,7 +130,7 @@ export default function GovernanceActions({ request, gate, onView, onApprove, on
       {form && (
         <div className="max-md:!max-w-full" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.5rem', border: '1px solid var(--border-color)', borderRadius: '6px', maxWidth: '340px' }}>
           <label className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.68rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '700' }}>
-            {form === 'reject' ? 'Reason for the rejection' : 'Reason for the removal'} {`(public and permanent on ${networkName})`}
+            {form === 'reject' ? 'Reason for the rejection' : 'Reason for the removal'} {inBrowser ? '(kept with the decision in this browser)' : `(public and permanent on ${networkName})`}
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}

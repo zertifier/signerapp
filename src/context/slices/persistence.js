@@ -33,6 +33,7 @@ import {
   restoreNotice,
   applyToGaiax
 } from '../../persistence/publicStore';
+import { removeBrowserAdhesions } from '../../persistence/browserAdhesionStore.js';
 
 const SECTIONS = ['so', 'adhesion', 'web3'];
 const NO_SECTIONS = Object.freeze({ so: null, adhesion: null, web3: null });
@@ -152,6 +153,8 @@ export function usePersistenceSlice({ session, gaiax, extras } = {}) {
     store.cancel();
     if (allWallets || !address) store.removeAll();
     else store.remove(address);
+    // The Data Spaces browser-mode requests (signed adhesions and decisions) of the same wallet(s).
+    removeBrowserAdhesions({ address, allWallets: allWallets || !address });
     forgottenFor.current = address;
     setSections(NO_SECTIONS);
     setSaveProblem(null);

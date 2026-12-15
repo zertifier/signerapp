@@ -29,9 +29,9 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
   ];
 
   // Disconnects and removes this browser's saved public data (certificate chain, published
-  // credentials, drafts) for the wallet. Private keys are never in that data.
+  // credentials, drafts, browser-mode Data Spaces requests) for the wallet. Private keys are never in that data.
   const forgetThisBrowser = async () => {
-    if (!window.confirm("Remove this browser's saved public data (certificate, credentials, drafts) and disconnect?")) return;
+    if (!window.confirm("Remove this browser's saved public data (certificate, credentials, drafts, and the Data Spaces adhesion requests and decisions kept only in this browser: download their .jwt files first if you still need them) and disconnect?")) return;
     await forgetBrowserData();
     logout();
   };

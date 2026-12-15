@@ -118,18 +118,23 @@ async function decodedRequests() {
 const resolveKey = checks.makeKeyResolver(io);
 
 test('his hero, pillars, pilot spaces and roadmap; the status pill is truthful (A1)', () => {
-  const text = textOf(renderWithApp(h(View, {}), { registryConfigured: false, adhesionSpaces: {}, adhesionRequests: [] }));
+  // /config read (loaded, no error) and no registry in it: browser mode.
+  const text = textOf(renderWithApp(h(View, {}), { registryConfigured: false, adhesionSpaces: {}, adhesionRequests: [], slices: { config: { loaded: true, error: null } } }));
   for (const label of ['Data Spaces, Sovereign Adhesion & Decentralized Governance (DAO)', 'Key Architecture Goals',
     '1. Prerequisites (Web3 + Clearing House)', '4. DAO Governance: Deciding New Admissions', 'The Two Pilot Data Spaces',
     'Implementation Roadmap', 'Participant Portal', 'Zertifier Governance Portal', '1. Select the Data Space', '2. Official Adhesion Contract']) {
     assert.ok(text.includes(label), label);
   }
-  assert.match(text, /Not live yet · Registry contract not configured/);
+  // Without the registry the view is in browser mode ("browser now, chain later", 2026-12-15): said
+  // plainly, and the portals work in this browser instead of the old "Not live yet" dead state.
+  assert.match(text, /Browser mode · Registry contract not configured/);
+  assert.doesNotMatch(text, /Not live yet/);
   assert.match(text, /Phase 2 · Built, not deployed yet/);
   assert.doesNotMatch(text, /Coming Soon/);
   assert.doesNotMatch(text, /Trezor/, 'the adhesion is signed with the certificate key, not a hardware wallet');
-  assert.match(text, /DataSpaceRegistry: contract not configured/);
-  assert.match(text, /Phase 1 · Built, waiting for the registry/, 'nothing can be signed without the registry');
+  assert.match(text, /Browser mode: EMPOWER-X adhesion works in this browser, not on-chain/);
+  assert.match(text, /the DataSpaceRegistry contract is not deployed yet/);
+  assert.match(text, /Phase 1 · Available in this browser/, 'the adhesion is signed in browser mode');
   const live = textOf(renderWithApp(h(View, {}), { registryConfigured: true, adhesionSpaces: { 'empower-x': SPACE }, adhesionRequests: [] }));
   assert.match(live, /Live on Gnosis · EMPOWER-X registry/);
   assert.match(live, /Phase 1 · Available/);

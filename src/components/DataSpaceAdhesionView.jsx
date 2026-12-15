@@ -6,14 +6,20 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { AGREEMENT_CHANGED, agreementText, fetchAndVerify, getAgreement } from '../services/agreements';
-import { buildAdhesionVc, buildApprovalVc } from '../services/credentialSet';
+import { adhesionFile, approvalFile, buildAdhesionVc, buildApprovalVc } from '../services/credentialSet';
+import {
+  BROWSER_AUTHORITY, addEntry, browserApprovalGate, browserModeOf, browserModeReason, browserParticipantGate, browserSpaceOf,
+  checkBrowserRequest, decideEntry, isBrowserAuthority, requestIdOf, verifyImportedAdhesion, verifyImportedApproval, withdrawEntry
+} from '../services/browserAdhesion';
+import { useBrowserAdhesions } from '../persistence/browserAdhesionStore';
 import { fetchPublicText, resolveDidDocument } from '../services/api';
 import { celebrate } from '../services/confetti';
-import ContractNotConfigured from './common/ContractNotConfigured';
 import ExplorerLink from './common/ExplorerLink';
 import AdhesionActionBox from './dataspaces/AdhesionActionBox';
 import GovernanceActions from './dataspaces/GovernanceActions';
 import CredentialCheckBadge from './dataspaces/CredentialCheckBadge';
+import BrowserModeNotice from './dataspaces/BrowserModeNotice';
+import BrowserImportBox from './dataspaces/BrowserImportBox';
 import {
   DATA_SPACE_LIST, PROPOSED_TYPE, approvalGate, checkKeyOf, checkRequest, latestRequestOf, makeKeyResolver,
   participantGate, registryAgreementMatches, rejectRequest, stripHex
@@ -35,6 +41,12 @@ import { linkTap, styles } from './dataspaces/styles';
 //   Safe Transaction Builder files instead (§9 A8).
 // Removed: localStorage requests, his RSA proof, the hard-coded Zertifier DID and its
 // seed-derived signing key, the "delete from list" of an undecided request (it is rejected instead).
+// Browser mode ("browser now, chain later", 2026-12-15; services/browserAdhesion.js): while the
+// registry is not configured, or the space is not configured / enabled on it, the same portals work
+// in this browser: the adhesion VC is signed the same way and kept per wallet
+// (persistence/browserAdhesionStore.js), the Authority is the loaded credentials DID on
+// zertifier.com (ZERTIFIER SL) and co-signs with its own certificate key, and the credentials travel
+// as .jwt files that are verified on import. The on-chain flow is unchanged when the space is live.
 
 const NAME_OF = Object.fromEntries(DATA_SPACE_LIST.map(s => [s.id, s.name]));
 
@@ -43,7 +55,10 @@ const NAME_OF = Object.fromEntries(DATA_SPACE_LIST.map(s => [s.id, s.name]));
 const agreementUrlOf = (entry) => entry?.url || import.meta.env.BASE_URL || '/signerapp/app/';
 
 function downloadJson(fileName, value) {
-  const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json' });
+  downloadBlob(fileName, new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json' }));
+}
+
+function downloadBlob(fileName, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -103,6 +118,11 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
   const chainLoading = Boolean(slices?.chain?.loading);
   const chainErrors = slices?.chain?.errors ?? {};
   const persist = slices?.persist;
+  // /config read: until then (or when it failed) a missing registry says nothing (every contract
+  // is null then), so the view does not choose browser mode: a deployed registry would look missing
+  // while /config loads. A configured registry comes from a read /config.
+  const configReady = Boolean(registryConfigured || (slices?.config?.loaded && !slices?.config?.error));
+  const configError = slices?.config?.error || null;
 
   const [activeTab, setActiveTab] = useState(initialTab || 'participant'); // 'participant' or 'governance'
   const [selectedSpaceId, setSelectedSpaceId] = useState(initialSpaceId || 'empower-x');
@@ -120,7 +140,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
   const [busy, setBusy] = useState(null); // 'sign' | '<id>:approve' | '<id>:reject' | '<id>:remove'
   const [consent, setConsent] = useState({}); // space -> ticked
-  const [participantResult, setParticipantResult] = useState({ tx: null, error: null });
+  const [participantResult, setParticipantResult] = useState({ tx: null, error: null, notice: null });
   const [governanceResult, setGovernanceResult] = useState({ tx: null, error: null, notice: null });
   const [safeSigner, setSafeSigner] = useState(false);
 
@@ -133,7 +153,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
     setTakenFor(restoredKey);
     setSignedAdhesions(persist?.restored?.adhesion ?? {});
     setConsent({});
-    setParticipantResult({ tx: null, error: null });
+    setParticipantResult({ tx: null, error: null, notice: null });
     setGovernanceResult({ tx: null, error: null, notice: null });
     setSafeSigner(false);
   }
@@ -158,32 +178,56 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
   const agreement = useMemo(() => getAgreement(selectedSpaceId), [selectedSpaceId]);
   const agreementCheck = agreementChecks[selectedSpaceId] ?? { status: 'checking' };
   const chainSpace = adhesionSpaces?.[selectedSpaceId] ?? null;
+  // Browser mode: the registry is not configured, or the space is not configured / enabled on it.
+  const browserMode = browserModeOf({ configReady, registryConfigured, chainSpace });
+  const browserStore = useBrowserAdhesions(walletAddress);
+  const sourceRequests = browserMode ? browserStore.requests : adhesionRequests;
   const spaceRequests = useMemo(
-    () => (adhesionRequests || []).filter(r => r.spaceName === selectedSpaceId),
-    [adhesionRequests, selectedSpaceId]
+    () => (sourceRequests || []).filter(r => r.spaceName === selectedSpaceId),
+    [sourceRequests, selectedSpaceId]
   );
+  // The space a request is checked and decided against: the registry's, or in browser mode the
+  // pinned agreement with the loaded DID as Authority when it is on zertifier.com.
+  const spaceOf = (req) => (req?.browser
+    ? browserSpaceOf(req.spaceName, getAgreement(req.spaceName), { authorityDid: isBrowserAuthority(didWeb) ? didWeb : '' })
+    : adhesionSpaces?.[req?.spaceName]);
 
   // Every request's adhesion and approval VC-JWTs, verified once per content (N-A4).
   const [requestChecks, setRequestChecks] = useState({});
   const [checkRun, setCheckRun] = useState(0);
   const startedChecks = useRef(new Set());
   const keyResolver = useRef(null);
-  useEffect(() => {
+  const resolverOf = () => {
     if (!keyResolver.current) keyResolver.current = makeKeyResolver({ resolveDidDocument, fetchText: fetchPublicText });
+    return keyResolver.current;
+  };
+  // The cache key of a request's checks: its credentials, and the space (or pinned agreement) they are checked against.
+  const checkKeyFor = (req) => {
+    if (req?.browser) return `browser|${checkKeyOf(req)}|${getAgreement(req.spaceName)?.sha256 || ''}`;
+    const space = adhesionSpaces?.[req?.spaceName];
+    return space ? `${checkKeyOf(req)}|${stripHex(space.agreementSha256)}|${space.authorityDid || ''}` : null;
+  };
+  useEffect(() => {
+    const resolveKey = resolverOf();
     // Pending requests first: they are the ones a decision waits for.
     const ordered = [...spaceRequests].sort((a, b) => Number(b.status === 'Pending') - Number(a.status === 'Pending'));
     for (const req of ordered) {
       const space = adhesionSpaces?.[req.spaceName];
-      if (!space) continue; // the space is read with the requests; check once it is there
-      const key = `${checkKeyOf(req)}|${stripHex(space.agreementSha256)}|${space.authorityDid || ''}`;
+      if (!req.browser && !space) continue; // the space is read with the requests; check once it is there
+      const key = checkKeyFor(req);
       if (startedChecks.current.has(key)) continue;
       startedChecks.current.add(key);
-      checkRequest(req, { space, resolveKey: keyResolver.current }).then(result => {
+      const run = req.browser
+        ? checkBrowserRequest(req, { agreement: getAgreement(req.spaceName), resolveKey })
+        : checkRequest(req, { space, resolveKey });
+      run.then(result => {
         // Issuer files that could not be fetched are tried again with the next registry read or "Check again".
         if (result.adhesion.status === 'unverified' || result.approval.status === 'unverified') startedChecks.current.delete(key);
         setRequestChecks(prev => ({ ...prev, [key]: result }));
       });
     }
+    // checkKeyFor / resolverOf read only adhesionSpaces and refs, both covered here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceRequests, adhesionSpaces, checkRun]);
   // "Check again": drop the results that could not be checked and run them again now.
   const recheck = () => {
@@ -191,13 +235,12 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
     setCheckRun(n => n + 1);
   };
   const checkOf = (req) => {
-    const space = adhesionSpaces?.[req?.spaceName];
-    if (!req || !space) return undefined;
-    return requestChecks[`${checkKeyOf(req)}|${stripHex(space.agreementSha256)}|${space.authorityDid || ''}`];
+    const key = req ? checkKeyFor(req) : null;
+    return key ? requestChecks[key] : undefined;
   };
 
   // Find if current participant has a request for the selected space (his latest one).
-  const currentParticipantRequest = latestRequestOf(adhesionRequests, selectedSpaceId, walletAddress);
+  const currentParticipantRequest = latestRequestOf(sourceRequests, selectedSpaceId, walletAddress);
   const myRequests = useMemo(
     () => spaceRequests.filter(r => String(r.participantAddress || '').toLowerCase() === String(walletAddress || '').toLowerCase()),
     [spaceRequests, walletAddress]
@@ -205,19 +248,28 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
   const certLoaded = Boolean(x509Cert?.content);
   const hasSigner = Boolean(activeSigningKey);
-  const gate = participantGate({
-    walletAddress, registryConfigured, space: chainSpace, spaceName: selectedSpace?.name, agreement, agreementCheck,
-    certLoaded, hasSigner, didWeb, activeRequest: currentParticipantRequest, consent: consent[selectedSpaceId]
-  });
+  // On a deployed registry (a space disabled there) the wallet's on-chain request still counts.
+  const chainRequest = registryConfigured ? latestRequestOf(adhesionRequests, selectedSpaceId, walletAddress) : null;
+  const gate = !configReady
+    ? { ready: false, identityMissing: false, reason: configError ? `The server configuration could not be read (${configError}): reload the page.` : 'Reading the server configuration…' }
+    : browserMode
+    ? browserParticipantGate({
+      walletAddress, spaceName: selectedSpace?.name, agreementCheck, certLoaded, hasSigner, didWeb,
+      activeRequest: currentParticipantRequest, chainRequest, consent: consent[selectedSpaceId]
+    })
+    : participantGate({
+      walletAddress, registryConfigured, space: chainSpace, spaceName: selectedSpace?.name, agreement, agreementCheck,
+      certLoaded, hasSigner, didWeb, activeRequest: currentParticipantRequest, consent: consent[selectedSpaceId]
+    });
 
   const handleSignAdhesion = async () => {
     if (!gate.ready || busy) return;
     setBusy('sign');
-    setParticipantResult({ tx: null, error: null });
+    setParticipantResult({ tx: null, error: null, notice: null });
     try {
       // Re-hash the agreement right before signing: what is signed is what is shown (D17).
       const entry = await fetchAndVerify(selectedSpaceId);
-      if (!registryAgreementMatches(chainSpace, entry)) throw new Error(AGREEMENT_CHANGED);
+      if (!browserMode && !registryAgreementMatches(chainSpace, entry)) throw new Error(AGREEMENT_CHANGED);
       // The set's own folder (OD2): did:web:<domain>:.well-known:danube:<org>:<sub>, any <sub>.
       const payload = buildAdhesionVc({
         location: credentialLocation,
@@ -227,33 +279,67 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
         did: didWeb
       });
       const adhesionJwt = await signCredential(payload);
-      const result = await submitAdhesionRequest(selectedSpaceId, { adhesionJwt, agreementSha256: entry.sha256 });
+      // Browser mode: the request is added to this wallet's list in this browser as it is now
+      // (refused before anything else is saved if the same credential is already listed).
+      if (browserMode) browserStore.save(prev => addEntry(prev, { source: 'own', adhesionJwt }));
+      const result = browserMode ? null : await submitAdhesionRequest(selectedSpaceId, { adhesionJwt, agreementSha256: entry.sha256 });
       // Kept only once the registry recorded it (receipt with AdhesionRequested): a cancelled or
-      // reverted request leaves the JWT of the last recorded one in place.
+      // reverted request leaves the JWT of the last recorded one in place. In browser mode, once
+      // signed: the Credentials page then publishes it as adhesion-<space>.jwt (D16).
       const next = { ...signedAdhesions, [selectedSpaceId]: adhesionJwt };
       setSignedAdhesions(next);
       persist?.saveSection?.('adhesion', next);
-      setParticipantResult({ tx: { label: 'Adhesion request recorded on-chain', hash: result?.hash }, error: null });
+      if (browserMode) {
+        setParticipantResult({
+          tx: null, error: null,
+          notice: `Adhesion credential signed and kept in this browser: request #${requestIdOf(adhesionJwt)} is pending. Send it to ${BROWSER_AUTHORITY.name} (View Contract (You) › Download .jwt).`
+        });
+      } else {
+        setParticipantResult({ tx: { label: 'Adhesion request recorded on-chain', hash: result?.hash }, error: null, notice: null });
+      }
       celebrate({ particleCount: 80, spread: 50, origin: { y: 0.8 } });
     } catch (err) {
-      setParticipantResult({ tx: null, error: messageOf(err) });
+      setParticipantResult({ tx: null, error: messageOf(err), notice: null });
     } finally {
       setBusy(null);
     }
   };
 
+  // Browser mode: the participant withdraws his own undecided request (e.g. the Authority could not
+  // verify it and sent nothing back), so he can sign again. Its JWT is no longer published as
+  // adhesion-<space>.jwt either.
+  const handleWithdraw = (req) => {
+    if (busy || !req?.browser) return;
+    setParticipantResult({ tx: null, error: null, notice: null });
+    try {
+      browserStore.save(prev => withdrawEntry(prev, req.id));
+      if (signedAdhesions[req.spaceName] === req.adhesionVC?.jwt) {
+        const next = { ...signedAdhesions };
+        delete next[req.spaceName];
+        setSignedAdhesions(next);
+        persist?.saveSection?.('adhesion', next);
+      }
+      setParticipantResult({ tx: null, error: null, notice: `Request #${req.id} withdrawn from this browser. You may sign again; tell ${BROWSER_AUTHORITY.name} if you already sent it the credential.` });
+    } catch (err) {
+      setParticipantResult({ tx: null, error: messageOf(err), notice: null });
+    }
+  };
+
   // Governance: the connected wallet's role in the selected space.
-  const isAuthority = Boolean(isGovernanceAuthority?.(selectedSpaceId));
-  const safeAuthority = Boolean(authorityIsSafe?.(selectedSpaceId));
-  const gateFor = (req) => approvalGate({
-    space: adhesionSpaces?.[req.spaceName], isAuthority, authorityIsSafe: safeAuthority, safeSigner,
-    didWeb, certLoaded, hasSigner, request: req, adhesionCheck: checkOf(req)?.adhesion
-  });
+  // In browser mode the Authority is the loaded credentials DID on zertifier.com (ZERTIFIER SL).
+  const isAuthority = browserMode ? isBrowserAuthority(didWeb) : Boolean(isGovernanceAuthority?.(selectedSpaceId));
+  const safeAuthority = !browserMode && Boolean(authorityIsSafe?.(selectedSpaceId));
+  const gateFor = (req) => (req.browser
+    ? browserApprovalGate({ didWeb, certLoaded, hasSigner, request: req, adhesionCheck: checkOf(req)?.adhesion, agreement: getAgreement(req.spaceName) })
+    : approvalGate({
+      space: adhesionSpaces?.[req.spaceName], isAuthority, authorityIsSafe: safeAuthority, safeSigner,
+      didWeb, certLoaded, hasSigner, request: req, adhesionCheck: checkOf(req)?.adhesion
+    }));
 
   // The Authority's gx:DataSpaceGovernanceApproval of one decision, signed with its certificate key,
   // for the applicant DID of a verified adhesion credential only (approvalGate: applicantDid).
   const decisionJwt = async (req, decision, applicantDid) => {
-    const space = adhesionSpaces?.[req.spaceName];
+    const space = spaceOf(req);
     if (!space?.authorityDid) return '';
     if (!applicantDid) throw new Error('The adhesion credential is not verified: the Authority does not co-sign a decision on it.');
     if (didWeb !== space.authorityDid) throw new Error(`The loaded certificate signs as ${didWeb || '(no DID)'}, not as the Authority ${space.authorityDid}.`);
@@ -275,7 +361,9 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
     setGovernanceResult({ tx: null, error: null, notice: null });
     try {
       const out = await fn();
-      if (out?.safeFile) {
+      if (out?.browserNotice) {
+        setGovernanceResult({ tx: null, error: null, notice: out.browserNotice });
+      } else if (out?.safeFile) {
         setGovernanceResult({ tx: null, error: null, notice: `${label}: saved ${out.safeFile}. Load it in the Safe's Transaction Builder; the registry changes only once the Safe executes it.` });
       } else {
         setGovernanceResult({ tx: { label, hash: out?.hash }, error: null, notice: null });
@@ -289,10 +377,45 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
     }
   };
 
+  // Browser mode: the Authority's signed decision is kept with the request in this browser and
+  // handed to the participant as a file. An adhesion credential that does not verify gets no
+  // credential from the Authority: rejecting it drops it from this browser's list, and nothing
+  // reaches the participant (who withdraws it in his own browser to sign again).
+  // Every write applies to the list as it is then (save(update)): see useBrowserAdhesions.
+  const decideInBrowser = (req, { approvalJwt, reason = null, decision }) => {
+    if (!approvalJwt) {
+      browserStore.save(prev => prev.filter(e => requestIdOf(e.adhesionJwt) !== String(req.id)));
+      return { browserNotice: `Request #${req.id} dropped from this browser's list: its adhesion credential does not verify, so nothing was signed and the participant receives no credential. Tell the participant to withdraw it in their browser and sign again.` };
+    }
+    browserStore.save(prev => decideEntry(prev, req.id, { approvalJwt, reason }));
+    const file = approvalFile(req.spaceName, req.id);
+    return { browserNotice: `Request #${req.id} ${decision.toLowerCase()} and co-signed in this browser. Send the approval credential to the participant: View Approval › Download .jwt (${file}).` };
+  };
+
+  // The Authority imports a participant's adhesion credential (verified first).
+  const importAdhesion = async (text) => {
+    const entry = await verifyImportedAdhesion(text, { spaceId: selectedSpaceId, agreement, resolveKey: resolverOf(), list: browserStore.entries });
+    browserStore.save(prev => addEntry(prev, entry));
+    return `Adhesion credential verified: request #${requestIdOf(entry.adhesionJwt)} added as pending.`;
+  };
+
+  // The participant imports the Authority's approval credential (verified first).
+  const importApproval = async (text) => {
+    const out = await verifyImportedApproval(text, { requests: browserStore.requests, agreementOf: getAgreement, resolveKey: resolverOf() });
+    browserStore.save(prev => decideEntry(prev, out.id, { approvalJwt: out.approvalJwt }));
+    if (out.status === 'Approved') celebrate({ particleCount: 80, spread: 60 });
+    return `Approval credential verified: request #${out.id} is ${out.status.toLowerCase()}.`;
+  };
+
   const handleApprove = (req) => runDecision(`${req.id}:approve`, `Request ${req.id} approved`, async () => {
     const decision = gateFor(req);
     if (!decision.canApprove) throw new Error(decision.reason || 'This request cannot be approved from here.');
     const approvalJwt = await decisionJwt(req, 'Approved', decision.applicantDid);
+    if (req.browser) {
+      const out = decideInBrowser(req, { approvalJwt, decision: 'Approved' });
+      celebrate({ particleCount: 80, spread: 60 });
+      return out;
+    }
     if (decision.via === 'safe') {
       const safeFile = `safe-approve-${req.spaceName}-${req.id}.json`;
       downloadJson(safeFile, approveAdhesionSafeBatch(req.id, { approvalJwt }));
@@ -311,7 +434,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       gate: gateFor(req),
       reason,
       signRejection: (r, applicantDid) => decisionJwt(r, 'Rejected', applicantDid),
-      sendReject: (id, why, opts) => rejectAdhesionRequest(id, why, opts),
+      sendReject: (id, why, opts) => (req.browser ? decideInBrowser(req, { approvalJwt: opts?.approvalJwt, reason: why, decision: 'Rejected' }) : rejectAdhesionRequest(id, why, opts)),
       safeBatch: (id, why, opts) => rejectAdhesionSafeBatch(id, why, opts)
     });
     if (out?.safeBatch) {
@@ -347,6 +470,13 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
   const viewingRecord = viewingRequest ? (viewingVCType === 'approval' ? viewingRequest.govApprovalVC : viewingRequest.adhesionVC) : null;
   const viewingCheck = viewingRequest ? checkOf(viewingRequest)?.[viewingVCType === 'approval' ? 'approval' : 'adhesion'] : undefined;
 
+  // The VC-JWT shown in the viewer, as the file it is published / handed over as.
+  const downloadViewedJwt = () => {
+    if (!viewingRecord?.jwt || !viewingRequest) return;
+    const name = viewingVCType === 'approval' ? approvalFile(viewingRequest.spaceName, viewingRequest.id) : adhesionFile(viewingRequest.spaceName);
+    downloadBlob(name, new Blob([viewingRecord.jwt], { type: 'application/jwt' }));
+  };
+
 
   return (
     <div style={styles.container}>
@@ -358,16 +488,18 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
         {/* Top status pill: live only when the registry and the space are configured on-chain */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
-          <div className="max-md:max-w-full max-lg:!text-[0.75rem]" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: live ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)', border: live ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)', color: live ? '#059669' : '#d97706', padding: '0.35rem 0.85rem', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            <span className="max-lg:shrink-0" style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: live ? '#10b981' : '#f59e0b', boxShadow: live ? '0 0 8px #10b981' : '0 0 8px #f59e0b' }} />
+          <div className="max-md:max-w-full max-lg:!text-[0.75rem]" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: live ? 'rgba(16, 185, 129, 0.12)' : browserMode ? 'rgba(6, 182, 212, 0.12)' : 'rgba(245, 158, 11, 0.12)', border: live ? '1px solid rgba(16, 185, 129, 0.3)' : browserMode ? '1px solid rgba(6, 182, 212, 0.3)' : '1px solid rgba(245, 158, 11, 0.3)', color: live ? '#059669' : browserMode ? '#0891b2' : '#d97706', padding: '0.35rem 0.85rem', borderRadius: '999px', fontSize: '0.74rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <span className="max-lg:shrink-0" style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: live ? '#10b981' : browserMode ? '#06b6d4' : '#f59e0b', boxShadow: live ? '0 0 8px #10b981' : browserMode ? '0 0 8px #06b6d4' : '0 0 8px #f59e0b' }} />
             <span>
               {live
                 ? `Live on ${networkName} · ${selectedSpace?.name} registry`
-                : !registryConfigured
-                  ? 'Not live yet · Registry contract not configured'
+                : !configReady
+                  ? (configError ? 'Server configuration not read · reload the page' : 'Reading the server configuration…')
+                  : !registryConfigured
+                  ? 'Browser mode · Registry contract not configured'
                   : chainSpace?.configured
-                    ? `Not open yet · ${selectedSpace?.name} disabled on the registry`
-                    : `Not open yet · ${selectedSpace?.name} not configured on the registry`}
+                    ? `Not open yet · ${selectedSpace?.name} disabled on the registry${browserMode ? ' · browser mode' : ''}`
+                    : `Not open yet · ${selectedSpace?.name} not configured on the registry${browserMode ? ' · browser mode' : ''}`}
             </span>
           </div>
 
@@ -513,7 +645,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
           <div className="max-md:!grid-cols-1" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem' }}>
             <div style={{ padding: '0.85rem 1rem', borderRadius: '12px', background: 'var(--bg-mono)', border: '1px solid var(--border-color)' }}>
-              <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 1 · Available' : 'Phase 1 · Built, waiting for the registry'}</div>
+              <div className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.72rem', fontWeight: '800', color: registryConfigured || browserMode ? '#10b981' : '#f59e0b', textTransform: 'uppercase' }}>{registryConfigured ? 'Phase 1 · Available' : 'Phase 1 · Available in this browser'}</div>
               <div style={{ fontWeight: '700', fontSize: '0.82rem', marginTop: '0.2rem' }}>W3C Credentials & Identity</div>
               <p className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', margin: '0.2rem 0 0' }}>Digital adhesion contract signed with the certificate's key (P-256 / P-384 / RSA).</p>
             </div>
@@ -574,6 +706,12 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             </button>
           </div>
 
+          {!configReady && (
+            <div role={configError ? 'alert' : 'status'} className="max-lg:[&>svg]:shrink-0 max-md:break-words" style={configError ? styles.dangerBox : { fontSize: '0.8rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              {configError ? <AlertCircle size={16} /> : <Clock size={14} />}
+              <span>{configError ? `The server configuration could not be read: ${configError}. Reload the page.` : 'Reading the server configuration…'}</span>
+            </div>
+          )}
           {registryConfigured && chainLoading && (
             <div role="status" style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-muted))', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <Clock size={14} /> {`Reading the DataSpaceRegistry on ${networkName}…`}
@@ -583,6 +721,21 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <div role="alert" className="max-lg:[&>svg]:shrink-0 max-md:break-words" style={styles.dangerBox}>
               <AlertCircle size={16} />
               <span>{`The registry could not be read: ${[chainErrors.config, chainErrors.adhesionSpaces, chainErrors.adhesionRequests].filter(Boolean).join('; ')}`}</span>
+            </div>
+          )}
+          {browserMode && (
+            <BrowserModeNotice
+              why={browserModeReason({ registryConfigured, chainSpace, spaceName: selectedSpace?.name })}
+              spaceName={selectedSpace?.name}
+              authorityName={BROWSER_AUTHORITY.name}
+              authorityDomain={BROWSER_AUTHORITY.domain}
+              networkName={networkName}
+            />
+          )}
+          {browserMode && browserStore.error && (
+            <div role="alert" className="max-lg:[&>svg]:shrink-0 max-md:break-words" style={styles.dangerBox}>
+              <AlertCircle size={16} />
+              <span>{browserStore.error}</span>
             </div>
           )}
 
@@ -669,7 +822,9 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     {agreement.published
                       ? <>* SHA-256 of the published agreement file (<a href={agreement.url} download className="max-lg:py-[13px] max-lg:[overflow-wrap:anywhere]" style={{ color: '#06b6d4' }}>{agreement.url.split('/').pop()}</a>), recomputed in your browser before you sign. </>
                       : '* SHA-256 of the exact text shown above (UTF-8), recomputed in your browser before you sign. '}
-                    Your adhesion credential, signed with your certificate&apos;s key, carries this hash (gx:adhesionTermsHash) to certify your acceptance of this text; the registry refuses a request whose hash differs from the one it pins.
+                    Your adhesion credential, signed with your certificate&apos;s key, carries this hash (gx:adhesionTermsHash) to certify your acceptance of this text; {browserMode
+                      ? 'the Governance Authority refuses an adhesion credential whose hash differs from this one.'
+                      : 'the registry refuses a request whose hash differs from the one it pins.'}
                   </span>
                   <div role="status" className="max-lg:!text-[0.75rem]" style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.72rem', fontWeight: '700' }}>
                     {agreementCheck.status === 'ok' && <span style={{ color: '#10b981' }}>{`Checked in your browser at ${new Date(agreementCheck.verifiedAt).toLocaleTimeString()}: the hash matches.`}</span>}
@@ -692,9 +847,8 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                 </div>
               )}
 
-              {/* Status and Action Box */}
-              {registryConfigured ? (
-                <AdhesionActionBox
+              {/* Status and Action Box: on-chain, or in browser mode while the registry is not live */}
+              <AdhesionActionBox
                   gate={gate}
                   request={currentParticipantRequest}
                   check={checkOf(currentParticipantRequest)}
@@ -710,10 +864,11 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   chainId={chainId}
                   lastTx={participantResult.tx}
                   error={participantResult.error}
+                  notice={participantResult.notice}
+                  browserMode={browserMode}
+                  authorityName={BROWSER_AUTHORITY.name}
+                  onWithdraw={handleWithdraw}
                 />
-              ) : (
-                <ContractNotConfigured name="DataSpaceRegistry" chainId={chainId} />
-              )}
             </div>
 
           </div>
@@ -723,7 +878,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
             <div className="glass-panel max-md:!p-4" style={styles.card}>
               <h3 style={styles.cardTitle}>Your Adhesion Contracts</h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '1rem' }}>
-                List of requests sent from this address.
+                {browserMode ? 'List of requests this wallet signed in this browser (browser mode, not on-chain).' : 'List of requests sent from this address.'}
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
@@ -739,7 +894,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                         <div className="max-md:gap-2" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                           <div className="max-md:min-w-0">
                             <span style={styles.historySpaceName}>{NAME_OF[req.spaceName] || req.spaceName}</span>
-                            <span className="max-lg:!text-[0.75rem]" style={styles.historyTime}>{`Request #${req.id} · ${dateOf(req.createdAt) ? `${dateOf(req.createdAt)} · ` : ''}block ${req.requested?.blockNumber ?? '?'}`}</span>
+                            <span className="max-lg:!text-[0.75rem]" style={styles.historyTime}>{`Request #${req.id} · ${dateOf(req.createdAt) ? `${dateOf(req.createdAt)} · ` : ''}${req.browser ? 'in this browser' : `block ${req.requested?.blockNumber ?? '?'}`}`}</span>
                           </div>
                           <span className="max-lg:shrink-0 max-lg:!text-[0.75rem]" style={{
                             ...styles.statusBadge,
@@ -786,25 +941,39 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                     ))
                 )}
               </div>
+              {browserMode && (
+                <div style={{ marginTop: '1rem' }}>
+                  <BrowserImportBox
+                    title="Import the approval credential"
+                    hint={`The Governance Authority's decision (approval-<space>-<request>.jwt), signed by ${BROWSER_AUTHORITY.name} with a DID on ${BROWSER_AUTHORITY.domain}. It is verified against its published did.json and must name one of your adhesion credentials.`}
+                    buttonLabel="Verify and import approval"
+                    onImport={importApproval}
+                    busy={busy}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
       ) : (
         /* Zertifier Governance Tab */
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {!registryConfigured ? (
-            <ContractNotConfigured name="DataSpaceRegistry" chainId={chainId} />
-          ) : (
           <div className="glass-panel max-md:!p-4" style={styles.card}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
               <div>
                 <h3 style={{ ...styles.cardTitle, margin: 0 }}>Zertifier Data Space Governance</h3>
                 <p style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginTop: '0.2rem' }}>
-                  {`Adhesion requests to ${selectedSpace?.name}, read from the DataSpaceRegistry on ${networkName}. Review the signed contracts and decide on-chain.`}
+                  {browserMode
+                    ? `Adhesion requests to ${selectedSpace?.name}, kept in this browser (browser mode, not on-chain). Import a participant's signed contract, review it and decide with the Authority's certificate key.`
+                    : `Adhesion requests to ${selectedSpace?.name}, read from the DataSpaceRegistry on ${networkName}. Review the signed contracts and decide on-chain.`}
                 </p>
               </div>
               <span style={{ fontSize: '0.75rem', fontWeight: '800', padding: '0.25rem 0.65rem', borderRadius: '4px', backgroundColor: 'rgba(139, 92, 246, 0.1)', color: 'hsl(var(--color-primary))', border: '1px solid rgba(139, 92, 246, 0.2)', wordBreak: 'break-all' }}>
-                {!chainSpace?.configured
+                {browserMode
+                  ? `Governance Authority: ${BROWSER_AUTHORITY.name} (${BROWSER_AUTHORITY.domain})`
+                  : !configReady
+                  ? 'server configuration not read yet'
+                  : !chainSpace?.configured
                   ? 'space not configured on the registry'
                   : chainSpace.mode === 'Dao'
                     ? 'Admission by DAO vote'
@@ -829,7 +998,17 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
               <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                 <strong style={{ fontWeight: '700', display: 'block', marginBottom: '0.2rem' }}>Zertifier Governance Rule:</strong>
-                {!chainSpace?.configured ? (
+                {browserMode ? (
+                  <span data-browser-authority={isAuthority ? 'yes' : 'no'}>
+                    {`Any participant can sign an adhesion contract, but only the Governance Authority of ${selectedSpace?.name}, ${BROWSER_AUTHORITY.name}, can approve and co-sign or reject it. `}
+                    {`In browser mode there is no authority account on-chain: the Authority is whoever has loaded ${BROWSER_AUTHORITY.name}'s credentials (a credentials DID on ${BROWSER_AUTHORITY.domain}), and each decision is a gx:DataSpaceGovernanceApproval signed with the Authority's own certificate key. `}
+                    {isAuthority
+                      ? `You decide as ${didWeb}.`
+                      : `The loaded credentials DID is ${didWeb || '(none)'}: you are not the Governance Authority, so you can look but not decide.`}
+                  </span>
+                ) : !configReady ? (
+                  <span>{configError ? `The server configuration could not be read (${configError}): reload the page.` : 'Reading the server configuration…'}</span>
+                ) : !chainSpace?.configured ? (
                   <span>{`${selectedSpace?.name} is not configured on the registry yet: nobody can request, approve or reject.`}</span>
                 ) : chainSpace.mode === 'Dao' ? (
                   <span>
@@ -888,6 +1067,18 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
               </div>
             )}
 
+            {browserMode && isAuthority && (
+              <div style={{ marginBottom: '1.25rem' }}>
+                <BrowserImportBox
+                  title="Import an adhesion request"
+                  hint={`A participant's signed adhesion contract for ${selectedSpace?.name} (adhesion-${selectedSpaceId}.jwt). It is verified before it is listed: type, space, agreement hash, and the signature against the participant's published did.json and cert.pem.`}
+                  buttonLabel="Verify and add request"
+                  onImport={importAdhesion}
+                  busy={busy}
+                />
+              </div>
+            )}
+
             {/* Request Queue Table */}
             <div className="max-w-full" style={{ overflowX: 'auto' }}>
               {spaceRequests.length === 0 ? (
@@ -895,7 +1086,9 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                   <ShieldCheck size={36} style={{ color: 'var(--color-text-muted)', marginBottom: '0.75rem' }} />
                   <span style={{ fontSize: '0.9rem', color: 'var(--color-text-primary)', fontWeight: '700' }}>There are no adhesion requests in this space</span>
                   <p style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: '0.25rem' }}>
-                    Adhesion requests sent by participants for this space will appear here.
+                    {browserMode
+                      ? 'Adhesion requests signed in this browser or imported by the Governance Authority will appear here.'
+                      : 'Adhesion requests sent by participants for this space will appear here.'}
                   </p>
                 </div>
               ) : (
@@ -928,10 +1121,10 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                           {dateOf(req.createdAt) ? (
                             <>
                               <span style={styles.tableTime}>{dateOf(req.createdAt)}</span>
-                              <span className="max-lg:!text-[0.75rem]" style={{ display: 'block', fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{`Block #${req.requested?.blockNumber ?? '?'}`}</span>
+                              <span className="max-lg:!text-[0.75rem]" style={{ display: 'block', fontSize: '0.66rem', color: 'var(--color-text-muted)' }}>{req.browser ? 'in this browser' : `Block #${req.requested?.blockNumber ?? '?'}`}</span>
                             </>
                           ) : (
-                            <span style={styles.tableTime}>{`#${req.requested?.blockNumber ?? '?'}`}</span>
+                            <span style={styles.tableTime}>{req.browser ? 'in this browser' : `#${req.requested?.blockNumber ?? '?'}`}</span>
                           )}
                           {req.requested?.transactionHash && (
                             <span className={`max-lg:!max-w-full max-lg:!text-[0.75rem] ${linkTap}`} style={{ display: 'block', fontSize: '0.66rem', maxWidth: '140px' }}>
@@ -973,7 +1166,6 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
               )}
             </div>
           </div>
-          )}
         </div>
       )}
       </div>
@@ -1052,6 +1244,16 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
                       <span>Copy VC-JWT</span>
                     </button>
                   )}
+                  {viewingRecord?.jwt && viewingRequest.browser && (
+                    <button
+                      onClick={downloadViewedJwt}
+                      className="btn-secondary max-lg:min-h-[40px] max-lg:[&>svg]:shrink-0"
+                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                    >
+                      <Download size={12} />
+                      <span>Download .jwt</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1061,7 +1263,10 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
 
               <div className={`max-lg:!text-[0.75rem] ${linkTap}`} style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', lineHeight: '1.45', wordBreak: 'break-all' }}>
                 {viewingRecord?.header?.alg && <span style={{ display: 'block' }}>{`Signed ${viewingRecord.header.alg} with ${viewingRecord.header.kid}`}</span>}
-                {viewingRecord?.sha256 && (
+                {viewingRecord?.sha256 && viewingRequest.browser && (
+                  <span style={{ display: 'block' }}>{`SHA-256 of the VC-JWT: ${viewingRecord.sha256} (kept in this browser, not on-chain)`}</span>
+                )}
+                {viewingRecord?.sha256 && !viewingRequest.browser && (
                   <span style={{ display: 'block' }}>
                     {`SHA-256 of the VC-JWT: ${viewingRecord.sha256} (${viewingRecord.sha256Matches === false ? 'does NOT match' : 'matches'} the hash stored on-chain)`}
                   </span>
