@@ -19,6 +19,7 @@ import {
   didWebToDocumentUrl,
   buildDidWeb,
   normalizeDomain,
+  normalizeCredentialSub,
   parseLegacyCredentialsDid,
   parsePrivateKey,
   extractJwkFromCertificate,
@@ -31,6 +32,7 @@ import { signerFromPemSync, clearSigner } from '../../services/signer';
 import {
   credentialSetLocation,
   locationFromBaseUrl,
+  locationFromDid,
   decodeJwt,
   fetchPublishedCredentialSet,
   verifyNotaryCredential,
@@ -85,14 +87,33 @@ const credentialFromJwt = (jwt) => {
   return { ...payload, _jwt: { jwt: jwt.trim(), header, payload, signature, parts: { headerB64: parts[0], payloadB64: parts[1], signatureB64: parts[2] } } };
 };
 
-// Older versions kept private keys (signerapp_vault_*), on-chain key records, wallet logins,
-// per-wallet certificates and credentials and the credentials folder number (gaia_danube_subpath)
-// in localStorage. Nothing reads them any more: remove them.
+// Older versions kept private keys (signerapp_vault_*), on-chain key records, wallet logins and
+// per-wallet certificates and credentials in localStorage. Nothing reads them any more: remove them.
+// (gaia_danube_subpath, Josep's credential folder, is read again since OD2: CREDENTIAL_SUB_KEY.)
 const LEGACY_STORAGE_KEYS = [
   /^signerapp_vault_/, /^zetagate_vault_/, /^signerapp_gnosis_/, /^zetagate_gnosis_/, /^zx_passkey/,
   /^loire_trezor_/, /^gaia_cert_/, /^gaia_vc_/, /^gaia_did_web_/, /^gaia_dao_/, /^gaia_adhesion_requests$/,
-  /^gaia_dev_mode$/, /^gaia_danube_subpath$/
+  /^gaia_dev_mode$/
 ];
+
+// Josep's localStorage key of the credential folder <sub> (OD2): 'main', '1'..'100' or a custom
+// name. A setting like the validity: public, the same for every wallet of this browser (a wallet's
+// saved data also records the folder of its set, src/persistence/publicStore.js).
+export const CREDENTIAL_SUB_KEY = 'gaia_danube_subpath';
+function readSavedSub() {
+  try {
+    return normalizeCredentialSub(globalThis.localStorage?.getItem(CREDENTIAL_SUB_KEY)) || 'main';
+  } catch {
+    return 'main';
+  }
+}
+function saveSub(sub) {
+  try {
+    globalThis.localStorage?.setItem(CREDENTIAL_SUB_KEY, sub);
+  } catch {
+    // storage disabled: the choice holds for this tab only
+  }
+}
 function removeLegacyStorage() {
   try {
     for (const storage of [window.localStorage, window.sessionStorage]) {
@@ -189,18 +210,43 @@ export function useGaiaxSlice({ session, vault } = {}) {
     return val;
   }, []);
 
+  // The credential folder <sub> (OD2): 'main' (index 0, default), '1'..'100' or a custom name.
+  const [credentialSubpath, setCredentialSubpathState] = useState(readSavedSub);
+
   // Domain of the DID: one of the certificate's own names only (never a guessed or default one).
   const didDomain = normalizeDomain(certDomain);
-  // The set lives at https://<domain>/.well-known/ with DID did:web:<domain>. A loaded legacy set
-  // keeps its own DID while its domain is the one chosen.
-  const ownDid = buildDidWeb(didDomain);
+  // The set lives at https://<domain>/.well-known/danube/<org>/<sub>/ with DID
+  // did:web:<domain>:.well-known:danube:<org>:<sub> (OD2). didWeb and the location follow the
+  // domain and the folder on every render, so they are always in sync. A loaded legacy set keeps
+  // its own DID while its domain is the one chosen.
+  const ownDid = buildDidWeb(didDomain, credentialSubpath);
   const didWeb = legacySetDid && parseLegacyCredentialsDid(legacySetDid)?.domain === didDomain ? legacySetDid : ownDid;
+  const credentialLocation = useMemo(() => {
+    try {
+      return didWeb ? locationFromDid(didWeb) : null;
+    } catch {
+      return null;
+    }
+  }, [didWeb]);
 
   // Picks which of the certificate's names the DID uses (when it names several).
   const setDidDomain = useCallback((domain) => {
     const host = normalizeDomain(domain);
     if (host && certDomains.includes(host)) setCertDomain(host);
   }, [certDomains]);
+
+  // Picks the credential folder (Josep's "Credential #0 (main)", "#1".."#100", custom name) and
+  // keeps it in localStorage. Returns the DID it gives with the current domain ('' without a
+  // domain), or '' and changes nothing when the name is refused (normalizeCredentialSub). Only the
+  // setting: nothing is signed or fetched (I3, N-S3); a set signed for another folder is dropped
+  // from view (the effect below), never re-labelled.
+  const setCredentialSubpath = useCallback((sub) => {
+    const leaf = normalizeCredentialSub(sub);
+    if (!leaf) return '';
+    setCredentialSubpathState(leaf);
+    saveSub(leaf);
+    return buildDidWeb(didDomain, leaf);
+  }, [didDomain]);
 
   const dropCredentials = useCallback(() => {
     setLegalPersonVC(null);
@@ -291,7 +337,8 @@ export function useGaiaxSlice({ session, vault } = {}) {
   // Reads an X.509 certificate chain (PEM, DER or PKCS#7, leaf first) and fills the organisation data
   // from it. Private keys and anything that is not a certificate are refused (it throws), and an
   // incomplete chain must be completed by the user. Nothing is sent anywhere.
-  // options.domain picks which of the certificate's names the DID uses.
+  // options.domain picks which of the certificate's names the DID uses; options.sub (when valid)
+  // the credential folder, else the folder chosen before is kept.
   const handleCertUpload = useCallback((filename, fileContent, options = {}) => {
     const { pem, fingerprint, leaf } = loadCertificateChain(fileContent);
     const details = parseCertificate(pem);
@@ -315,7 +362,12 @@ export function useGaiaxSlice({ session, vault } = {}) {
     const domains = didDomainCandidates(leaf.dnsNames);
     const wanted = normalizeDomain(options.domain);
     const certDomainName = wanted && domains.includes(wanted) ? wanted : defaultDidDomain(domains);
-    const computedDid = buildDidWeb(certDomainName);
+    const wantedSub = options.sub === undefined || options.sub === null ? '' : normalizeCredentialSub(options.sub);
+    if (wantedSub) {
+      setCredentialSubpathState(wantedSub);
+      saveSub(wantedSub);
+    }
+    const computedDid = buildDidWeb(certDomainName, wantedSub || credentialSubpath);
     setLegacySetDid(null);
     setCertDomains(domains);
     setLrnType(details?.lrnType || 'vatID');
@@ -332,7 +384,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
     setLrnValue(details?.registrationNumber || '');
 
     return { filename, pem, fingerprint, details, domains, isEvSsl: certInfoObj.isEvSsl, computedDid, x509Cert: certInfoObj };
-  }, []);
+  }, [credentialSubpath]);
 
   // Loads the certificate's private key for this session. Only an unencrypted PEM key
   // (PKCS#8, SEC1 or PKCS#1) whose public key is the certificate's is accepted.
@@ -397,7 +449,8 @@ export function useGaiaxSlice({ session, vault } = {}) {
     }, { resolveDidDocument });
   };
 
-  // Signs the credential set of did:web:<domain> (https://<domain>/.well-known/), never a legacy one.
+  // Signs the credential set of did:web:<domain>:.well-known:danube:<org>:<sub>
+  // (https://<domain>/.well-known/danube/<org>/<sub>/, the chosen folder), never a legacy one.
   // Runs only on a button press:
   //  1. the registration number credential comes from the selected notary (or options.notaryJwt),
   //     and is used only if it verifies; a still-valid one for the same set is reused;
@@ -417,7 +470,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
       if (!ownDid) {
         throw new Error('No DID: the certificate names no domain (subjectAltName), so there is nowhere to publish the credentials.');
       }
-      const location = credentialSetLocation(didDomain);
+      const location = credentialSetLocation(didDomain, credentialSubpath);
       const country = hqCountry || legalCountry;
       if (!country) throw new Error('The country is missing (the certificate has no C=).');
       const type = notaryTypeForLrnType(lrnType);
@@ -509,7 +562,8 @@ export function useGaiaxSlice({ session, vault } = {}) {
     return vp ? { success: true, credential: decodeJwt(jwt).payload } : { success: false, error: 'See the error above.' };
   };
 
-  // Loads a published set (https://<domain>/.well-known/) to look at it, export it or submit it.
+  // Loads a published set (https://<domain>/.well-known/danube/<org>/<sub>/) to look at it, export
+  // it or submit it; its folder becomes the chosen one.
   // A legacy set (https://<domain>/credentials/<n>/) is loaded to look at and verify only.
   // Every file is checked: our JWTs against the published did.json, the notary's against its notary.
   // Nothing is signed, and the terms acceptance of this session is not changed.
@@ -522,7 +576,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
       clearingHouses
     });
     // The set's domain must be one of the published certificate's names (any of them, not only the first).
-    const certInfo = handleCertUpload('cert.pem', published.certPem, { domain: location.domain });
+    const certInfo = handleCertUpload('cert.pem', published.certPem, { domain: location.domain, sub: location.sub });
     if (!certInfo.domains.includes(location.domain)) {
       throw new Error(`The published certificate does not name ${location.domain}.`);
     }
@@ -551,9 +605,14 @@ export function useGaiaxSlice({ session, vault } = {}) {
 
   // Puts back a credential set restored from this browser's public data (F5, D25). The caller
   // (the persistence slice) has re-verified every JWT; nothing is signed or fetched here (I3, N-S3).
-  // `domain` is the DID's domain the set was checked against (issuer did:web:<domain>).
-  const restoreCredentialSet = useCallback(({ jwts, domain, didDocument, certPem, validity, compliance }) => {
-    const location = credentialSetLocation(domain);
+  // `domain` and `sub` name the set the JWTs were checked against (issuer
+  // did:web:<domain>:.well-known:danube:<org>:<sub>; sub 'main' when not given).
+  const restoreCredentialSet = useCallback(({ jwts, domain, sub, didDocument, certPem, validity, compliance }) => {
+    const location = credentialSetLocation(domain, sub ?? 'main');
+    if (location.sub !== credentialSubpath) {
+      setCredentialSubpathState(location.sub);
+      saveSub(location.sub);
+    }
     setLegacySetDid(null);
     setLegalPersonVC(credentialFromJwt(jwts.legalPerson));
     setIssuerTermsVC(credentialFromJwt(jwts.termsAndConditions));
@@ -565,7 +624,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
       validity, restored: true
     });
     setIsCredentialsSigned(true);
-  }, []);
+  }, [credentialSubpath]);
 
   // P6 (D27): PublishModal's onPublished({ host, results, checks, set }) for the set shown now. It
   // is marked published (with the bytes that were read back, as loadPublishedCredentialSet keeps
@@ -579,7 +638,13 @@ export function useGaiaxSlice({ session, vault } = {}) {
     if (info.published) return true;
     const { host, checks, set } = result || {};
     const domain = normalizeDomain(host);
-    if (!domain || buildDidWeb(domain) !== info.did || credentialSetLocation(domain).baseUrl !== info.baseUrl) return false;
+    let infoLocation;
+    try {
+      infoLocation = locationFromDid(info.did);
+    } catch {
+      return false;
+    }
+    if (!domain || infoLocation.legacy || infoLocation.domain !== domain || infoLocation.baseUrl !== info.baseUrl) return false;
     if (!Array.isArray(checks) || checks.length === 0 || !checks.every(c => c?.ok === true)) return false;
     const shown = {
       legalPerson: legalPersonVC?._jwt?.jwt,
@@ -632,6 +697,8 @@ export function useGaiaxSlice({ session, vault } = {}) {
 
     x509Cert,
     didWeb,
+    credentialSubpath, setCredentialSubpath,
+    credentialLocation,
     handleCertUpload,
     signingKey: publicSigningKey, loadSigningKey, clearSigningKey,
     activeSigningKey: publicActiveSigningKey,

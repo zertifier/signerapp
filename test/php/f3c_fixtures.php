@@ -98,8 +98,19 @@ function f3c_jwk($key): array {
     ];
 }
 
-function f3c_did_json(string $host, array $jwk): string {
-    $did = "did:web:$host";
+/**
+ * The DID of a credential set (OD2): did:web:<host>:.well-known:danube:<org>:<sub>, <org> the
+ * second-to-last label of the host (without www.), as the app derives it. Written out here, not
+ * taken from lib-jws.php, so the tests check the server against an independent copy of the rule.
+ */
+function f3c_set_did(string $host, string $sub = 'main'): string {
+    $labels = explode('.', preg_replace('/^www\./', '', $host));
+    return "did:web:$host:.well-known:danube:" . $labels[count($labels) - 2] . ":$sub";
+}
+
+/** did.json of a credential set on $host in folder $sub (or with the id $did when given). */
+function f3c_did_json(string $host, array $jwk, string $sub = 'main', ?string $did = null): string {
+    $did ??= f3c_set_did($host, $sub);
     return json_encode([
         '@context' => ['https://www.w3.org/ns/did/v1'],
         'id' => $did,

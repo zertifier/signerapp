@@ -52,7 +52,8 @@ const genuine = {
   value: 'ESB05303755'
 };
 
-// Sets are signed for https://zertifier.com/.well-known/, with a throwaway notary's credential for it.
+// Sets are signed for https://zertifier.com/.well-known/danube/zertifier/main/, with a throwaway
+// notary's credential for it.
 const location = credentialSetLocation('zertifier.com');
 const testNotary = makeThrowawayNotary();
 const NOTARY_DID = testNotary.did;
@@ -74,42 +75,58 @@ const expected = {
 const p384 = makeThrowawayCert({ curve: 'P-384' });
 after(() => p384.cleanup());
 
-test('DID and URLs for zertifier.com: one set in /.well-known/', () => {
-  assert.equal(buildDidWeb('zertifier.com'), 'did:web:zertifier.com');
+test('DID and URLs for zertifier.com: the main set in /.well-known/danube/zertifier/main/ (OD2)', () => {
+  const DID = 'did:web:zertifier.com:.well-known:danube:zertifier:main';
+  const BASE = 'https://zertifier.com/.well-known/danube/zertifier/main/';
+  assert.equal(buildDidWeb('zertifier.com'), DID);
+  assert.equal(buildDidWeb('zertifier.com', 'main'), DID);
   assert.deepEqual(location, {
-    did: 'did:web:zertifier.com',
+    did: DID,
     domain: 'zertifier.com',
+    org: 'zertifier',
+    sub: 'main',
     legacy: false,
-    baseUrl: 'https://zertifier.com/.well-known/',
-    kid: 'did:web:zertifier.com#X509-JWK',
-    didJsonUrl: 'https://zertifier.com/.well-known/did.json',
-    presentationUrl: 'https://zertifier.com/.well-known/verifiablePresentation.jwt',
-    notaryVcId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt',
-    notarySubjectId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt#cs',
-    complianceVcId: 'https://zertifier.com/.well-known/compliance.jwt'
+    baseUrl: BASE,
+    kid: `${DID}#X509-JWK`,
+    didJsonUrl: `${BASE}did.json`,
+    presentationUrl: `${BASE}verifiablePresentation.jwt`,
+    notaryVcId: `${BASE}legalRegistrationNumber.jwt`,
+    notarySubjectId: `${BASE}legalRegistrationNumber.jwt#cs`,
+    complianceVcId: `${BASE}compliance.jwt`
   });
   // did:web resolution finds did.json where the set puts it.
   assert.equal(didWebToDocumentUrl(location.did), location.didJsonUrl);
-  assert.equal(buildDidWeb('https://Zertifier.com/x'), 'did:web:zertifier.com');
+  assert.equal(buildDidWeb('https://Zertifier.com/x'), DID);
   // No DID without a real domain: there is no fallback.
   for (const domain of ['', 'not a domain', 'zertifier', '*.']) assert.equal(buildDidWeb(domain), '', domain);
   assert.throws(() => credentialSetLocation(''), /certificate's domain/);
-  assert.deepEqual(locationFromDid('did:web:zertifier.com'), location);
-  assert.deepEqual(locationFromBaseUrl('https://zertifier.com/.well-known/'), location);
-  assert.deepEqual(parseCredentialsDid('did:web:zertifier.com'), { domain: 'zertifier.com' });
-  for (const did of ['did:web:zertifier.com:credentials:1', 'did:web:zertifier.com:docs:danube', 'did:web:Zertifier.com', 'did:key:z6Mk', '']) {
+  assert.deepEqual(locationFromDid(DID), location);
+  assert.deepEqual(locationFromBaseUrl(BASE), location);
+  assert.deepEqual(locationFromBaseUrl(BASE.slice(0, -1)), location);
+  assert.deepEqual(parseCredentialsDid(DID), { domain: 'zertifier.com', org: 'zertifier', sub: 'main' });
+  for (const did of [
+    'did:web:zertifier.com', // the withdrawn one-set-per-domain layout
+    'did:web:zertifier.com:credentials:1', 'did:web:zertifier.com:docs:danube', 'did:web:zertifier.com:docs:danube:zertifier:main',
+    'did:web:Zertifier.com:.well-known:danube:zertifier:main', 'did:key:z6Mk', ''
+  ]) {
     assert.equal(parseCredentialsDid(did), null, did);
   }
-  for (const url of ['https://zertifier.com/.well-known/acme-challenge/', 'https://zertifier.com/', 'http://zertifier.com/.well-known/']) {
+  for (const url of [
+    'https://zertifier.com/.well-known/acme-challenge/', 'https://zertifier.com/', 'http://zertifier.com/.well-known/danube/zertifier/main/',
+    'https://zertifier.com/.well-known/', 'https://zertifier.com/docs/danube/zertifier/main/'
+  ]) {
     assert.throws(() => locationFromBaseUrl(url), /Not the URL of a credential set/, url);
   }
   assert.throws(() => locationFromDid('did:web:zertifier.com:docs:danube:zertifier:1'), /Not a credential set DID/);
+  assert.throws(() => locationFromDid('did:web:zertifier.com'), /Not a credential set DID/);
 });
 
 test('the legacy layout: did:web:<domain>:credentials:<n> at https://<domain>/credentials/<n>/', () => {
   assert.deepEqual(legacy, {
     did: 'did:web:zertifier.com:credentials:1',
     domain: 'zertifier.com',
+    org: null,
+    sub: null,
     legacy: true,
     baseUrl: 'https://zertifier.com/credentials/1/',
     kid: 'did:web:zertifier.com:credentials:1#X509-JWK',
@@ -122,6 +139,8 @@ test('the legacy layout: did:web:<domain>:credentials:<n> at https://<domain>/cr
   assert.equal(didWebToDocumentUrl(legacy.did), legacy.didJsonUrl);
   assert.deepEqual(parseLegacyCredentialsDid(legacy.did), { domain: 'zertifier.com', n: '1' });
   assert.equal(parseLegacyCredentialsDid('did:web:zertifier.com'), null);
+  assert.equal(parseLegacyCredentialsDid(location.did), null);
+  assert.equal(parseCredentialsDid(legacy.did), null);
   assert.equal(parseLegacyCredentialsDid('did:web:zertifier.com:credentials:0'), null);
   assert.deepEqual(locationFromDid(legacy.did), legacy);
   assert.deepEqual(locationFromBaseUrl('https://zertifier.com/credentials/1/'), legacy);
@@ -255,8 +274,8 @@ test('a signed set: headers, issuers, links and no proof blocks', async () => {
     assert.deepEqual(findProofKeys(decodeJwt(f.content).payload), [], f.name);
   }
   const readme = files.find(f => f.name === 'README.txt').content;
-  assert.match(readme, /^Gaia-X credential set for did:web:zertifier\.com$/m);
-  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/$/m);
+  assert.match(readme, /^Gaia-X credential set for did:web:zertifier\.com:\.well-known:danube:zertifier:main$/m);
+  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/danube\/zertifier\/main\/$/m);
   // Only the hosted files are listed for publishing, not the .json copies.
   for (const name of CREDENTIAL_FILES) assert.match(readme, new RegExp(`^  ${name.replace('.', '\\.')}$`, 'm'), name);
   assert.doesNotMatch(readme, /^  legalPerson\.json$/m);
@@ -388,8 +407,10 @@ test('a wildcard certificate signs only as a DID one label below it', () => {
   const wild = makeThrowawayCert({ sans: 'DNS:*.example.com' });
   try {
     const sign = (did) => createVcJwt({ credential: { issuer: did, id: 'x' }, issuerDid: did, privateKeyPem: wild.keyPem, certificatePem: wild.certPem });
-    assert.equal(sign('did:web:a.example.com').header.iss, 'did:web:a.example.com');
-    for (const did of ['did:web:a.b.example.com', 'did:web:example.com', 'did:web:aexample.com']) {
+    const own = buildDidWeb('a.example.com', '3');
+    assert.equal(own, 'did:web:a.example.com:.well-known:danube:example:3');
+    assert.equal(sign(own).header.iss, own);
+    for (const did of [buildDidWeb('a.b.example.com'), buildDidWeb('example.com'), buildDidWeb('aexample.com'), 'did:web:a.example.com']) {
       assert.throws(() => sign(did), /not a credentials DID on a domain of the certificate/, did);
     }
   } finally {

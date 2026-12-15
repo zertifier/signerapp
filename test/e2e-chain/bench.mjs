@@ -11,7 +11,7 @@
 //    wallets (anvil_setBalance), owner-only registry configuration and USDC from the deployer
 //    (anvil's unlocked first account; no private key anywhere), and evm_increaseTime for votes.
 //  - publishedSites(): the participants' own websites (did.json and cert.pem under
-//    https://<domain>/.well-known/), served from memory to the app's key resolver: the throwaway
+//    https://<domain>/.well-known/danube/<org>/main/), served from memory to the app's key resolver: the throwaway
 //    domains do not exist, as in test/e2e.mjs nothing is uploaded.
 import crypto from 'node:crypto';
 import { Interface } from 'ethers/abi';

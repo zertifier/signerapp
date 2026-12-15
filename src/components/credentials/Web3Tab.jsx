@@ -7,7 +7,7 @@ import CredentialCard from './CredentialCard';
 // shows did:pkh variants of the LegalPerson, Terms and presentation, signed only when you click
 // "Sign web3 variants with my wallet" (eth_signTypedData_v4, EIP-712, chain 100; the wallet shows
 // what it signs). They are not Gaia-X compliance material: they are never published in
-// /.well-known/, never sent to a Clearing House and never part of the publish flow. The signing
+// /.well-known/danube/, never sent to a Clearing House and never part of the publish flow. The signing
 // is the caller's (P3b, gaiaxExtras.signWeb3Variants); this panel only shows. Presentational (P3a).
 //
 // Props
@@ -52,7 +52,7 @@ export default function Web3Tab({
             <strong>Web3 signed — not Gaia-X compliance material.</strong>{' '}
             These are copies of your LegalPerson, Terms and presentation issued by your wallet&apos;s did:pkh
             {walletAddress ? <> (<code style={{ wordBreak: 'break-all' }}>did:pkh:eip155:100:{walletAddress}</code>)</> : null}, each with an EIP-712 signature
-            (EthereumEip712Signature2021) over its id, its SHA-256 and the issuer. They are not published in /.well-known/, not sent to a Clearing House
+            (EthereumEip712Signature2021) over its id, its SHA-256 and the issuer. They are not published in /.well-known/danube/, not sent to a Clearing House
             and not part of the publish flow{zipHasWeb3 ? '; the ZIP keeps them apart under web3/' : ''}.
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>

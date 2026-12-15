@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// His sample, with the ids of the one-set-per-domain layout (https://<domain>/.well-known/, did:web:<domain>).
+// His texts. Credential sets live at https://<domain>/.well-known/danube/<org>/<sub>/ (OD2, 2026-12-15).
 const translations = {
   en: {
     statusPill: "Gaia-X Danube Architecture Compliant (v3 + v2)",

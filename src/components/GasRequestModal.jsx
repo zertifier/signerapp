@@ -400,7 +400,7 @@ function GasRequestForm({ onClose, address }) {
                 maxLength={MAX_DID}
                 value={did}
                 onChange={(e) => setDid(e.target.value)}
-                placeholder="did:web:empresa.com"
+                placeholder="did:web:empresa.com:.well-known:danube:empresa:main"
                 style={{ fontFamily: 'var(--font-mono)', fontSize: '0.82rem' }}
               />
               <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>

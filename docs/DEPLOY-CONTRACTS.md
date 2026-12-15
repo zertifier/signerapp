@@ -129,7 +129,7 @@ The Safe (owner of both contracts) must:
 Build the Safe Transaction Builder batch from the deployment record:
 
 ```sh
-SAFE="$OWNER" AUTHORITY=<authority address> AUTHORITY_DID=did:web:<authority domain> \
+SAFE="$OWNER" AUTHORITY=<authority address> AUTHORITY_DID=did:web:<authority domain>:.well-known:danube:<org>:<sub> \
   node script/safe/fill-safe-batch.mjs 100
 # writes deployments/safe-h5-100.json (3 transactions)
 ```

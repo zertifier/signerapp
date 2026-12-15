@@ -9,7 +9,7 @@
 // in the published cert.pem (SAN covers the domain, not expired), the signature, and the claims
 // against the chain (agreement hash, applicant, request id, decision). A JWT that fails is shown as
 // "invalid credential (not counted)".
-import { adhesionFile, approvalFile, credentialSetLocation, verifyJwsWithJwk } from './credentialSet.js';
+import { adhesionFile, approvalFile, credentialFileUrl, locationFromDid, verifyJwsWithJwk } from './credentialSet.js';
 import { extractJwkFromCertificate, parseCredentialsDid, parseLeafCertificate, samePublicKey } from './crypto.js';
 
 /** His two pilot spaces (b4 DATA_SPACES: id, name, description); the agreement comes from agreements.json. */
@@ -70,7 +70,7 @@ export function participantGate({
   }
   if (!certLoaded) return no('Load your EV SSL certificate on the Certificate page: the adhesion is signed with its key as did:web:<your domain>.', true);
   if (!hasSigner) return no("Load the certificate's private key (Certificate or Keys page) before you can sign contracts.", true);
-  if (!parseCredentialsDid(didWeb)) return no(`${didWeb || 'This DID'} is not did:web:<domain>: choose a domain of your certificate on the Certificate page.`, true);
+  if (!parseCredentialsDid(didWeb)) return no(`${didWeb || 'This DID'} is not did:web:<domain>:.well-known:danube:<org>:<sub>: choose a domain of your certificate on the Certificate page.`, true);
   if (!consent) return no('Tick the notice above: the request is public and permanent.');
   return { ready: true, reason: null, identityMissing: false };
 }
@@ -165,8 +165,8 @@ export function makeKeyResolver({ resolveDidDocument, fetchText, now = () => new
   };
   const resolve = async (did, kid) => {
     const own = parseCredentialsDid(did);
-    if (!own) throw new Error(`${did || '(no issuer)'} is not did:web:<domain>`);
-    const location = credentialSetLocation(own.domain);
+    if (!own) throw new Error(`${did || '(no issuer)'} is not did:web:<domain>:.well-known:danube:<org>:<sub>`);
+    const location = locationFromDid(did);
     if (kid !== location.kid) throw new Error(`kid ${kid} is not ${location.kid}`);
     const doc = await reach(`${did} did.json`, () => resolveDidDocument(did));
     if (doc?.id !== did) throw new Error(`did.json has id ${doc?.id}, expected ${did}`);
@@ -175,7 +175,8 @@ export function makeKeyResolver({ resolveDidDocument, fetchText, now = () => new
     if (Array.isArray(doc.assertionMethod) && !doc.assertionMethod.some(a => (a?.id || a) === kid)) {
       throw new Error(`${kid} is not an assertion key of ${did}`);
     }
-    const certPem = await reach(`${location.baseUrl}cert.pem`, () => fetchText(`${location.baseUrl}cert.pem`));
+    const certUrl = credentialFileUrl(location, 'cert.pem');
+    const certPem = await reach(certUrl, () => fetchText(certUrl));
     if (!samePublicKey(extractJwkFromCertificate(certPem), vm.publicKeyJwk)) throw new Error('cert.pem does not hold the key of did.json');
     const leaf = parseLeafCertificate(certPem);
     if (Date.parse(leaf.notAfter) <= now().getTime()) throw new Error(`the published certificate expired on ${leaf.notAfter}`);
@@ -213,9 +214,9 @@ export async function verifyAdhesionJwt(request, { space, resolveKey }) {
   if (record.sha256Matches === false) throw new Error('the JWT does not match the hash stored on-chain');
   const { payload } = record;
   const own = parseCredentialsDid(payload.issuer);
-  if (!own) throw new Error(`issuer ${payload.issuer} is not did:web:<domain>`);
+  if (!own) throw new Error(`issuer ${payload.issuer} is not did:web:<domain>:.well-known:danube:<org>:<sub>`);
   if (!typesOf(payload).includes('gx:DataSpaceAdhesionContract')) throw new Error('not a gx:DataSpaceAdhesionContract');
-  const expectedId = `${credentialSetLocation(own.domain).baseUrl}${adhesionFile(request.spaceName)}`;
+  const expectedId = credentialFileUrl(locationFromDid(payload.issuer), adhesionFile(request.spaceName));
   if (payload.id !== expectedId) throw new Error(`id ${payload.id} is not ${expectedId}`);
   const subject = payload.credentialSubject || {};
   if (subject['gx:participantDid'] !== payload.issuer) throw new Error('gx:participantDid is not the issuer');
@@ -264,10 +265,10 @@ export async function verifyApprovalJwt(request, { space, resolveKey }) {
   if (record.sha256Matches === false) throw new Error('the JWT does not match the hash stored on-chain');
   const { payload } = record;
   const own = parseCredentialsDid(payload.issuer);
-  if (!own) throw new Error(`issuer ${payload.issuer} is not did:web:<domain>`);
+  if (!own) throw new Error(`issuer ${payload.issuer} is not did:web:<domain>:.well-known:danube:<org>:<sub>`);
   if (space?.authorityDid && payload.issuer !== space.authorityDid) throw new Error(`issued by ${payload.issuer}, not the Authority ${space.authorityDid}`);
   if (!typesOf(payload).includes('gx:DataSpaceGovernanceApproval')) throw new Error('not a gx:DataSpaceGovernanceApproval');
-  const expectedId = `${credentialSetLocation(own.domain).baseUrl}${approvalFile(request.spaceName, request.id)}`;
+  const expectedId = credentialFileUrl(locationFromDid(payload.issuer), approvalFile(request.spaceName, request.id));
   if (payload.id !== expectedId) throw new Error(`id ${payload.id} is not ${expectedId}`);
   const subject = payload.credentialSubject || {};
   if (String(subject['gx:requestId']) !== String(request.id)) throw new Error(`for request ${subject['gx:requestId']}, not ${request.id}`);

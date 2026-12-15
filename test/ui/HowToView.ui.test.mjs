@@ -142,8 +142,15 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   for (const s of ['Generate Random Key', 'Import Raw PEM / JWK', 'Load .pem / .key File', 'Save to Hard Drive',
     'Load from Hard Drive', 'Recover from Smart Contract', 'Delete On-Chain', 'Sign with my Gaia-X Identity and Request Access',
     'Approve & Co-sign']) assert.ok(text.includes(s), `missing button reference ${s}`);
-  // Guide 2: one set per domain in /.well-known/, never his docs/danube/ paths (F7).
-  assert.ok(text.includes('https://yourcompany.com/.well-known/did.json'));
+  // Guide 2 (OD2, 2026-12-15): his danube/<org>/<sub>/ folders under /.well-known/, never docs/.
+  assert.ok(text.includes('did:web:yourcompany.com:.well-known:danube:yourcompany:main'));
+  assert.ok(text.includes('https://yourcompany.com/.well-known/danube/yourcompany/main/did.json'));
+  assert.ok(text.includes('location ^~ /.well-known/danube/ {'), 'the nginx snippet serves the danube folders');
+  // Inside the ^~ block (which wins over deny-dotfiles / PHP regex locations) only a set's own file
+  // names are served; anything else under /.well-known/danube/ is a 404 (review: hardening).
+  assert.ok(text.includes(String.raw`location ~ "^/\.well-known/danube/[a-z0-9_-]+/[a-z0-9_-]+/(did\.json|cert\.pem|[A-Za-z0-9_-][A-Za-z0-9._-]*\.jwt)$" {`), 'only the set\'s files');
+  assert.match(text, /\}\s*return 404;\s*\}/, 'everything else under /.well-known/danube/ is refused');
+  assert.match(text, /such as \.htaccess ?, \.git\/ or \*\.php ?, gets a 404/);
   assert.doesNotMatch(text, /docs\/danube|:docs:danube:/);
   // Guide 3 (owner's decision 2026-12-14, RESTORE-SPEC §2.4 OD1): his Vault Encryption Key from the
   // login's wallet signature ("aes256"), his records open again, loaded at login; no recovery code,

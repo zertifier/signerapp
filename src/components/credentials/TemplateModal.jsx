@@ -13,7 +13,8 @@ import { decodeJwt } from '../../services/credentialSet';
 // shows the document of your certificate. Presentational (P3a).
 //
 // Props
-//   didWeb, baseUrl                  did:web:<domain>, https://<domain>/.well-known/ (or null)
+//   didWeb, baseUrl                  the set's DID and folder (location.did, location.baseUrl:
+//                                    https://<domain>/.well-known/danube/<org>/<sub>/), or null
 //   companyName, countryCode         from the certificate / form
 //   validFrom, validUntil            the set's validity (ISO), validityMonths
 //   lpJwt: string|null               the signed legalPerson.jwt
@@ -74,7 +75,7 @@ export default function TemplateModal({
   ];
   const tagRows = [
     ['{did}', 'Identificador descentralitzat (DID) del subjecte i emissor', didWeb || 'carregueu el certificat'],
-    ['{base_url}', 'Carpeta pública de les credencials (https://<domini>/.well-known/)', baseUrl || '—'],
+    ['{base_url}', 'Carpeta pública de les credencials (https://<domini>/.well-known/danube/<org>/<carpeta>/)', baseUrl || '—'],
     ['{company_name}', "Raó social de l'organització segons certificat X.509 o formulari", companyName || '—'],
     ['{country_code}', 'Codi de país ISO 3166-1 (seu central i adreça legal)', effectiveCountry],
     ['{creation_datetime}', 'Data i hora de creació (ISO 8601) per a validFrom', validFrom || '—'],
@@ -131,7 +132,7 @@ export default function TemplateModal({
           </div>
           {populatedString
             ? <pre style={styles.pre('#a7f3d0')}>{populatedString}</pre>
-            : <p style={styles.empty}>Carregueu el certificat per veure la credencial amb el vostre DID (did:web:&lt;domini&gt;).</p>}
+            : <p style={styles.empty}>Carregueu el certificat per veure la credencial amb el vostre DID (did:web:&lt;domini&gt;:.well-known:danube:&lt;org&gt;:&lt;carpeta&gt;).</p>}
         </div>
       )}
 
@@ -214,7 +215,7 @@ export default function TemplateModal({
         <div style={styles.col}>
           <div style={styles.row}>
             <span style={styles.lead}>
-              Document did.json (Gaia-X Danube) amb la clau pública del vostre certificat (X509-JWK, cadena x5c), publicat a {baseUrl ? `${baseUrl}did.json` : 'https://<domini>/.well-known/did.json'}:
+              Document did.json (Gaia-X Danube) amb la clau pública del vostre certificat (X509-JWK, cadena x5c), publicat a {baseUrl ? `${baseUrl}did.json` : 'https://<domini>/.well-known/danube/<org>/<carpeta>/did.json'}:
             </span>
             {didDocString && (
               <button type="button" onClick={() => copy(didDocString, '✓ did.json copiat al porta-retalls!')} className="btn-secondary" style={styles.smallBtn}>

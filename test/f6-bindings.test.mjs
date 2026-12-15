@@ -607,7 +607,7 @@ test('accounts: his transfer source picks the extension or the software wallet',
 test('Safe batch for H5: template matches the registry ABI and fills from the deployment', async () => {
   const { fill, valuesFrom } = await import('../contracts/script/safe/fill-safe-batch.mjs');
   const template = fs.readFileSync(new URL('../contracts/script/safe/h5-setup.template.json', import.meta.url), 'utf8');
-  const env = { SAFE: '0x5afe000000000000000000000000000000000005', AUTHORITY: '0x5afe000000000000000000000000000000000005', AUTHORITY_DID: 'did:web:authority.example' };
+  const env = { SAFE: '0x5afe000000000000000000000000000000000005', AUTHORITY: '0x5afe000000000000000000000000000000000005', AUTHORITY_DID: 'did:web:authority.example:.well-known:danube:authority:main' };
   const agreements = { spaces: { 'regenag-x': { sha256: '6af414ac185999a9c7ee03ca0c1ef048608e06a6fdef1c19aae3678dec882781' } } };
   const batch = fill(template, valuesFrom({ chainId: 100, deployment: { dataSpaceRegistry: A.dataSpaceRegistry, dataSpaceDao: A.dataSpaceDao }, env, agreements }));
   const iface = new Interface(ABI.DataSpaceRegistry);
@@ -632,6 +632,8 @@ test('Safe batch for H5: template matches the registry ABI and fills from the de
   assert.equal(batch.transactions[0].contractInputsValues.dao_, A.dataSpaceDao);
   assert.throws(() => valuesFrom({ chainId: 100, deployment: {}, env, agreements }), /dataSpaceRegistry/);
   assert.throws(() => valuesFrom({ chainId: 100, deployment: { dataSpaceRegistry: A.dataSpaceRegistry, dataSpaceDao: A.dataSpaceDao }, env: { ...env, AUTHORITY_DID: 'did:key:x' }, agreements }), /AUTHORITY_DID/);
+  // OD2: the withdrawn did:web:<domain> could never sign an approval (buildApprovalVc), so it is refused.
+  assert.throws(() => valuesFrom({ chainId: 100, deployment: { dataSpaceRegistry: A.dataSpaceRegistry, dataSpaceDao: A.dataSpaceDao }, env: { ...env, AUTHORITY_DID: 'did:web:authority.example' }, agreements }), /AUTHORITY_DID/);
 });
 
 // ------------------------------------------------------------------ review fixes (F6 round 2)

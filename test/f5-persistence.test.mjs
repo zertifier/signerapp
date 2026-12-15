@@ -27,7 +27,9 @@ import {
   web3CredentialFrom,
   currentWeb3Variants
 } from '../src/persistence/publicStore.js';
+import { credentialSetLocation } from '../src/services/credentialSet.js';
 import {
+  testNotary,
   location, own, other, cleanup, counters, unreachable, signSet, set, LATER, signWith, ownHeader, signOwn,
   signCompliance, compliance, soIds, signSoVc, signSoVp, signSoCompliance, soVc, soVp, soCompliance, adhesionJwt,
   wallet, address, web3Variant, web3Lp, vcOf, gaiaxSigned, sections, deps, storedText, tamper, memoryStorage,
@@ -80,7 +82,8 @@ test('round trip: what was saved comes back after every item is re-verified', as
   const text = storedText(snapshot);
   const blob = parseBlob(text);
   assert.equal(blob.v, 2);
-  assert.deepEqual(Object.keys(blob).sort(), ['adhesion', 'cert', 'compliance', 'domain', 'jwts', 'notary', 'savedAt', 'so', 'validity', 'v', 'web3'].sort());
+  assert.deepEqual(Object.keys(blob).sort(), ['adhesion', 'cert', 'compliance', 'domain', 'jwts', 'notary', 'savedAt', 'so', 'sub', 'validity', 'v', 'web3'].sort());
+  assert.equal(blob.sub, 'main');
   assert.deepEqual(blob.notary, [set.legalRegistrationNumber.jwt]);
 
   counters.lookups = 0;
@@ -91,6 +94,7 @@ test('round trip: what was saved comes back after every item is re-verified', as
   assert.ok(counters.lookups > 0, 'the notary and the CH were resolved to check their signatures');
   assert.equal(data.cert.pem, own.certPem);
   assert.equal(data.domain, 'zertifier.com');
+  assert.equal(data.sub, 'main');
   assert.deepEqual(data.set.jwts, {
     legalPerson: set.legalPerson.jwt,
     termsAndConditions: set.termsAndConditions.jwt,
@@ -579,7 +583,8 @@ test('restored data goes back through the gaiax slice public setters only', asyn
   const dropped = [];
   assert.deepEqual(applyToGaiax(gaiax, data, dropped), { setApplied: true });
   assert.deepEqual(calls.map(c => c[0]), ['handleCertUpload', 'restoreCredentialSet']);
-  assert.deepEqual(calls[0].slice(1), ['zertifier.pem', own.certPem, { domain: 'zertifier.com' }]);
+  assert.deepEqual(calls[0].slice(1), ['zertifier.pem', own.certPem, { domain: 'zertifier.com', sub: 'main' }]);
+  assert.equal(calls[1][1].sub, 'main', 'the credential folder is passed too (OD2)');
   assert.equal(calls[1][1].jwts.verifiablePresentation, set.verifiablePresentation.jwt);
   assert.equal(calls[1][1].compliance, compliance);
   assert.equal(calls[1][1].domain, 'zertifier.com', 'the DID domain is passed (the CR reads no issuer)');
@@ -688,4 +693,49 @@ test('the web3 helpers live in publicStore and gaiaxExtras re-exports the same f
   }
   assert.match(extras, /export \{ JWT_CLAIMS, web3CredentialFrom, web3VariantMatches, currentWeb3Variants \};/);
   assert.doesNotMatch(store, /from '\.\.\/context\//, 'publicStore imports no slice');
+});
+
+// OD2: the credential folder <sub> is saved with the set and restored with it.
+test('OD2: a set signed in folder 7 is saved with its folder and comes back only for that folder', async () => {
+  const loc7 = credentialSetLocation('zertifier.com', '7');
+  const notary7 = await verifyNotaryCredential(testNotary.sign({ vcId: loc7.notaryVcId, subjectId: loc7.notarySubjectId }), {
+    notaryDid: testNotary.did, vcId: loc7.notaryVcId, subjectId: loc7.notarySubjectId, type: 'vat-id', value: 'ESB05303755'
+  }, { resolveDidDocument, now: NOW });
+  const set7 = await signCredentialSet({
+    location: loc7, privateKeyPem: own.keyPem, certPem: own.certPem, orgName: 'ZERTIFIER SL', countryCode: 'ES', notary: notary7, months: 3, now: NOW
+  });
+  const gaiax7 = {
+    ...gaiaxSigned,
+    credentialSubpath: '7',
+    credentialSetInfo: { validity: set7.validity },
+    legalPersonVC: vcOf(set7.legalPerson.jwt),
+    issuerTermsVC: vcOf(set7.termsAndConditions.jwt),
+    notaryVC: vcOf(set7.legalRegistrationNumber.jwt),
+    presentationVP: vcOf(set7.verifiablePresentation.jwt),
+    complianceVC: null
+  };
+  const text = storedText(snapshotFromState({ gaiax: gaiax7 }));
+  assert.equal(parseBlob(text).sub, '7');
+  const { data, dropped } = await restorePublicData(text, deps());
+  assert.deepEqual(dropped, []);
+  assert.equal(data.sub, '7');
+  assert.equal(data.set.didDocument.id, loc7.did);
+
+  // The same JWTs under another folder do not verify: dropped, never re-labelled.
+  const asMain = JSON.stringify({ ...parseBlob(text), sub: 'main' });
+  const r = await restorePublicData(asMain, deps());
+  assert.equal(r.data.set, null);
+  assert.match(r.dropped.find(d => d.name === 'credential set').reason, /not issued by did:web:zertifier\.com:\.well-known:danube:zertifier:main/);
+
+  // The set of folder 7 is not written while the main folder is chosen.
+  const mainSnap = snapshotFromState({ gaiax: { ...gaiax7, credentialSubpath: 'main' } });
+  assert.deepEqual(mainSnap.jwts, { lp: null, tc: null, lrn: null, vp: null });
+  assert.equal(mainSnap.sub, 'main');
+
+  // Blobs written before OD2 have no folder: main. A refused folder name is reported and main is used.
+  const { sub: _omit, ...noSub } = parseBlob(storedText(snapshotFromState({ gaiax: gaiaxSigned })));
+  assert.equal((await restorePublicData(JSON.stringify(noSub), deps())).data.sub, 'main');
+  const bad = await restorePublicData(JSON.stringify({ ...noSub, sub: '../x' }), deps());
+  assert.equal(bad.data.sub, 'main');
+  assert.ok(bad.dropped.some(d => d.name === 'credential folder'));
 });

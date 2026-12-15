@@ -89,7 +89,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
     rejectAdhesionSafeBatch,
     removeAdhesionMemberSafeBatch,
     didWeb,
-    certDomain,
+    credentialLocation,
     x509Cert,
     activeSigningKey,
     signCredential,
@@ -218,8 +218,9 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
       // Re-hash the agreement right before signing: what is signed is what is shown (D17).
       const entry = await fetchAndVerify(selectedSpaceId);
       if (!registryAgreementMatches(chainSpace, entry)) throw new Error(AGREEMENT_CHANGED);
+      // The set's own folder (OD2): did:web:<domain>:.well-known:danube:<org>:<sub>, any <sub>.
       const payload = buildAdhesionVc({
-        domain: certDomain,
+        location: credentialLocation,
         space: selectedSpaceId,
         agreement: { url: agreementUrlOf(entry), sha256: entry.sha256, title: entry.title },
         form: { spaceName: selectedSpace.name, walletAddress, orgName },

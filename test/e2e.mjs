@@ -7,7 +7,7 @@
 // the modules are also shown to call nothing but /signerapp/api):
 //   1. a throwaway P-384 key and self-signed certificate (made here, deleted afterwards);
 //   2. ONE real request to the deltaDAO notary through BASE_URL/signerapp/api/notary, for
-//      VAT ESB05303755 with vcId/subjectId under https://zertifier.com/.well-known/;
+//      VAT ESB05303755 with vcId/subjectId under https://zertifier.com/.well-known/danube/zertifier/main/;
 //      set E2E_NOTARY_JWT=<file> to reuse a saved answer instead (no notary request then);
 //   3. the answer checked by verifyNotaryCredential, the notary's did.json fetched through
 //      BASE_URL/signerapp/api/resolve;
@@ -16,7 +16,8 @@
 //      file list, every JWT's signature (node:crypto, not the app's code), the registration
 //      number link, the presentation's contents and the dates; then the app's own
 //      published-set check runs over the ZIP's files.
-// The notary's set is https://zertifier.com/.well-known/ (did:web:zertifier.com), so the set signed
+// The notary's set is https://zertifier.com/.well-known/danube/zertifier/main/
+// (did:web:zertifier.com:.well-known:danube:zertifier:main, OD2), so the set signed
 // here is that one too: the app refuses a notary credential issued for another set, refuses to sign
 // as a DID on a domain the certificate does not name (both checked below with a fake domain) and
 // never signs in the legacy layout did:web:<domain>:credentials:<n>. The throwaway certificate
@@ -112,9 +113,9 @@ test('sign, validate and export a credential set through the deployed backend', 
   const domain = defaultDidDomain(didDomainCandidates(leaf.dnsNames));
   assert.equal(domain, DOMAIN);
   const did = buildDidWeb(domain);
-  assert.equal(did, 'did:web:zertifier.com');
+  assert.equal(did, 'did:web:zertifier.com:.well-known:danube:zertifier:main');
   const location = locationFromDid(did);
-  assert.equal(location.baseUrl, 'https://zertifier.com/.well-known/');
+  assert.equal(location.baseUrl, 'https://zertifier.com/.well-known/danube/zertifier/main/');
   const key = parsePrivateKey(cert.keyPem);
   assert.equal(key.alg, 'ES384');
   assert.ok(samePublicKey(publicJwkFromPrivateKey(key), extractJwkFromCertificate(cert.certPem)));

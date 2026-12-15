@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import React from 'react';
 import * as ui from './.out/entry.js';
 import { makeThrowawayCert } from '../helpers.mjs';
+import { hostMismatch } from '../../src/api/publish.js';
 
 const { components, renderWithApp, textOf } = ui;
 const h = React.createElement;
@@ -41,7 +42,21 @@ test('on: his modal with protocol, SAN host, port, user, password, remote root; 
   assert.match(html, /<option value="www.acme.example"/);
   assert.doesNotMatch(html, /\*\.acme\.example/, 'no wildcard host');
   assert.match(html, /type="password"[^>]*value=""/, 'empty password field');
-  assert.match(text, /Files for https:\/\/acme.example\/.well-known\/ did.json, cert.pem/);
+  // OD2: without a DID in did.json the folder is not known yet; with one it is the set's folder.
+  assert.match(text, /Files for https:\/\/acme.example\/.well-known\/danube\/<org>\/<folder>\/ did.json, cert.pem/);
+  const setDid = 'did:web:acme.example:.well-known:danube:acme:7';
+  const withDid = [{ name: 'did.json', text: JSON.stringify({ id: setDid }) }, { name: 'cert.pem', text: 'x' }];
+  const folderText = textOf(renderWithApp(h(PublishModal, { files: withDid, certPem: cert.certPem, host: 'acme.example' }), config(true)));
+  assert.match(folderText, /Files for https:\/\/acme.example\/.well-known\/danube\/acme\/7\/ did.json, cert.pem/);
+  // The host the DID names is preselected even when another one is given (the relay refuses the set elsewhere).
+  const otherHostHtml = renderWithApp(h(PublishModal, { files: withDid, certPem: cert.certPem, host: 'www.acme.example' }), config(true));
+  assert.match(otherHostHtml, /<option value="acme.example" selected="">/);
+  assert.match(textOf(otherHostHtml), /Files for https:\/\/acme.example\/.well-known\/danube\/acme\/7\//);
+  // A host the DID does not name: said plainly, and it blocks the upload (review).
+  const loc = { did: setDid, domain: 'acme.example', baseUrl: 'https://acme.example/.well-known/danube/acme/7/' };
+  assert.equal(hostMismatch(loc, 'www.acme.example'), 'did.json names did:web:acme.example:.well-known:danube:acme:7: publish it on acme.example. The server refuses this set on www.acme.example.');
+  assert.equal(hostMismatch(loc, 'acme.example'), null);
+  assert.equal(hostMismatch(null, 'www.acme.example'), null);
   assert.match(text, /Not uploaded \(not needed online\): README.txt/);
   assert.match(text, /not stored or logged/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Sign authorisation and upload/, 'disabled until user and password are entered');

@@ -79,7 +79,7 @@ contract DeployLocal is Script {
 
     function _seed(DataSpaceRegistry registry, address dao, address deployer) internal {
         address authority = vm.envOr("AUTHORITY", deployer);
-        string memory authorityDid = vm.envOr("AUTHORITY_DID", string("did:web:authority.localhost"));
+        string memory authorityDid = vm.envOr("AUTHORITY_DID", string("did:web:authority.localhost:.well-known:danube:authority:main"));
         registry.setDao(dao);
         registry.configureSpace(
             bytes32("empower-x"), authority, EMPOWER_X_AGREEMENT,

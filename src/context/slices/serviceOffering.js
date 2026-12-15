@@ -3,7 +3,7 @@
 // gaiax slice's signCredential, I2), wrapped in a VP that envelopes the published legal person,
 // terms and registration number JWTs byte for byte, submitted to an allowlisted Clearing House
 // through HEAD's relay after an explicit consent (N-SO3), and published next to the set in
-// /.well-known/ (credentialSetFiles extraFiles). Owner: P9.
+// the set's folder, .well-known/danube/<org>/<sub>/ (credentialSetFiles extraFiles). Owner: P9.
 //
 // Nothing is simulated (§1.1 rule 4): no made-up ids, hashes, addresses or logs. Ocean Enterprise
 // publishing is a hand-off (D19): this slice prepares the portal's publishing sheet and checks a
@@ -38,6 +38,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   credentialSetLocation,
+  credentialFileUrl,
   credentialSetFiles,
   checkComplianceCredential,
   buildServiceOfferingVc,
@@ -48,6 +49,7 @@ import {
   decodeJwt,
   verifyJwsWithJwk
 } from '../../services/credentialSet';
+import { buildDidWeb } from '../../services/crypto';
 import { fetchPublicText, resolveDidDocument, submitToClearingHouse } from '../../services/api';
 import { probe, ddoMatching, DDO_DID_RE } from '../../api/probe';
 import { findPrivateMaterial } from '../../persistence/publicStore';
@@ -392,7 +394,7 @@ export function signableLocation(gaiax) {
   const domain = gaiax?.certDomain;
   if (!domain) return null;
   try {
-    return credentialSetLocation(domain);
+    return credentialSetLocation(domain, gaiax?.credentialSubpath ?? 'main');
   } catch {
     return null;
   }
@@ -430,20 +432,20 @@ export function draftVcOf(offering, { gaiax, now = Date.now() } = {}) {
   const location = signableLocation(gaiax);
   const problems = [...draftProblems(offering)];
   if (!location) problems.unshift('a certificate whose domain gives the DID (Certificate page)');
-  const domain = location?.domain || STANDIN_DOMAIN;
   const lpPayload = payloadOf(jwtOf(gaiax?.legalPersonVC));
   const validUntil = lpPayload?.validUntil && Date.parse(lpPayload.validUntil) > now ? lpPayload.validUntil : isoSeconds(now + 90 * 86400000);
   const slug = offering.slug || safeSlug(offering.name) || 'service';
   const hasHash = /^[0-9a-f]{64}$/.test(str(offering.tcHash));
   const tcUrl = str(offering.tcUrl).trim();
   try {
+    const set = location ? { location } : { domain: STANDIN_DOMAIN };
     const vc = buildServiceOfferingVc({
-      domain,
+      ...set,
       slug,
       form: serviceOfferingForm({ ...offering, name: str(offering.name).trim() || STANDIN_NAME, description: str(offering.description).trim() || STANDIN_DESCRIPTION }),
       tcUrl: tcUrl || STANDIN_TC_URL,
       tcHash: hasHash ? offering.tcHash : STANDIN_TC_HASH,
-      policies: [odrlPolicyOf(offering, { assigner: `did:web:${domain}` })],
+      policies: [odrlPolicyOf(offering, { assigner: location?.did ?? buildDidWeb(STANDIN_DOMAIN) })],
       validFrom: isoSeconds(now - 2 * 60 * 1000),
       validUntil
     });
@@ -478,7 +480,7 @@ function setJwtsOf(gaiax, location) {
   if (!lp || !tc || !lrn || !gaiax?.isCredentialsSigned) {
     throw new Error('Sign or load your credential set first (Credentials page): the offering is provided by its legal person, and its presentation carries the set.');
   }
-  if (gaiax.credentialSetInfo?.legacy) throw new Error('The loaded set is in the legacy credentials/<n> layout, which is read-only: sign a set for did:web:<domain> first.');
+  if (gaiax.credentialSetInfo?.legacy) throw new Error('The loaded set is in the legacy credentials/<n> layout, which is read-only: sign a set for did:web:<domain>:.well-known:danube:<org>:<sub> first.');
   const issuer = payloadOf(lp)?.issuer;
   if (issuer !== location.did) throw new Error(`The loaded set is issued by ${issuer}, not by ${location.did}.`);
   return { legalPerson: lp, termsAndConditions: tc, legalRegistrationNumber: lrn };
@@ -487,7 +489,7 @@ function setJwtsOf(gaiax, location) {
 /**
  * Signs an offering: the gx:ServiceOffering VC (buildServiceOfferingVc) and its VP
  * (buildServiceOfferingVp), each through gaiax.signCredential (createVcJwtWith: the certificate's
- * key only, issuer did:web:<domain>, verified after signing). Call only from a click (I3).
+ * key only, issuer the set's DID, verified after signing). Call only from a click (I3).
  * @returns {Promise<{ vc: string, vp: string }>}
  */
 export async function signOffering({ offering, gaiax, now = Date.now() }) {
@@ -502,7 +504,7 @@ export async function signOffering({ offering, gaiax, now = Date.now() }) {
   const lpUntil = Date.parse(payloadOf(publishedJwts.legalPerson)?.validUntil);
   if (!(lpUntil > now + 60 * 1000)) throw new Error('The legal person credential has expired: sign the set again first.');
   const vcPayload = buildServiceOfferingVc({
-    domain: location.domain,
+    location,
     slug: offering.slug,
     form: serviceOfferingForm(offering),
     tcUrl: str(offering.tcUrl).trim(),
@@ -512,7 +514,7 @@ export async function signOffering({ offering, gaiax, now = Date.now() }) {
     validUntil: isoSeconds(lpUntil)
   });
   const vc = await gaiax.signCredential(vcPayload);
-  const vpPayload = buildServiceOfferingVp({ domain: location.domain, slug: offering.slug, publishedJwts, soJwt: vc });
+  const vpPayload = buildServiceOfferingVp({ location, slug: offering.slug, publishedJwts, soJwt: vc });
   const vp = await gaiax.signCredential(vpPayload, { typ: 'vp+jwt' });
   return { vc, vp };
 }
@@ -523,7 +525,7 @@ export async function signOffering({ offering, gaiax, now = Date.now() }) {
 /**
  * Submits serviceOffering-<slug>.vp.jwt to the Clearing House `chId` with
  * vcid = <base>serviceOffering-<slug>.compliance.jwt, after checking that the set it envelopes is
- * the one published at https://<domain>/.well-known/. The answer is kept only if it is a compliance
+ * the one published in the set's folder (location.baseUrl). The answer is kept only if it is a compliance
  * credential of that Clearing House covering the set and this offering (checkComplianceCredential
  * with expectedVcIds, fail closed). `onLog(text, type)` gets one line per real step.
  */
@@ -538,9 +540,9 @@ export async function submitOfferingCompliance({
   if (!ch) throw new Error('Choose a Clearing House from the list.');
   const files = serviceOfferingFiles(slug);
   const ids = {
-    vc: `${location.baseUrl}${files.vc}`,
-    vp: `${location.baseUrl}${files.vp}`,
-    compliance: `${location.baseUrl}${files.compliance}`
+    vc: credentialFileUrl(location, files.vc),
+    vp: credentialFileUrl(location, files.vp),
+    compliance: credentialFileUrl(location, files.compliance)
   };
 
   onLog(`Reading and verifying the set published at ${location.baseUrl}`);
@@ -779,7 +781,7 @@ export function dcatCatalogOf(offerings, { did, orgName, baseUrl, vcIdOf = (o) =
 }
 
 // ---------------------------------------------------------------------------------------------
-// Files in /.well-known/ (extraFiles) and JSON export/import.
+// Files in the set's folder (extraFiles) and JSON export/import.
 
 /** serviceOffering-<slug>.jwt|.vp.jwt|.compliance.jwt of every signed offering, as { name, text }. */
 export function offeringExtraFiles(signed) {
@@ -833,7 +835,7 @@ export async function importOfferingsJson(text, { existingSlugs = [], location, 
     if (!imported.has(slug)) { dropped.push({ name: `${slug} (signed)`, reason: 'its draft was not imported' }); continue; }
     if (!location || !certJwk) { dropped.push({ name: `${slug} (signed)`, reason: 'load the certificate first to check it' }); continue; }
     const files = serviceOfferingFiles(slug);
-    const vcId = `${location.baseUrl}${files.vc}`;
+    const vcId = credentialFileUrl(location, files.vc);
     try {
       const vc = decodeJwt(entry.vc).payload;
       if (vc.id !== vcId || vc.issuer !== location.did) throw new Error(`it is not ${vcId} issued by ${location.did}`);
@@ -846,7 +848,7 @@ export async function importOfferingsJson(text, { existingSlugs = [], location, 
     if (entry.vp) {
       try {
         const vp = decodeJwt(entry.vp).payload;
-        if (vp.id !== `${location.baseUrl}${files.vp}`) throw new Error('another presentation id');
+        if (vp.id !== credentialFileUrl(location, files.vp)) throw new Error('another presentation id');
         if (!(await verifyJwsWithJwk(entry.vp, certJwk))) throw new Error('its signature does not verify with this certificate');
         const env = (vp.verifiableCredential || []).map(v => String(v?.id || '').replace(/^data:application\/vc\+jwt,/, ''));
         const want = [entry.vc, setJwts?.legalPerson, setJwts?.termsAndConditions, setJwts?.legalRegistrationNumber];
@@ -862,7 +864,7 @@ export async function importOfferingsJson(text, { existingSlugs = [], location, 
           location, clearingHouses, resolveDidDocument: resolve, now,
           credentials: { ...setJwts, verifiablePresentation: keep.vp, serviceOffering: keep.vc },
           expectedVcIds: [vcId],
-          complianceVcId: `${location.baseUrl}${files.compliance}`
+          complianceVcId: credentialFileUrl(location, files.compliance)
         });
         keep.compliance = entry.compliance;
       } catch (err) {
@@ -941,7 +943,7 @@ export function useServiceOfferingSlice({ gaiax, chain, persist: persistProp, se
   const vcIdOf = useCallback((slug) => {
     if (!slug || !location) return null;
     try {
-      return `${location.baseUrl}${serviceOfferingFiles(slug).vc}`;
+      return credentialFileUrl(location, serviceOfferingFiles(slug).vc);
     } catch {
       return null;
     }

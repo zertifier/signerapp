@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import React from 'react';
 import { Wallet } from 'ethers/wallet';
 import * as ui from './.out/entry.js';
+import { buildDidWeb, normalizeCredentialSub } from '../../src/services/crypto.js';
 
 const { components, renderWithApp, textOf } = ui;
 const h = React.createElement;
@@ -21,41 +22,47 @@ const has = (text, labels) => { for (const l of labels) assert.ok(text.includes(
 // ---------------------------------------------------------------- throwaway JWTs
 
 const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
-function makeJwt(payload, { curve = 'P-256', alg = 'ES256', hash = 'sha256', kid = 'did:web:acme.example#X509-JWK' } = {}) {
+function makeJwt(payload, { curve = 'P-256', alg = 'ES256', hash = 'sha256', kid = 'did:web:acme.example:.well-known:danube:acme:main#X509-JWK' } = {}) {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: curve });
-  const input = `${b64u({ alg, typ: 'vc+jwt', cty: 'vc', iss: 'did:web:acme.example', kid })}.${b64u(payload)}`;
+  const input = `${b64u({ alg, typ: 'vc+jwt', cty: 'vc', iss: 'did:web:acme.example:.well-known:danube:acme:main', kid })}.${b64u(payload)}`;
   const sig = crypto.sign(hash, Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' });
   return { jwt: `${input}.${sig.toString('base64url')}`, jwk: publicKey.export({ format: 'jwk' }) };
 }
-const LP = { '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', 'gx:LegalPerson'], id: 'https://acme.example/.well-known/legalPerson.jwt', issuer: 'did:web:acme.example', credentialSubject: { 'schema:name': 'ACME SL' } };
+const LP = { '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', 'gx:LegalPerson'], id: 'https://acme.example/.well-known/danube/acme/main/legalPerson.jwt', issuer: 'did:web:acme.example:.well-known:danube:acme:main', credentialSubject: { 'schema:name': 'ACME SL' } };
 const unescapeHref = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;/g, "'");
 const hrefs = (html) => [...html.matchAll(/href="(data:[^"]*)"/g)].map(m => unescapeHref(m[1]));
 
 // ---------------------------------------------------------------- C5 domain selector
 
-test('C5 DomainSelector: his banner, the certificate domains, did:web and the .well-known did.json; expiry never signs', () => {
+test('C5 DomainSelector: his banner, the certificate domains, his folder selector, the DID and its did.json; expiry never signs', () => {
   const html = render(h(C('DomainSelector'), {
-    domains: ['acme.example', 'www.acme.example'], domain: 'acme.example', didWeb: 'did:web:acme.example',
-    didJsonUrl: 'https://acme.example/.well-known/did.json', validityMonths: 6,
+    domains: ['acme.example', 'www.acme.example'], domain: 'acme.example', sub: 'main', onSubChange() {},
+    didWeb: 'did:web:acme.example:.well-known:danube:acme:main',
+    didJsonUrl: 'https://acme.example/.well-known/danube/acme/main/did.json', validityMonths: 6,
     validity: { validFrom: '2026-12-11T00:00:00Z', validUntil: '2027-06-11T00:00:00Z' }, didHosting: { status: 'found', httpStatus: 200, idMatches: true },
     onCheckDid() {}, onDomainChange() {}, onValidityChange() {},
     pem: { stored: false, state: 'ready', onSave() {} }
   }));
   const text = textOf(html);
-  has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example', 'https://acme.example/.well-known/did.json', 'Save fullchain.pem & DID to Blockchain']);
-  assert.match(html, /<option value="www.acme.example"/);
+  has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example:.well-known:danube:acme:main',
+    'https://acme.example/.well-known/danube/acme/main/did.json', 'Save fullchain.pem & DID to Blockchain',
+    'Credential #0 (main · default)', 'Credential #1', 'Credential #100', '✏️ Custom (custom name...)']);
+  assert.match(html, /<option value="www.acme.example">www.acme.example · https:\/\/www.acme.example\/.well-known\/danube\/acme\/main\/<\/option>/);
+  assert.match(html, /<option value="main" selected="">Credential #0 \(main · default\)<\/option>/);
+  assert.doesNotMatch(html, /<option value="101"/);
+  assert.match(html, /placeholder="main \(index 0\) or index\/name \(e.g. 1, 2...\)"[^>]*value="main"|value="main"[^>]*placeholder="main \(index 0\)/);
   // His setPem: fullchain.pem and the DID encrypted with the wallet's AES key (D9, owner 2026-12-14).
   assert.match(html, /title="Encrypts fullchain\.pem and did:web with AES-256-GCM using your wallet signature/);
 });
 
 test('C6 DomainSelector: with the legacy set loaded the fullchain.pem & DID buttons say why nothing is stored', () => {
   const props = {
-    domains: ['zertifier.com'], domain: 'zertifier.com', didWeb: 'did:web:zertifier.com:credentials:1',
+    domains: ['zertifier.com'], domain: 'zertifier.com', sub: 'main', didWeb: 'did:web:zertifier.com:credentials:1',
     didJsonUrl: 'https://zertifier.com/credentials/1/did.json', validityMonths: 6,
     onCheckDid() {}, onDomainChange() {}, onValidityChange() {}
   };
-  const html = render(h(C('DomainSelector'), { ...props, pem: { stored: true, did: 'did:web:zertifier.com', state: 'legacy', onSave() {}, onDelete() {} } }));
-  const title = 'Only your own did:web:&lt;domain&gt; is stored: the legacy set is read-only';
+  const html = render(h(C('DomainSelector'), { ...props, pem: { stored: true, did: 'did:web:zertifier.com:.well-known:danube:zertifier:main', state: 'legacy', onSave() {}, onDelete() {} } }));
+  const title = 'Only your own did:web:&lt;domain&gt;:.well-known:danube:&lt;org&gt;:&lt;sub&gt; is stored: the legacy set is read-only';
   assert.ok(html.includes(`title="${title}"`), 'the Save button names the reason');
   const save = /<button[^>]*title="Only your own did:web[^"]*"[^>]*>/.exec(html)?.[0] || '';
   assert.match(save, /disabled=""/, 'Save is disabled');
@@ -66,17 +73,99 @@ test('C6 DomainSelector: with the legacy set loaded the fullchain.pem & DID butt
   assert.ok(!render(h(C('DomainSelector'), { ...props, pem: { stored: false, state: 'ready', onSave() {} } })).includes('legacy set is read-only'));
 });
 
+// His folder selector (OD2, 2026-12-15): "Credential #0 (main · default)", "#1".."#100", "Custom" and
+// the free-text name. The panel's own hooks run inside a driver component during the server render;
+// onSubChange stands in for the gaiax slice's setCredentialSubpath (normalise, then build the DID).
+function findEl(node, pred) {
+  if (node === null || node === undefined || typeof node === 'boolean') return null;
+  if (Array.isArray(node)) {
+    for (const n of node) {
+      const r = findEl(n, pred);
+      if (r) return r;
+    }
+    return null;
+  }
+  if (typeof node !== 'object' || !node.props) return null;
+  if (pred(node)) return node;
+  return findEl(node.props.children, pred);
+}
+function driveFolder(sub, steps) {
+  const calls = [];
+  const setter = (value) => {
+    const leaf = normalizeCredentialSub(value);
+    calls.push({ value, did: leaf ? buildDidWeb('zertifier.com', leaf) : '' });
+    return leaf ? buildDidWeb('zertifier.com', leaf) : '';
+  };
+  const queue = [...steps];
+  const DomainSelector = C('DomainSelector');
+  function Driver() {
+    const tree = DomainSelector({ domains: ['zertifier.com'], domain: 'zertifier.com', sub, onSubChange: setter, onDomainChange() {}, onValidityChange() {} });
+    const step = queue.shift();
+    if (step) step(tree);
+    return tree;
+  }
+  const html = render(h(Driver));
+  return { calls, html };
+}
+const pick = (value) => (tree) => findEl(tree, (e) => e.props.id === 'credential-set-folder').props.onChange({ target: { value } });
+const nameBox = (tree) => findEl(tree, (e) => e.type === 'input' && e.props['aria-label'] === 'Credential folder name');
+const typeName = (value) => (tree) => nameBox(tree).props.onChange({ target: { value } });
+const blurName = () => (tree) => nameBox(tree).props.onBlur();
+const enterName = () => (tree) => nameBox(tree).props.onKeyDown({ key: 'Enter', preventDefault() {} });
+
+test('OD2 folder selector: #1 gives did:web:zertifier.com:.well-known:danube:zertifier:1; custom names; 0 is main; nothing is signed', () => {
+  // Choosing "Credential #1" asks for folder 1: the DID of https://zertifier.com/.well-known/danube/zertifier/1/.
+  let r = driveFolder('main', [pick('1')]);
+  assert.deepEqual(r.calls, [{ value: '1', did: 'did:web:zertifier.com:.well-known:danube:zertifier:1' }]);
+  // "Custom" changes nothing by itself (a folder change drops a set signed for the old DID): the
+  // select shows it and the box waits for a name, applied on Enter or blur. A custom name already
+  // chosen is kept.
+  r = driveFolder('3', [pick('__custom__')]);
+  assert.deepEqual(r.calls, []);
+  assert.match(r.html, /<option value="__custom__" selected="">/);
+  assert.match(r.html, /aria-label="Credential folder name"[^>]*value=""/);
+  assert.deepEqual(driveFolder('3', [pick('__custom__'), typeName('lab'), blurName()]).calls.map(c => c.did), ['did:web:zertifier.com:.well-known:danube:zertifier:lab']);
+  assert.deepEqual(driveFolder('lab-2', [pick('__custom__')]).calls, []);
+  // Typing asks for nothing per keystroke (review): the name is applied on blur or Enter only.
+  assert.deepEqual(driveFolder('main', [typeName('m'), typeName('ma'), typeName('mai')]).calls, []);
+  // The free text is lower-cased and keeps only [a-z0-9_-]; '0' is main.
+  r = driveFolder('main', [typeName('Lab Set/2!'), blurName()]);
+  assert.deepEqual(r.calls, [{ value: 'labset2', did: 'did:web:zertifier.com:.well-known:danube:zertifier:labset2' }]);
+  r = driveFolder('5', [typeName('0'), enterName()]);
+  assert.deepEqual(r.calls, [{ value: 'main', did: 'did:web:zertifier.com:.well-known:danube:zertifier:main' }]);
+  // The same folder, or an emptied box, asks for nothing (the setter would refuse an empty name).
+  assert.deepEqual(driveFolder('main', [typeName('main'), blurName()]).calls, []);
+  r = driveFolder('5', [typeName('')]);
+  assert.deepEqual(r.calls, []);
+  assert.match(r.html, /aria-label="Credential folder name"[^>]*value=""/);
+  assert.deepEqual(driveFolder('5', [typeName(''), blurName()]).calls, []);
+  // The select shows the chosen folder: a number, main, or the custom entry with the name in the box.
+  const shown = (sub) => render(h(C('DomainSelector'), { domains: ['zertifier.com'], domain: 'zertifier.com', sub, onSubChange() {} }));
+  assert.match(shown('1'), /<option value="1" selected="">Credential #1<\/option>/);
+  assert.match(shown('main'), /<option value="main" selected="">/);
+  assert.match(shown('101'), /<option value="__custom__" selected="">/, '101 is a custom name');
+  assert.match(shown('lab-2'), /<option value="__custom__" selected="">[^<]*Custom \(custom name...\)<\/option>/);
+  assert.match(shown('lab-2'), /aria-label="Credential folder name"[^>]*value="lab-2"/);
+  assert.match(shown('7'), /zertifier.com · https:\/\/zertifier.com\/.well-known\/danube\/zertifier\/7\//);
+  // X and www.X share one <org> folder: a note says so (on a shared web root one set overwrites the other).
+  const twin = textOf(render(h(C('DomainSelector'), { domains: ['zertifier.com', 'www.zertifier.com'], domain: 'zertifier.com', sub: '7', onSubChange() {} })));
+  assert.match(twin, /zertifier\.com and www\.zertifier\.com use the same folder \(\/\.well-known\/danube\/zertifier\/7\/\)\. If both serve the same web root, publishing a set for one overwrites the other's/);
+  assert.doesNotMatch(textOf(shown('7')), /use the same folder/);
+  // Presentational: without a setter the selector is shown but cannot change anything.
+  assert.match(render(h(C('DomainSelector'), { domains: ['zertifier.com'], domain: 'zertifier.com', sub: 'main' })), /id="credential-set-folder"[^>]*disabled=""/);
+});
+
 // ---------------------------------------------------------------- C7 hosted files
 
 test('C7 HostedFilesRow: pills of the set with n/m live and Check hosting; rate-limited says nothing about the file', () => {
   const html = render(h(C('HostedFilesRow'), {
-    baseUrl: 'https://acme.example/.well-known/', files: ['did.json', 'cert.pem', 'legalPerson.jwt'],
+    baseUrl: 'https://acme.example/.well-known/danube/acme/main/', files: ['did.json', 'cert.pem', 'legalPerson.jwt'],
     hosting: { 'did.json': { status: 'found', httpStatus: 200 }, 'cert.pem': { status: 'missing', httpStatus: 404 }, 'legalPerson.jwt': { status: 'rate-limited' } },
     onCheck() {}
   }));
   const text = textOf(html);
   has(text, ['Hosted Files', '1/3 live', 'Check hosting', 'rate limited', 'says nothing about whether it is published']);
-  assert.match(html, /href="https:\/\/acme.example\/.well-known\/cert.pem"/);
+  assert.match(html, /href="https:\/\/acme.example\/.well-known\/danube\/acme\/main\/cert.pem"/);
 });
 
 // ---------------------------------------------------------------- C8 terms
@@ -114,7 +203,7 @@ test('C16 DidInspector: first render is the real lookup of the actor did.json (n
 test('C11/F4 CredentialCard: Info, Template, Verify, View and Download give the exact JWT bytes, never a re-signed credential', () => {
   const { jwt } = makeJwt(LP);
   const html = render(h(C('CredentialCard'), {
-    idKey: 'lp', name: 'LegalPerson Verifiable Credential', title: 'ACME SL', issuerText: 'Issued by did:web:acme.example',
+    idKey: 'lp', name: 'LegalPerson Verifiable Credential', title: 'ACME SL', issuerText: 'Issued by did:web:acme.example:.well-known:danube:acme:main',
     jwt, fileName: 'legalPerson.jwt', onInfo() {}, onTemplate() {}, onVerify() {}, onView() {}
   }));
   has(textOf(html), ['LegalPerson Verifiable Credential', 'ES256 Signed']);
@@ -135,7 +224,7 @@ test('C11 CredentialCard: a failed verification shows his red Fail badge; a web3
 });
 
 test('CredentialInfoModal: Credential Details with the signer DID from the credential (no placeholder domain)', () => {
-  const text = textOf(render(h(C('CredentialInfoModal'), { idKey: 'notary', didWeb: 'did:web:acme.example', issuerDid: 'did:web:notary.example' })));
+  const text = textOf(render(h(C('CredentialInfoModal'), { idKey: 'notary', didWeb: 'did:web:acme.example:.well-known:danube:acme:main', issuerDid: 'did:web:notary.example' })));
   has(text, ['Credential Details', 'What is it for?', 'Who signs it?', 'did:web:notary.example']);
   assert.doesNotMatch(text, /mydid/);
 });
@@ -144,7 +233,7 @@ test('CredentialInfoModal: Credential Details with the signer DID from the crede
 
 test('TemplateModal: his Catalan tabs and buttons; the JWT tab never invents a signature', () => {
   const T = C('TemplateModal');
-  const text = textOf(render(h(T, { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', companyName: 'ACME SL', countryCode: 'ES' })));
+  const text = textOf(render(h(T, { didWeb: 'did:web:acme.example:.well-known:danube:acme:main', baseUrl: 'https://acme.example/.well-known/danube/acme/main/', companyName: 'ACME SL', countryCode: 'ES' })));
   has(text, ['Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags', 'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json Danube)', 'Copiar Template', 'Tancar']);
   assert.doesNotMatch(text, /zertifier/i);
 });
@@ -152,7 +241,7 @@ test('TemplateModal: his Catalan tabs and buttons; the JWT tab never invents a s
 test('C13 JwtViewer: his three parts, Copiar Header/Payload/JWT and Download .jwt of the exact JWT; VP inspector lists enveloped credentials', () => {
   const inner = makeJwt(LP).jwt;
   const { jwt } = makeJwt({ type: ['VerifiablePresentation'], verifiableCredential: [{ '@context': 'https://www.w3.org/ns/credentials/v2', type: 'EnvelopedVerifiableCredential', id: `data:application/vc+jwt,${inner}` }] });
-  const html = render(h(C('JwtViewer'), { title: 'Verifiable Presentation', jwt, fileName: 'verifiablePresentation.jwt', hostedUrl: 'https://acme.example/.well-known/verifiablePresentation.jwt' }));
+  const html = render(h(C('JwtViewer'), { title: 'Verifiable Presentation', jwt, fileName: 'verifiablePresentation.jwt', hostedUrl: 'https://acme.example/.well-known/danube/acme/main/verifiablePresentation.jwt' }));
   const text = textOf(html);
   has(text, ['Format VC-JWT (3 parts: Capçalera • Payload • Signatura)', 'PART 1', 'PART 2', 'PART 3', 'Copiar Header', 'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Enveloped credentials (1)', 'gx:LegalPerson', `Token JWT Compacte (${jwt.length} caràcters)`]);
   assert.equal(decodeURIComponent(hrefs(html)[0].replace('data:application/jwt;charset=utf-8,', '')), jwt);
@@ -211,8 +300,10 @@ test('C15 CryptoLabModal: his steps and buttons; it signs with its own throwaway
 // ---------------------------------------------------------------- C17 hosting guide, toolbar
 
 test('C17 HostingGuide: his five sections for the /.well-known/ layout, Download ZIP Package and Clear', () => {
-  const text = textOf(render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', onDownloadZip() {}, onClear() {} })));
-  has(text, ['Web Hosting Publication Instructions', '1. Where should the did.json file be hosted? (Gaia-X Danube)', '2. Server Directory Structure (Danube)', '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'https://acme.example/.well-known/did.json', 'location ^~ /.well-known/', 'Download ZIP Package', 'Clear']);
+  const text = textOf(render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example:.well-known:danube:acme:main', baseUrl: 'https://acme.example/.well-known/danube/acme/main/', onDownloadZip() {}, onClear() {} })));
+  has(text, ['Web Hosting Publication Instructions', '1. Where should the did.json file be hosted? (Gaia-X Danube)', '2. Server Directory Structure (Danube)', '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'https://acme.example/.well-known/danube/acme/main/did.json', 'location ^~ /.well-known/danube/ {', 'Apache (.htaccess inside .well-known/danube/)', 'curl -I https://acme.example/.well-known/danube/acme/main/did.json', 'Download ZIP Package', 'Clear']);
+  // The nginx block serves only the set's own file names; anything else under danube/ is a 404.
+  has(text, [String.raw`location ~ "^/\.well-known/danube/[a-z0-9_-]+/[a-z0-9_-]+/(did\.json|cert\.pem|[A-Za-z0-9_-][A-Za-z0-9._-]*\.jwt)$" {`, 'return 404;']);
   assert.doesNotMatch(text, /docs\/danube/);
 });
 
@@ -244,7 +335,7 @@ test('C19/F2 Preflight: shows only the checks it is given, with source and HTTP 
   has(empty, ['Pre-flight check', 'Run pre-flight check', 'the Clearing House decides']);
   assert.doesNotMatch(empty, /passed|Conformant|Approved/);
   const text = textOf(render(h(P, { preflight: { checks: [
-    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/did.json', httpStatus: 200 },
+    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/danube/acme/main/did.json', httpStatus: 200 },
     { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
     { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
   ] } })));
@@ -272,7 +363,7 @@ test('C21/D27 OnChainTab: not configured is the truthful notice; register stays 
   const O = C('OnChainTab');
   assert.match(textOf(render(h(O, { configured: false }))), /GaiaXCredentialRegistry: contract not configured/);
   const { jwt } = makeJwt(LP);
-  const html = render(h(O, { configured: true, walletAddress: '0x' + '22'.repeat(20), credentials: [{ idKey: 'lp', fileName: 'legalPerson.jwt', jwt, url: 'https://acme.example/.well-known/legalPerson.jwt' }], registered: [] }));
+  const html = render(h(O, { configured: true, walletAddress: '0x' + '22'.repeat(20), credentials: [{ idKey: 'lp', fileName: 'legalPerson.jwt', jwt, url: 'https://acme.example/.well-known/danube/acme/main/legalPerson.jwt' }], registered: [] }));
   const text = textOf(html);
   has(text, ['Register a published credential on Gnosis Chain', 'public and permanent', 'IPFS CID or published URL', 'No credential registered by this wallet.']);
   assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Register on Gnosis Chain/s);
@@ -312,8 +403,12 @@ test('C17 HostingGuide: the folder tree is drawn from the files of the ZIP; read
   const zipFiles = ['did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt', 'legalRegistrationNumber.jwt', 'verifiablePresentation.jwt',
     'legalPerson.json', 'termsAndConditions.json', 'legalRegistrationNumber.json', 'verifiablePresentation.json', 'compliance.jwt',
     'serviceOffering-demo.jwt', 'web3/legalPerson.web3.json', 'README.txt'];
-  const html = render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example', baseUrl: 'https://acme.example/.well-known/', zipFiles, onDownloadZip() {} }));
+  const html = render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example:.well-known:danube:acme:7', baseUrl: 'https://acme.example/.well-known/danube/acme/7/', zipFiles, onDownloadZip() {} }));
   const tree = /<pre[^>]*>([^<]*public_html[^<]*)<\/pre>/.exec(html)?.[1] || '';
+  // His tree (OD2): .well-known/danube/<org>/<sub>/ next to acme-challenge/, the files inside <sub>/.
+  for (const line of ['└── .well-known/', '├── acme-challenge/', '    └── danube/', '        └── acme/', '            └── 7/', '                ├── did.json']) {
+    assert.ok(tree.includes(line), `tree line: ${line}`);
+  }
   for (const f of ['did.json', 'cert.pem', 'legalPerson.jwt', 'compliance.jwt', 'serviceOffering-demo.jwt']) assert.ok(tree.includes(f), `tree: ${f}`);
   for (const f of ['README.txt', 'legalPerson.json', 'web3/']) assert.ok(!tree.includes(f), `not in the tree: ${f}`);
   const text = textOf(html);
@@ -330,13 +425,13 @@ test('C12/D26 Web3Tab: the note mentions the ZIP web3/ folder only when the call
 test('C20/C19 ComplianceLogModal: the real pre-flight results are printed as log lines (his flow) and never change the banner', () => {
   const M = C('ComplianceLogModal');
   const preflight = { checks: [
-    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/did.json', httpStatus: 200 },
+    { id: 'resolve', name: 'did.json resolves', status: 'ok', source: 'https://acme.example/.well-known/danube/acme/main/did.json', httpStatus: 200 },
     { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
     { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
   ] };
   const html = render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], preflight, chName: 'CH One' }));
   const text = textOf(html);
-  has(text, ['[PRE-FLIGHT] OK did.json resolves (source: https://acme.example/.well-known/did.json, HTTP 200)', '[PRE-FLIGHT] FAILED VIES answer: invalid VAT (source: notary)',
+  has(text, ['[PRE-FLIGHT] OK did.json resolves (source: https://acme.example/.well-known/danube/acme/main/did.json, HTTP 200)', '[PRE-FLIGHT] FAILED VIES answer: invalid VAT (source: notary)',
     '[PRE-FLIGHT] NOT RUN Clearing House dry check: not run', '1 of 3 checks passed (information only — the Clearing House decides)', 'Compliance verification failed']);
   assert.doesNotMatch(text, /Conformant|Approved/);
   assert.ok(text.indexOf('[PRE-FLIGHT] OK') < text.indexOf('HTTP 409 from the Clearing House'), 'pre-flight lines come first');

@@ -121,17 +121,18 @@ test('the scoped eslint override of CertificateManagementView.jsx is gone (P3b f
   assert.ok(!config.includes('CertificateManagementView'), 'eslint.config.js still exempts CertificateManagementView.jsx');
 });
 
-test('F7: did:web:<domain> only, never a :docs:danube: path', () => {
-  assert.equal(buildDidWeb('example.com'), 'did:web:example.com');
-  assert.ok(!buildDidWeb('example.com').includes(':docs:'));
+test('F7: the .well-known:danube:<org>:<sub> DID only (OD2), never a :docs:danube: path', () => {
+  assert.equal(buildDidWeb('example.com'), 'did:web:example.com:.well-known:danube:example:main');
+  assert.equal(buildDidWeb('example.com', '42'), 'did:web:example.com:.well-known:danube:example:42');
+  for (const sub of [undefined, 'main', '1', '100', 'custom']) assert.ok(!buildDidWeb('example.com', sub).includes(':docs:'), String(sub));
 });
 
 const b64url = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const fakeJwt = (payload) => `${b64url({ alg: 'ES256', typ: 'vc+jwt' })}.${b64url(payload)}.c2ln`;
 
 test('F3: the exported set never carries a compliance credential issued under our own DID', () => {
-  const did = 'did:web:example.com';
-  const base = 'https://example.com/.well-known/';
+  const did = 'did:web:example.com:.well-known:danube:example:main';
+  const base = 'https://example.com/.well-known/danube/example/main/';
   const jwts = {
     legalPerson: fakeJwt({ iss: did, id: `${base}legalPerson.jwt` }),
     termsAndConditions: fakeJwt({ iss: did, id: `${base}termsAndConditions.jwt` }),
@@ -151,8 +152,8 @@ test('F1: Submit sends the published VP bytes, never a re-signed set (fetch spy)
   const { submitToClearingHouse } = await import('../src/services/api.js');
   const vp = 'eyJhbGciOiJFUzI1NiJ9.eyJ0eXBlIjpbIlZlcmlmaWFibGVQcmVzZW50YXRpb24iXX0.c2ln';
   const location = {
-    baseUrl: 'https://acme.example/.well-known/', legacy: false,
-    presentationUrl: 'https://acme.example/.well-known/verifiablePresentation.jwt', complianceVcId: 'https://acme.example/.well-known/compliance.jwt'
+    baseUrl: 'https://acme.example/.well-known/danube/acme/main/', legacy: false,
+    presentationUrl: 'https://acme.example/.well-known/danube/acme/main/verifiablePresentation.jwt', complianceVcId: 'https://acme.example/.well-known/danube/acme/main/compliance.jwt'
   };
   const posts = [];
   const realFetch = globalThis.fetch;
@@ -228,16 +229,18 @@ async function gaiaxSliceUnderTest() {
 
 const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 const { privateKey: jwtKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const ACME_DID = 'did:web:acme.example:.well-known:danube:acme:main';
+const ACME_BASE = 'https://acme.example/.well-known/danube/acme/main/';
 function signedJwt(payload) {
-  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example', kid: 'did:web:acme.example#X509-JWK' })}.${b64u(payload)}`;
+  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: ACME_DID, kid: `${ACME_DID}#X509-JWK` })}.${b64u(payload)}`;
   const sig = crypto.sign('sha256', Buffer.from(input), { key: jwtKey, dsaEncoding: 'ieee-p1363' });
   return `${input}.${sig.toString('base64url')}`;
 }
 const vcOf = (type, file) => ({
   '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', type],
-  id: `https://acme.example/.well-known/${file}`, issuer: 'did:web:acme.example',
+  id: `${ACME_BASE}${file}`, issuer: ACME_DID,
   validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z',
-  iss: 'did:web:acme.example', credentialSubject: { id: 'https://acme.example/.well-known/legalPerson.json#subject' }
+  iss: ACME_DID, credentialSubject: { id: `${ACME_BASE}legalPerson.json#subject` }
 });
 
 let ownCert = null;
@@ -268,6 +271,9 @@ async function noSigningOnLoadDomainOrValidity() {
   hook.current.setDidDomain('www.acme.example');
   hook.current.setCredentialValidityMonths(3);
   hook.current.setDidDomain('acme.example');
+  // The credential folder (OD2) is a setting too.
+  assert.equal(hook.current.setCredentialSubpath('5'), 'did:web:acme.example:.well-known:danube:acme:5');
+  assert.equal(hook.current.setCredentialSubpath('main'), ACME_DID);
   await new Promise(r => setTimeout(r, 20));
   assert.equal(signatures, 0);
   assert.equal(hook.current.isCredentialsSigned, false);
@@ -285,12 +291,12 @@ async function restoreShowsARestoredUnsignedSet() {
   quietly(() => hook.current.handleCertUpload('fullchain.pem', own().certPem));
   hook.current.restoreCredentialSet({
     jwts: { ...jwts, legalRegistrationNumber: jwts.legalPerson }, domain: 'acme.example',
-    didDocument: { id: 'did:web:acme.example' }, certPem: own().certPem, validity: { validFrom: 'a', validUntil: 'b' }
+    didDocument: { id: ACME_DID }, certPem: own().certPem, validity: { validFrom: 'a', validUntil: 'b' }
   });
   const v = hook.current;
   assert.equal(v.isCredentialsSigned, true);
   assert.equal(v.credentialSetInfo.restored, true);
-  assert.equal(v.credentialSetInfo.did, 'did:web:acme.example');
+  assert.equal(v.credentialSetInfo.did, ACME_DID);
   assert.equal(v.credentialSetInfo.published, undefined, 'a restored set is not the verified published one');
   assert.equal(v.presentationVP._jwt.jwt, jwts.verifiablePresentation);
   assert.equal(v.complianceVC, null);

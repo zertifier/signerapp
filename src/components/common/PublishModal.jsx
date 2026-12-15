@@ -3,11 +3,11 @@ import { Server, ShieldCheck, Lock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import NotEnabled from './NotEnabled';
 import {
-  publishInBatches, publishBatches, buildPublishAuthz, publishableFiles, verifyPublished, publishSignerSource,
+  publishInBatches, publishBatches, buildPublishAuthz, publishableFiles, publishedLocation, hostMismatch, verifyPublished, publishSignerSource,
   PUBLISH_PROTOCOLS, PUBLISH_HOST_UPLOADS_PER_HOUR, MAX_FILES
 } from '../../api/publish';
 import { parseLeafCertificate, didDomainCandidates } from '../../services/crypto';
-import { credentialSetLocation, fetchPublishedCredentialSet } from '../../services/credentialSet';
+import { fetchPublishedCredentialSet } from '../../services/credentialSet';
 import { fetchPublicText, resolveDidDocument } from '../../services/api';
 import ENDPOINTS from '../../../endpoints.json';
 
@@ -23,7 +23,8 @@ import ENDPOINTS from '../../../endpoints.json';
 // otherwise the SigningKeyCard key), then useApp().getSigner (publishSignerSource()).
 // Clicks on the overlay do nothing, as in his modal: only Close or × closes it.
 // Upload over FTPS (TLS required, server certificate checked) or SFTP (host key pinned) to a host
-// named in the certificate, into <remote root>/.well-known/, authorised by a 5-minute JWS signed
+// named in the certificate, into the set's folder <remote root>/.well-known/danube/<org>/<sub>/
+// (OD2: the folder did.json's DID names), authorised by a 5-minute JWS signed
 // with the certificate's key on the click of the button (I2, I3). The password is held in this
 // component's state only until the click, sent with each upload request of that click, never
 // stored (I12). More than 16 files (the set plus several Service Offerings) go in several requests
@@ -56,11 +57,22 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
   const hosts = useMemo(() => sanHosts(certPem), [certPem]);
   const { files: upload, skipped } = useMemo(() => publishableFiles(files), [files]);
   const requests = useMemo(() => publishBatches(upload).length, [upload]);
+  // The set's folder, named by the DID of did.json among the files (OD2); null without one.
+  const setLocation = useMemo(() => {
+    try {
+      return publishedLocation({ files: upload });
+    } catch {
+      return null;
+    }
+  }, [upload]);
 
   const [protocol, setProtocol] = useState('ftps-explicit');
-  const [hostChoice, setHost] = useState(() => [hostProp, app.domain].find(h => h && hosts.includes(h)) || '');
+  // The host the set's DID names comes first (the relay accepts the set only there), then the one given.
+  const preferredHost = () => [setLocation?.domain, hostProp, app.domain].find(h => h && hosts.includes(h));
+  const [hostChoice, setHost] = useState(() => preferredHost() || '');
   // Always one of the certificate's names, also after another certificate is loaded.
-  const host = hosts.includes(hostChoice) ? hostChoice : [hostProp, app.domain].find(h => h && hosts.includes(h)) || hosts[0] || '';
+  const host = hosts.includes(hostChoice) ? hostChoice : preferredHost() || hosts[0] || '';
+  const mismatch = hostMismatch(setLocation, host);
   const [port, setPort] = useState(PUBLISH_PROTOCOLS['ftps-explicit']);
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
@@ -85,6 +97,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
   const missing = !certPem ? 'Load your certificate first.'
     : hosts.length === 0 ? 'The certificate names no DNS host to publish to.'
       : upload.length === 0 ? 'There are no files to publish.'
+        : mismatch ? mismatch
         : !user || !password ? 'Enter the FTP user and password.'
           : protocol === 'sftp' && !hostKey.trim() ? 'Enter the SFTP host key fingerprint.'
             : null;
@@ -122,15 +135,16 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
       let checks = [];
       let set = null;
       if (uploaded.length > 0) {
-        add(`Reading back https://${host}/.well-known/ …`, 'info');
-        checks = await verifyPublished({ host, files: uploaded });
+        const target = publishedLocation({ host, files: upload });
+        add(`Reading back ${target.baseUrl} …`, 'info');
+        checks = await verifyPublished({ host, location: target, files: uploaded });
         for (const c of checks) add(`${c.ok ? '✓' : '✗'} ${c.url}: ${c.detail}`, c.ok ? 'success' : 'error');
         if (SET_FILES.every(n => uploaded.some(f => f.name === n))) {
           try {
-            set = await fetchPublishedCredentialSet(credentialSetLocation(host), {
+            set = await fetchPublishedCredentialSet(target, {
               fetchText: fetchPublicText, resolveDidDocument, notaries: ENDPOINTS.notaries, clearingHouses: ENDPOINTS.clearingHouses
             });
-            add(`✓ The credential set at https://${host}/.well-known/ verifies: did.json, certificate, signatures and notary credential.`, 'success');
+            add(`✓ The credential set at ${target.baseUrl} verifies: did.json, certificate, signatures and notary credential.`, 'success');
             if (set.complianceError) add(`compliance.jwt: ${set.complianceError}`);
           } catch (err) {
             add(`✗ The published credential set does not verify: ${err.message}`, 'error');
@@ -163,7 +177,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
         <div className="max-lg:min-h-0 max-lg:flex-1 max-sm:!p-4" style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
           {!enabled ? (
             <NotEnabled feature="Publishing to your server">
-              Download the ZIP and upload its files to <code>https://&lt;your domain&gt;/.well-known/</code> yourself.
+              Download the ZIP and upload its files to <code>https://&lt;your domain&gt;/.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> yourself.
             </NotEnabled>
           ) : (
             <>
@@ -202,7 +216,8 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
               </div>
 
               <div style={styles.files}>
-                <strong>Files for https://{host || '…'}/.well-known/</strong>
+                <strong>Files for {setLocation && setLocation.domain === host ? setLocation.baseUrl : `https://${host || '…'}/.well-known/danube/<org>/<folder>/`}</strong>
+                {mismatch && <span style={styles.muted}>{mismatch}</span>}
                 <span>{upload.map(f => f.name).join(', ') || 'none'}</span>
                 {skipped.length > 0 && <span style={styles.muted}>Not uploaded (not needed online): {skipped.join(', ')}</span>}
                 {requests > 1 && (

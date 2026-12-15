@@ -26,7 +26,7 @@ const chJwk = crypto.createPublicKey(chCert.certPem).export({ format: 'jwk' });
 const chDidDoc = { id: CH_DID, verificationMethod: [{ id: `${CH_DID}#key`, type: 'JsonWebKey', controller: CH_DID, publicKeyJwk: chJwk }] };
 const clearingHouses = [{ id: 'ch-test', name: 'Test CH', did: CH_DID }];
 
-// The set at https://zertifier.com/.well-known/, with a throwaway notary's credential for it.
+// The set at https://zertifier.com/.well-known/danube/zertifier/main/, with a throwaway notary's credential for it.
 const location = credentialSetLocation('zertifier.com');
 const testNotary = makeThrowawayNotary();
 const NOTARY_DID = testNotary.did;
@@ -142,7 +142,7 @@ test('a compliance credential issued before the presentation, or for other crede
 
 test('an old compliance.jwt left on the server is not accepted for a re-signed set', async () => {
   // Reviewer's scenario: set A gets a compliance credential, the set is renewed (set B) and
-  // published over it in /.well-known/, and A's compliance.jwt is still on the server.
+  // published over it in the same folder, and A's compliance.jwt is still on the server.
   const oldCompliance = signCompliance();
   const later = new Date('2026-12-20T12:00:00Z');
   const setB = await signSet(later, 'ZERTIFIER, S.L.');
@@ -178,7 +178,7 @@ test('the ZIP carries compliance.jwt for this set and the README publishes it', 
   assert.equal(files.find(f => f.name === 'compliance.jwt').content, compliance);
   const readme = files.find(f => f.name === 'README.txt').content;
   assert.match(readme, /^  compliance\.jwt$/m);
-  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/$/m);
+  assert.match(readme, /^Publish these files at https:\/\/zertifier\.com\/\.well-known\/danube\/zertifier\/main\/$/m);
   assert.doesNotMatch(without.find(f => f.name === 'README.txt').content, /^  compliance\.jwt$/m);
 
   // Not for this set, or not from a listed CH: refused rather than exported.

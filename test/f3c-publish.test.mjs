@@ -18,7 +18,7 @@ import {
   isPublishableFile, sha256HexOfText, publishSignerSource, PublishError, PUBLISH_TYP, AUTHZ_LIFETIME_S
 } from '../src/api/publish.js';
 import { createSignerappApi } from '../dev/signerapp-api.mjs';
-import { createJws } from '../src/services/crypto.js';
+import { createJws, buildDidWeb } from '../src/services/crypto.js';
 import { signerFromPemSync } from '../src/services/signer.js';
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
@@ -58,9 +58,12 @@ function makeCaIssuedCert(sans, curve = 'P-256') {
 
 const decode = (jws) => jws.split('.').slice(0, 2).map(p => JSON.parse(Buffer.from(p, 'base64url').toString('utf8')));
 
-/** The files of a credential set whose did.json carries `jwk` (the leaf's public key). */
-const setFiles = (jwk) => [
-  { name: 'did.json', text: `${JSON.stringify({ id: `did:web:${HOST}`, verificationMethod: [{ id: `did:web:${HOST}#X509-JWK`, publicKeyJwk: { ...jwk, kid: 'X509-JWK' } }] }, null, 2)}\n` },
+/** The set's DID (OD2), built by the app's own buildDidWeb: lib-jws.php must accept exactly it. */
+const SET_DID = (sub = 'main') => buildDidWeb(HOST, sub);
+
+/** The files of a credential set in folder `sub` whose did.json carries `jwk` (the leaf's public key). */
+const setFiles = (jwk, sub = 'main', did = SET_DID(sub)) => [
+  { name: 'did.json', text: `${JSON.stringify({ id: did, verificationMethod: [{ id: `${did}#X509-JWK`, publicKeyJwk: { ...jwk, kid: 'X509-JWK' } }] }, null, 2)}\n` },
   { name: 'legalPerson.jwt', text: 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln' }
 ];
 
@@ -123,21 +126,38 @@ for (const [curve, alg] of [['P-256', 'ES256'], ['P-384', 'ES384']]) {
       assert.deepEqual([header.alg, header.typ, header.x5c.length], [alg, 'signerapp-publish+jwt', 1]);
       assert.equal(payload.host, HOST);
       const hashes = Object.fromEntries(set.map(f => [f.name, crypto.createHash('sha256').update(f.text).digest('hex')]));
-      const verify = (j, h) => execFileSync('php', ['-d', 'display_errors=stderr', '-r', `
+      const verify = (j, h, didJson = set[0].text) => execFileSync('php', ['-d', 'display_errors=stderr', '-r', `
         require getenv('LIB_JWS');
         $dir = sys_get_temp_dir() . '/f3c-js-jti-' . bin2hex(random_bytes(4));
         try {
           $c = verify_publish_authz(getenv('JWS'), getenv('AUD'), json_decode(getenv('HASHES'), true), null, $dir, [getenv('CA_FILE')]);
-          check_publish_did_json(getenv('DIDJSON'), $c['host'], $c['leafJwk']);
-          echo json_encode(['ok' => true, 'host' => $c['host']]);
+          $folder = check_publish_did_json(getenv('DIDJSON'), $c['host'], $c['leafJwk']);
+          echo json_encode(['ok' => true, 'host' => $c['host'], 'folder' => $folder]);
         } catch (PublishError $e) {
           echo json_encode(['ok' => false, 'status' => $e->getCode(), 'error' => $e->getMessage()]);
         }
         array_map('unlink', glob("$dir/*") ?: []); @rmdir($dir);
-      `], { env: { ...process.env, LIB_JWS, JWS: j, AUD: aud, HASHES: JSON.stringify(h), DIDJSON: set[0].text, CA_FILE: leaf.caFile }, encoding: 'utf8' });
-      assert.deepEqual(JSON.parse(verify(jws, hashes)), { ok: true, host: HOST });
+      `], { env: { ...process.env, LIB_JWS, JWS: j, AUD: aud, HASHES: JSON.stringify(h), DIDJSON: didJson, CA_FILE: leaf.caFile }, encoding: 'utf8' });
+      // The folder PHP uploads to is the one the app's DID names (OD2): <org> recomputed from the host.
+      assert.deepEqual(JSON.parse(verify(jws, hashes)), { ok: true, host: HOST, folder: { org: 'publish-test', sub: 'main' } });
       const changed = JSON.parse(verify(jws, { ...hashes, 'legalPerson.jwt': crypto.createHash('sha256').update('other').digest('hex') }));
       assert.deepEqual([changed.ok, changed.status], [false, 403]);
+      // Every folder the app's selector can name is accepted by PHP as the app writes it; the
+      // withdrawn did:web:<host> layout and the read-only legacy one are not.
+      for (const sub of ['1', '100', 'my-set_2']) {
+        const other = setFiles(signer.publicJwk, sub);
+        const h = Object.fromEntries(other.map(f => [f.name, crypto.createHash('sha256').update(f.text).digest('hex')]));
+        const j = await buildPublishAuthz({ signer, certPem: leaf.certPem, host: HOST, files: other, audience: aud, createJws });
+        assert.deepEqual(JSON.parse(verify(j, h, other[0].text)).folder, { org: 'publish-test', sub }, sub);
+      }
+      for (const did of [`did:web:${HOST}`, `did:web:${HOST}:credentials:1`, `did:web:${HOST}:.well-known:danube:example:main`]) {
+        const other = setFiles(signer.publicJwk, 'main', did);
+        const h = Object.fromEntries(other.map(f => [f.name, crypto.createHash('sha256').update(f.text).digest('hex')]));
+        const j = await buildPublishAuthz({ signer, certPem: leaf.certPem, host: HOST, files: other, audience: aud, createJws });
+        const r = JSON.parse(verify(j, h, other[0].text));
+        assert.deepEqual([r.ok, r.status], [false, 403], did);
+        assert.match(r.error, /did\.json id is not did:web:publish-test\.example:\.well-known:danube:publish-test:<folder>/);
+      }
       // F1 refuses to sign for a host the certificate does not name; PHP must refuse it as well, so
       // the payload is changed under F1's own header and signed with the same Signer.
       await assert.rejects(buildPublishAuthz({ signer, certPem: leaf.certPem, host: 'other.example', files: set, audience: aud, createJws }), /not a name of the certificate/);
@@ -245,13 +265,29 @@ test('publish() errors carry the server message and status, never the password (
 });
 
 test('verifyPublished() reads every file back through the relay and compares the bytes (I10)', async () => {
-  const served = { [`https://${HOST}/.well-known/did.json`]: files[0].text.trimEnd(), [`https://${HOST}/.well-known/legalPerson.jwt`]: 'old' };
-  const checks = await verifyPublished({ host: HOST, files: [...files, { name: 'compliance.jwt', text: 'x' }], fetchText: async (url) => {
+  // The folder is the one the uploaded did.json names (OD2): .well-known/danube/<org>/<sub>/.
+  const did = `did:web:${HOST}:.well-known:danube:publish-test:4`;
+  const base = `https://${HOST}/.well-known/danube/publish-test/4/`;
+  const didJson = { name: 'did.json', text: `${JSON.stringify({ id: did })}\n` };
+  const up = [didJson, files[1], { name: 'compliance.jwt', text: 'x' }];
+  const served = { [`${base}did.json`]: didJson.text.trimEnd(), [`${base}legalPerson.jwt`]: 'old' };
+  const fetchText = async (url) => {
     if (!(url in served)) throw new Error(`${url}: HTTP 404`);
     return served[url];
-  } });
+  };
+  const checks = await verifyPublished({ host: HOST, files: up, fetchText });
   assert.deepEqual(checks.map(c => [c.name, c.ok]), [['did.json', true], ['legalPerson.jwt', false], ['compliance.jwt', false]]);
+  assert.equal(checks[0].url, `${base}did.json`);
   assert.match(checks[2].detail, /HTTP 404/);
+  // An explicit location gives the same folder; it must be on the host and not be a legacy set.
+  const location = { did, baseUrl: base };
+  assert.deepEqual((await verifyPublished({ host: HOST, location, files: up, fetchText })).map(c => c.url), checks.map(c => c.url));
+  await assert.rejects(verifyPublished({ host: `www.${HOST}`, files: up, fetchText }), /is not on www\./);
+  await assert.rejects(verifyPublished({ host: HOST, location: { did, baseUrl: `https://${HOST}/.well-known/` }, files: up, fetchText }), /folder of/);
+  await assert.rejects(verifyPublished({ host: HOST, location: { did: `did:web:${HOST}:credentials:1` }, files: up, fetchText }), /legacy/);
+  // Without a set DID (the withdrawn did:web:<host> layout, or no did.json) there is no folder to read.
+  await assert.rejects(verifyPublished({ host: HOST, files: [{ name: 'did.json', text: JSON.stringify({ id: `did:web:${HOST}` }) }], fetchText }), PublishError);
+  await assert.rejects(verifyPublished({ host: HOST, files: [files[1]], fetchText }), /did\.json/);
 });
 
 async function devServer(serverConfig) {

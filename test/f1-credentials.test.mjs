@@ -1,5 +1,5 @@
 // F1 (signing core): service offering VC/VP (D18), adhesion and approval VCs (D16), extra files in
-// /.well-known/ and compliance coverage of further credential ids. Throwaway keys only.
+// the set's folder .well-known/danube/<org>/<sub>/ (OD2), compliance of further ids. Throwaway keys only.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -92,10 +92,18 @@ test('service offering file names and slugs', () => {
 test('the service offering VC: Danube 2.5.0 shape, id, issuer and providedBy (D18)', async () => {
   const vc = buildServiceOfferingVc(soInput());
   assert.deepEqual(checkServiceOfferingShape(vc), []);
-  assert.equal(vc.id, 'https://zertifier.com/.well-known/serviceOffering-telemetry-stream.jwt');
-  assert.equal(vc.issuer, 'did:web:zertifier.com');
+  assert.equal(vc.id, 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-telemetry-stream.jwt');
+  assert.equal(vc.issuer, 'did:web:zertifier.com:.well-known:danube:zertifier:main');
   const cs = vc.credentialSubject;
-  assert.deepEqual(cs['gx:providedBy'], { id: 'https://zertifier.com/.well-known/legalPerson.jwt#cs' });
+  assert.deepEqual(cs['gx:providedBy'], { id: 'https://zertifier.com/.well-known/danube/zertifier/main/legalPerson.jwt#cs' });
+  // The same offering for another folder of the domain lives in that folder.
+  const in7 = buildServiceOfferingVc(soInput({ sub: '7', providedById: undefined }));
+  assert.equal(in7.id, 'https://zertifier.com/.well-known/danube/zertifier/7/serviceOffering-telemetry-stream.jwt');
+  assert.equal(in7.issuer, 'did:web:zertifier.com:.well-known:danube:zertifier:7');
+  assert.deepEqual(checkServiceOfferingShape(in7), []);
+  // A location object is re-derived from its DID: a doctored baseUrl is refused.
+  assert.deepEqual(buildServiceOfferingVc(soInput({ domain: undefined, location })), vc);
+  assert.throws(() => buildServiceOfferingVc(soInput({ domain: undefined, location: { ...location, baseUrl: 'https://evil.example/' } })), /location of/);
   assert.equal(cs['gx:providedBy'].id, decodeJwt(published.legalPerson).payload.credentialSubject.id);
   // IRIs (sh:nodeKind sh:IRI in the 2.5.0 SHACL) as { id }, like HEAD's gx:registrationNumber.
   assert.deepEqual(cs['gx:serviceOfferingTermsAndConditions'], [{ type: 'gx:TermsAndConditions', 'gx:url': { id: 'https://zertifier.com/terms/telemetry.pdf' }, 'gx:hash': TC_HASH }]);
@@ -183,7 +191,8 @@ test('the service offering VP envelopes the published LP/T&C/LRN and the SO JWT 
   assert.throws(() => vp({ publishedJwts: { ...published, legalRegistrationNumber: published.legalPerson } }), /legalRegistrationNumber\.jwt has id/);
   assert.throws(() => vp({ slug: 'other' }), /service offering has id/);
   assert.throws(() => vp({ soJwt: published.legalPerson }), /service offering has id/);
-  assert.throws(() => vp({ domain: 'other.example' }), /not issued by did:web:other\.example/);
+  assert.throws(() => vp({ domain: 'other.example' }), /not issued by did:web:other\.example:\.well-known:danube:other:main/);
+  assert.throws(() => vp({ sub: '2' }), /not issued by did:web:zertifier\.com:\.well-known:danube:zertifier:2/);
 });
 
 // A throwaway Clearing House (nothing is sent anywhere).
@@ -236,7 +245,7 @@ test('compliance coverage: a CH answer for the SO presentation covers the set an
   void serviceOffering;
   assert.throws(() => checkComplianceBinding(decodeJwt(good), { ...soOpts, credentials: withoutSo }), /is needed to check it/);
   // The SO compliance id is not the set's compliance.jwt id and vice versa.
-  assert.throws(() => checkComplianceBinding(decodeJwt(good), { ...soOpts, complianceVcId: undefined }), /id is .*expected https:\/\/zertifier\.com\/\.well-known\/compliance\.jwt/);
+  assert.throws(() => checkComplianceBinding(decodeJwt(good), { ...soOpts, complianceVcId: undefined }), /id is .*expected https:\/\/zertifier\.com\/\.well-known\/danube\/zertifier\/main\/compliance\.jwt/);
   assert.throws(() => checkComplianceBinding(decodeJwt(good), { ...soOpts, expectedVcIds: ['', 3] }), /expectedVcIds must be credential ids/);
 });
 
@@ -289,7 +298,7 @@ test('extraFiles: the name filter and content checks', async () => {
   // Own-issued JWTs: id must be the file's URL; never a notary/compliance credential of our own.
   assert.throws(() => check([{ name: 'serviceOffering-other.jwt', text: soJwt }]), /its id is/);
   const selfCompliance = await createVcJwtWith({ signer, certPem: own.certPem, payload: { '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', 'gx:LabelCredential'], issuer: location.did, validFrom: NOW.toISOString() } });
-  assert.throws(() => check([{ name: 'x.jwt', text: selfCompliance }]), /notary or Clearing House credential issued by did:web:zertifier\.com itself/);
+  assert.throws(() => check([{ name: 'x.jwt', text: selfCompliance }]), /notary or Clearing House credential issued by did:web:zertifier\.com:\.well-known:danube:zertifier:main itself/);
   const selfNamed = await createVcJwtWith({ signer, certPem: own.certPem, payload: { type: ['VerifiableCredential'], issuer: location.did } });
   assert.throws(() => check([{ name: 'serviceOffering-x.compliance.jwt', text: selfNamed }]), /itself is refused/);
   // did:pkh web3 variants stay out of /.well-known/ (D26).
@@ -329,7 +338,7 @@ test('the adhesion VC: his gx:DataSpaceAdhesionContract fields, own did:web, sig
   // schema: is a declared prefix, so schema:name expands to https://schema.org/name.
   assert.deepEqual(vc['@context'], ['https://www.w3.org/ns/credentials/v2', 'https://w3id.org/gaia-x/development#', { schema: 'https://schema.org/' }]);
   assert.deepEqual(vc.type, ['VerifiableCredential', 'gx:DataSpaceAdhesionContract']);
-  assert.equal(vc.id, 'https://zertifier.com/.well-known/adhesion-empower-x.jwt');
+  assert.equal(vc.id, 'https://zertifier.com/.well-known/danube/zertifier/main/adhesion-empower-x.jwt');
   assert.equal(vc.issuer, location.did);
   assert.equal(vc.validFrom, '2026-12-11T12:00:00Z');
   assert.deepEqual(vc.credentialSubject, {
@@ -348,7 +357,9 @@ test('the adhesion VC: his gx:DataSpaceAdhesionContract fields, own did:web, sig
   const jwt = await createVcJwtWith({ signer, certPem: own.certPem, payload: vc });
   assert.ok(await verifyJwsWithJwk(jwt, extractJwkFromCertificate(own.certPem)));
 
-  assert.throws(() => buildAdhesionVc({ domain: DOMAIN, space: 'empower-x', agreement: AGREEMENT, did: 'did:web:other.example' }), /signed as did:web:zertifier\.com/);
+  assert.throws(() => buildAdhesionVc({ domain: DOMAIN, space: 'empower-x', agreement: AGREEMENT, did: 'did:web:other.example' }), /signed as did:web:zertifier\.com:\.well-known:danube:zertifier:main/);
+  assert.equal(buildAdhesionVc({ domain: DOMAIN, sub: '12', space: 'empower-x', agreement: AGREEMENT, origin: 'https://empower-x.io' }).id,
+    'https://zertifier.com/.well-known/danube/zertifier/12/adhesion-empower-x.jwt');
   assert.throws(() => buildAdhesionVc({ domain: DOMAIN, space: 'empower-x', agreement: { ...AGREEMENT, sha256: 'x' } }), /SHA-256/);
   assert.throws(() => buildAdhesionVc({ domain: DOMAIN, space: 'empower-x', agreement: { ...AGREEMENT, url: 'http://x/a' } }), /agreement URL/);
   assert.throws(() => buildAdhesionVc({ domain: DOMAIN, space: 'empower-x', agreement: { ...AGREEMENT, url: '//evil.example/a' } }), /agreement URL/);
@@ -361,19 +372,19 @@ test('the adhesion VC: his gx:DataSpaceAdhesionContract fields, own did:web, sig
 });
 
 test('the approval VC: issued and signed by the Authority\'s own certificate, bound to the request (D14)', async () => {
-  const authorityDid = 'did:web:authority.example.test';
+  const authorityDid = 'did:web:authority.example.test:.well-known:danube:example:main';
   const adhesionSha = crypto.createHash('sha256').update('the adhesion jwt').digest('hex');
   const vc = buildApprovalVc({ authorityDid, space: 'empower-x', requestId: 7n, applicantDid: location.did, adhesionSha256: adhesionSha, decision: 'Approved', now: NOW });
   assert.deepEqual(vc.type, ['VerifiableCredential', 'gx:DataSpaceGovernanceApproval']);
   assert.equal(vc.issuer, authorityDid);
-  assert.equal(vc.id, `https://authority.example.test/.well-known/${approvalFile('empower-x', 7)}`);
+  assert.equal(vc.id, `https://authority.example.test/.well-known/danube/example/main/${approvalFile('empower-x', 7)}`);
   assert.equal(approvalFile('empower-x', '7'), 'approval-empower-x-7.jwt');
   assert.deepEqual(vc.credentialSubject, {
     id: `${vc.id}#cs`,
     'gx:participantDid': location.did,
     'gx:adheresTo': 'EMPOWER-X',
     'gx:dataSpaceId': 'empower-x',
-    'gx:associatedAdhesionContractVcId': 'https://zertifier.com/.well-known/adhesion-empower-x.jwt',
+    'gx:associatedAdhesionContractVcId': 'https://zertifier.com/.well-known/danube/zertifier/main/adhesion-empower-x.jwt',
     'gx:adhesionContractHash': adhesionSha,
     'gx:requestId': '7',
     'gx:approvalStatus': 'Approved'
@@ -389,6 +400,10 @@ test('the approval VC: issued and signed by the Authority\'s own certificate, bo
   assert.equal(buildApprovalVc(base).credentialSubject['gx:approvalStatus'], 'Rejected');
   assert.throws(() => buildApprovalVc({ ...base, decision: 'Maybe' }), /Decision must be/);
   assert.throws(() => buildApprovalVc({ ...base, authorityDid: 'did:web:x.example:credentials:1' }), /Authority must sign as did:web/);
+  assert.throws(() => buildApprovalVc({ ...base, authorityDid: 'did:web:authority.example.test' }), /Authority must sign as did:web/);
+  // An applicant's set in another folder: the approval names that folder's adhesion.
+  const other = buildApprovalVc({ ...base, applicantDid: 'did:web:zertifier.com:.well-known:danube:zertifier:5' });
+  assert.equal(other.credentialSubject['gx:associatedAdhesionContractVcId'], 'https://zertifier.com/.well-known/danube/zertifier/5/adhesion-empower-x.jwt');
   assert.throws(() => buildApprovalVc({ ...base, applicantDid: 'did:pkh:eip155:100:0x1' }), /applicant must be a did:web/);
   assert.throws(() => buildApprovalVc({ ...base, requestId: -1 }), /Request id refused/);
   assert.throws(() => buildApprovalVc({ ...base, requestId: '01' }), /Request id refused/);

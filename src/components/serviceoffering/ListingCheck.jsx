@@ -4,7 +4,7 @@ import { Search, CheckCircle2, AlertTriangle } from 'lucide-react';
 // The Ocean Enterprise listing check of Josep's marketplace modal (D19, N-SO2): the user pastes the
 // asset DID the portal gave; the DDO is read from the EMPOWER-X Ocean node through
 // POST /signerapp/api/probe op=ddo. "Listed" is shown only for a check of this session whose DDO id
-// equals that DID and whose DDO names this offering's credential (its /.well-known/ URL); the
+// equals that DID and whose DDO names this offering's credential (its URL in the set's /.well-known/danube/<org>/<sub>/ folder); the
 // node's host comes from the relay's answer. Owner: P9.
 
 const when = (iso) => {

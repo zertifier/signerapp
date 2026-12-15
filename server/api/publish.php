@@ -2,9 +2,9 @@
 /**
  * POST /signerapp/api/publish (docs/RESTORE-SPEC.md §4.2, §4.4, D20). Owner: F3c.
  *
- * Uploads a credential set into <remoteRoot>/.well-known/ on the certificate's own host, over
- * FTPS (explicit or implicit, TLS mandatory, server certificate verified) or SFTP (host key
- * pinned), never plain FTP. Off unless the server configuration sets features.publish (review
+ * Uploads a credential set into <remoteRoot>/.well-known/danube/<org>/<sub>/ (OD2) on the
+ * certificate's own host, over FTPS (explicit or implicit, TLS mandatory, server certificate
+ * verified) or SFTP (host key pinned), never plain FTP. Off unless the server configuration sets features.publish (review
  * gate G-PUBLISH); the ZIP download stays the default way to publish.
  *
  * Body (application/json, at most 1 MiB):
@@ -15,8 +15,11 @@
  * The upload is authorised by authzJws, a 5-minute JWS signed with the certificate's key
  * (lib-jws.php): the certificate must chain to a trusted CA (system store plus
  * private.publish.extraTrustAnchors), the host must be one of its SAN names, did.json among the files
- * must be did:web:<host> with the certificate's key, and every file must have the hash the JWS
- * lists. Limits: 5 per visitor and 30 in all per 10 minutes, 3 per host per hour.
+ * must be did:web:<host>:.well-known:danube:<org>:<sub> with the certificate's key, and every file
+ * must have the hash the JWS lists. The folder <org>/<sub> is the one that id names (<org>
+ * recomputed from the host, <sub> canonical, lib-jws.php): did.json's hash is in the JWS, so the
+ * folder is signed for too, and the body has no separate folder field.
+ * Limits: 5 per visitor and 30 in all per 10 minutes, 3 per host per hour.
  * The password is used for this one request and never stored, logged or echoed (I12).
  * nginx waits 55 s for this script, so it stops starting uploads 45 s after the request began.
  */
@@ -66,7 +69,7 @@ try {
     if ($claims['host'] !== $req['host']) {
         throw new PublishError('the authorisation is for another host', 403);
     }
-    check_publish_did_json($req['files']['did.json'], $req['host'], $claims['leafJwk']);
+    $req['folder'] = check_publish_did_json($req['files']['did.json'], $req['host'], $claims['leafJwk']);
 } catch (PublishError $e) {
     json_error($e->getCode(), $e->getMessage());
 }

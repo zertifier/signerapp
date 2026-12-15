@@ -7,6 +7,7 @@
 // signed or sent here (his auto-signing of the terms is not restored: the terms are accepted by
 // ticking the box on the Credentials page).
 import { useEffect, useRef } from 'react';
+import { parseCredentialsDid } from '../../services/crypto.js';
 
 /** The domain of did:web:<domain>[:path] (decoded, lower case), or null. */
 export function didDomainOf(did) {
@@ -21,8 +22,10 @@ export function didDomainOf(did) {
 
 /**
  * Runs vault.autoLoadFromChain(owner), then loads its certificate when none is loaded.
+ * The record's DID also gives the credential folder when it is a credentials DID
+ * (did:web:<domain>:.well-known:danube:<org>:<sub>, OD2); otherwise the chosen folder is kept.
  * @param {{ owner: string, vault: { autoLoadFromChain: Function }, hasCertificate: () => boolean,
- *           loadCertificate: (pem: string, domain: string|null) => void }} args
+ *           loadCertificate: (pem: string, domain: string|null, sub: string|null) => void }} args
  * @returns {Promise<object>} the vault's result plus certificateLoaded
  */
 export async function autoLoadAtLogin({ owner, vault, hasCertificate, loadCertificate }) {
@@ -31,7 +34,8 @@ export async function autoLoadAtLogin({ owner, vault, hasCertificate, loadCertif
   let certificateLoaded = false;
   if (result?.certificate?.pemData && !hasCertificate()) {
     try {
-      loadCertificate(result.certificate.pemData, didDomainOf(result.certificate.did));
+      const did = result.certificate.did;
+      loadCertificate(result.certificate.pemData, didDomainOf(did), parseCredentialsDid(did)?.sub ?? null);
       certificateLoaded = true;
     } catch {
       certificateLoaded = false; // not a certificate chain: nothing loaded
@@ -54,7 +58,9 @@ export function useChainAutoLoad({ session, vault, gaiax } = {}) {
       owner,
       vault: latest.current.vault,
       hasCertificate: () => !live || Boolean(latest.current.gaiax?.x509Cert?.content),
-      loadCertificate: (pem, domain) => latest.current.gaiax.handleCertUpload('fullchain.pem', pem, domain ? { domain } : {})
+      loadCertificate: (pem, domain, sub) => latest.current.gaiax.handleCertUpload('fullchain.pem', pem, {
+        ...(domain ? { domain } : {}), ...(sub ? { sub } : {})
+      })
     }).catch(() => {});
     return () => { live = false; };
   }, [owner]);

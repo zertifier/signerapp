@@ -139,7 +139,7 @@ export async function preflightChecks(gaiax, deps = {}) {
   } catch {
     location = null;
   }
-  if (!location || location.legacy) throw new Error('Load your certificate first: the checks are about the set of did:web:<domain>.');
+  if (!location || location.legacy) throw new Error('Load your certificate first: the checks are about the set of did:web:<domain>:.well-known:danube:<org>:<sub>.');
 
   // 1. The published set: every file present and every signature verifying.
   let published = null;
@@ -249,7 +249,7 @@ export async function preflightChecks(gaiax, deps = {}) {
  * runs once the published set verifies, before the POST).
  */
 export async function submitPublishedPresentationWith({ location, clearingHouse, localVpJwt = null }, { fetchPublished, submit, log = () => {}, onVerified }) {
-  if (!location || location.legacy) throw new Error('Only a set at https://<domain>/.well-known/ is submitted.');
+  if (!location || location.legacy) throw new Error('Only a set at https://<domain>/.well-known/danube/<org>/<sub>/ is submitted.');
   if (!clearingHouse) throw new Error('Select a Clearing House.');
   log(`Reading and verifying the set published at ${location.baseUrl}`);
   let published;

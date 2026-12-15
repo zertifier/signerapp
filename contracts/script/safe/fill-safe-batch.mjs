@@ -4,13 +4,14 @@
 // in the Safe's Transaction Builder. Nothing is signed or sent here. Owner: F6.
 //
 //   cd signerapp/contracts
-//   SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:<authority domain> node script/safe/fill-safe-batch.mjs [chainId=100]
+//   SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:<authority domain>:.well-known:danube:<org>:<sub> node script/safe/fill-safe-batch.mjs [chainId=100]
 //
 // Addresses come from deployments/<chainId>.json (written by script/Deploy.s.sol); the REGENAG-X
 // agreement hash from ../src/generated/agreements.json (F7) unless REGENAG_X_AGREEMENT_SHA256 is set.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCredentialsDid } from '../../../src/services/crypto.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CONTRACTS = path.resolve(here, '../..');
@@ -35,7 +36,9 @@ export function valuesFrom({ chainId, deployment, env, agreements }) {
     CHAIN_ID: String(chainId),
     SAFE: need('SAFE', env.SAFE, ADDRESS),
     AUTHORITY: need('AUTHORITY', env.AUTHORITY, ADDRESS),
-    AUTHORITY_DID: need('AUTHORITY_DID', env.AUTHORITY_DID, /^did:web:[a-z0-9.-]+(:[A-Za-z0-9._-]+)*$/),
+    // The Authority's own credential set DID (OD2): did:web:<domain>:.well-known:danube:<org>:<sub>.
+    // buildApprovalVc signs approvals only as such a DID, so any other form could never approve.
+    AUTHORITY_DID: need('AUTHORITY_DID', env.AUTHORITY_DID, { test: (v) => parseCredentialsDid(v) !== null }),
     DATA_SPACE_REGISTRY: need('dataSpaceRegistry', deployment.dataSpaceRegistry, ADDRESS),
     DATA_SPACE_DAO: need('dataSpaceDao', deployment.dataSpaceDao, ADDRESS),
     REGENAG_X_AGREEMENT_SHA256: need('REGENAG_X_AGREEMENT_SHA256', regenSha?.toLowerCase(), HEX32)

@@ -29,7 +29,7 @@ export const ZERTIFIER_DANUBE_CREDENTIALS = {
 
 // Template for gx:LegalPerson Verifiable Credential according to Gaia-X Trust Framework (Danube · 2.5.0#)
 // Ids are the URLs of the published files, as in the set a Clearing House accepted on 2026-11-30.
-// {base_url} is https://<domain>/.well-known/ (with the trailing slash).
+// {base_url} is https://<domain>/.well-known/danube/<org>/<sub>/ (with the trailing slash).
 export const LEGAL_PERSON_VC_TEMPLATE = {
   "@context": [
     "https://www.w3.org/ns/credentials/v2",
@@ -344,10 +344,10 @@ export function createVcJwt({
   const key = parsePrivateKey(privateKeyPem);
   const certJwk = certificatePem ? extractJwkFromCertificate(certificatePem) : null;
   if (!certJwk) throw new Error('Signing needs the X.509 certificate of the key');
-  // "Our own DID" is did:web:<a domain the certificate names>: never a notary's or anyone else's,
-  // and never the legacy did:web:<domain>:credentials:<n> (those sets are only read).
+  // "Our own DID" is did:web:<a domain the certificate names>:.well-known:danube:<org>:<sub>: never
+  // a notary's or anyone else's, and never the legacy did:web:<domain>:credentials:<n> (only read).
   if (parseLegacyCredentialsDid(issuerDid)) {
-    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>`);
+    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>:.well-known:danube:<org>:<sub>`);
   }
   const own = parseCredentialsDid(issuerDid);
   const certDomains = parseLeafCertificate(certificatePem).dnsNames;
@@ -1307,23 +1307,35 @@ export function parseLeafCertificate(pemOrDer) {
 }
 
 /**
- * Resolves a W3C did:web identifier to its public document URL (no .well-known for path DIDs):
- * - Credential set: did:web:zertifier.com -> https://zertifier.com/.well-known/did.json
+ * Resolves a W3C did:web identifier to its public document URL (W3C did:web: ':' -> '/', then
+ * '/did.json'; a DID without a path is read from /.well-known/did.json):
+ * - Credential set: did:web:zertifier.com:.well-known:danube:zertifier:main
+ *   -> https://zertifier.com/.well-known/danube/zertifier/main/did.json
  * - Legacy set: did:web:zertifier.com:credentials:1 -> https://zertifier.com/credentials/1/did.json
+ * - Plain did:web:<host> (notaries, Clearing Houses) -> https://<host>/.well-known/did.json
+ * Returns '' for anything that is not a usable did:web: a host that is not a host name (with an
+ * optional %3A port), or a path segment that is empty, '.', '..', or holds '/', '\\', '?', '#',
+ * '%', white space or a control character after decoding (no path traversal).
  * @param {string} didWeb
  * @returns {string} URL to did.json
  */
 export function didWebToDocumentUrl(didWeb) {
-  if (!didWeb || !didWeb.startsWith('did:web:')) return '';
-  const clean = didWeb.replace(/^did:web:/, '');
-  const parts = clean.split(':');
-  const domain = decodeURIComponent(parts[0]);
-  const subparts = parts.slice(1).map(decodeURIComponent).filter(s => s !== '.well-known' && s !== 'did.json');
-  if (subparts.length === 0) {
-    return `https://${domain}/.well-known/did.json`;
+  if (typeof didWeb !== 'string' || !didWeb.startsWith('did:web:')) return '';
+  const parts = didWeb.slice('did:web:'.length).split(':');
+  let host;
+  let segments;
+  try {
+    host = decodeURIComponent(parts[0]);
+    segments = parts.slice(1).map(decodeURIComponent);
+  } catch {
+    return '';
   }
-  const path = subparts.join('/');
-  return `https://${domain}/${path}/did.json`;
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?$/.test(host) || host.includes('..')) return '';
+  const unsafe = (s) => s === '' || s === '.' || s === '..' || /[/\\?#%\s]/.test(s)
+    || [...s].some(c => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f);
+  if (segments.some(unsafe)) return '';
+  if (segments.length === 0) return `https://${host}/.well-known/did.json`;
+  return `https://${host}/${segments.map(encodeURIComponent).join('/')}/did.json`;
 }
 
 /** Lower-case host name without scheme, path, port or a leading "*."; '' if it is not a DNS name. */
@@ -1357,19 +1369,71 @@ export function defaultDidDomain(candidates) {
 }
 
 /**
- * A domain has one credential set, at https://<domain>/.well-known/, so its DID is did:web:<domain>
- * (did.json at https://<domain>/.well-known/did.json). A renewal replaces it.
- * Returns '' when the domain is not valid: there is no fallback domain.
+ * The organisation folder of a domain's credential sets (Josep's rule): the second-to-last DNS
+ * label, without a leading www., lowercased, only [a-z0-9_-]; 'org' when nothing is left.
+ * zertifier.com -> zertifier, www.empower-x.io -> empower-x, sub.example.co.uk -> co.
  */
-export function buildDidWeb(domain) {
-  const host = normalizeDomain(domain);
-  return host ? `did:web:${host}` : '';
+export function extractOrgSlugFromDomain(domain) {
+  if (!domain) return 'org';
+  const clean = String(domain).replace(/^https?:\/\//i, '').replace(/[/:?#].*$/, '').replace(/^www\./i, '').trim();
+  const labels = clean.split('.').filter(Boolean);
+  const rawSlug = labels.length >= 2 ? labels[labels.length - 2] : (labels[0] || 'org');
+  return rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '') || 'org';
 }
 
-/** { domain } for did:web:<domain>, otherwise null. Only these DIDs are signed. */
+/** Highest numbered credential folder of the selector (Credential #1 .. #100). */
+export const CREDENTIAL_SUB_MAX_INDEX = 100;
+const CREDENTIAL_SUB_RE = /^[a-z0-9_-]{1,32}$/;
+
+/**
+ * The credential folder name <sub> of https://<domain>/.well-known/danube/<org>/<sub>/:
+ * 'main' (index 0, the default: undefined, null, 0 and '0' give 'main'), '1'..'100', or a custom
+ * name of 1 to 32 characters [a-z0-9_-] (lowercased, as Josep did; '101' is a custom name).
+ * Returns '' for anything else ('', '.', '..', '/', other characters, longer names).
+ */
+export function normalizeCredentialSub(sub) {
+  if (sub === undefined || sub === null) return 'main';
+  if (typeof sub !== 'string' && typeof sub !== 'number') return '';
+  const s = String(sub).trim().toLowerCase();
+  if (s === '0' || s === 'main') return 'main';
+  return CREDENTIAL_SUB_RE.test(s) ? s : '';
+}
+
+/** 'main' -> 0, '1'..'100' -> that number, a custom name -> null ('' -> null too). */
+export function credentialSubIndex(sub) {
+  const s = normalizeCredentialSub(sub);
+  if (s === 'main') return 0;
+  if (/^[1-9][0-9]{0,2}$/.test(s) && Number(s) <= CREDENTIAL_SUB_MAX_INDEX) return Number(s);
+  return null;
+}
+
+/**
+ * The DID of a Gaia-X Danube credential set (OD2, 2026-12-15):
+ *   did:web:<domain>:.well-known:danube:<org>:<sub>
+ *   -> https://<domain>/.well-known/danube/<org>/<sub>/did.json
+ * <org> = extractOrgSlugFromDomain(domain), <sub> = normalizeCredentialSub(sub) ('main' by default).
+ * Returns '' when the domain is not a DNS name or the sub is refused: there is no fallback.
+ */
+export function buildDidWeb(domain, sub = 'main') {
+  const host = normalizeDomain(domain);
+  const leaf = normalizeCredentialSub(sub);
+  if (!host || !leaf) return '';
+  return `did:web:${host}:.well-known:danube:${extractOrgSlugFromDomain(host)}:${leaf}`;
+}
+
+const CREDENTIALS_DID_RE = /^did:web:([a-z0-9.-]{1,253}):\.well-known:danube:([a-z0-9_-]{1,63}):([a-z0-9_-]{1,32})$/;
+
+/**
+ * { domain, org, sub } for exactly did:web:<domain>:.well-known:danube:<org>:<sub> in canonical
+ * form (normalised domain, <org> derived from it, <sub> as normalizeCredentialSub gives it), else
+ * null. Only these DIDs are signed.
+ */
 export function parseCredentialsDid(did) {
-  const m = /^did:web:([a-z0-9.-]+)$/.exec(did || '');
-  return m && normalizeDomain(m[1]) === m[1] ? { domain: m[1] } : null;
+  const m = typeof did === 'string' ? CREDENTIALS_DID_RE.exec(did) : null;
+  if (!m) return null;
+  const [, domain, org, sub] = m;
+  if (normalizeDomain(domain) !== domain || extractOrgSlugFromDomain(domain) !== org || normalizeCredentialSub(sub) !== sub) return null;
+  return { domain, org, sub };
 }
 
 export const isCredentialsDid = (did) => parseCredentialsDid(did) !== null;
@@ -1961,11 +2025,11 @@ function certificateJwkForSigner(signer, certPem) {
   return certJwk;
 }
 
-/** Same rule as createVcJwt: the issuer is did:web:<a domain the certificate names>, never a legacy set. */
+/** Same rule as createVcJwt: the issuer is a credentials DID (parseCredentialsDid) on a domain the certificate names, never a legacy set. */
 function requireOwnIssuer(issuerDid, certPem) {
   if (typeof issuerDid !== 'string' || !issuerDid) throw new Error('Refusing to sign a credential without an issuer DID');
   if (parseLegacyCredentialsDid(issuerDid)) {
-    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>`);
+    throw new Error(`Refusing to sign as ${issuerDid}: the legacy credentials/<n> layout is read-only, sign as did:web:<domain>:.well-known:danube:<org>:<sub>`);
   }
   const own = parseCredentialsDid(issuerDid);
   const certDomains = parseLeafCertificate(certPem).dnsNames;
@@ -2009,7 +2073,7 @@ const plainObject = (value) => Boolean(value) && typeof value === 'object' && !A
 /**
  * Same header and claims rules as createVcJwt, signed by a Signer (src/services/signer.js) whose
  * public JWK must be the certificate's; the result is verified with the certificate's JWK (I2).
- * The issuer DID is payload.issuer; it must be did:web:<a domain of the certificate>.
+ * The issuer DID is payload.issuer; it must be a credentials DID (parseCredentialsDid) on a domain of the certificate.
  * Header: { alg (from the key), typ, cty: 'vc'|'vp', iss: issuer, kid: kid || `${issuer}#X509-JWK` }.
  * @returns {Promise<string>} the compact JWT
  */

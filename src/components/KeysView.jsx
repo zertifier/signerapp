@@ -16,7 +16,7 @@
 // - The private key is shown, copied or downloaded only after typing the confirmation, for 30 s (D10).
 // - The "Vault Encryption Key (AES)" card shows how stored copies are protected: no such key exists.
 // - setPem/getPem keep his encrypted certificate chain + DID on the contract (D9); a stored one is only
-//   offered as a suggestion when its DID is did:web:<a name of that certificate>; nothing is signed.
+//   offered as a suggestion when its DID is a set DID on a name of that certificate (did:web:<name>:.well-known:danube:<org>:<sub>); nothing is signed.
 // - His Advanced mode was unreachable (no toggle); his own toggle styles now switch it.
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
@@ -28,7 +28,7 @@ import {
 import { formatEther, parseEther } from 'ethers/utils';
 import { useApp } from '../context/AppContext';
 import { rpc } from '../api/rpc';
-import { parsePrivateKey, publicJwkFromPrivateKey, parseLeafCertificate, samePublicKey } from '../services/crypto';
+import { buildDidWeb, parseCredentialsDid, parsePrivateKey, publicJwkFromPrivateKey, parseLeafCertificate, samePublicKey } from '../services/crypto';
 import ContractNotConfigured from './common/ContractNotConfigured';
 import ExplorerLink from './common/ExplorerLink';
 import GasRequestModal from './GasRequestModal';
@@ -216,11 +216,15 @@ async function privateJwkJson(pem, publicJwk) {
   return JSON.stringify(jwk, null, 2);
 }
 
-/** A certificate stored with setPem (read and decrypted) is offered only when its DID is did:web:<one of its own names> (D9). */
+/**
+ * A certificate stored with setPem (read and decrypted) is offered only when its DID is a credential set
+ * DID on one of its own names (D9, OD2: did:web:<name>:.well-known:danube:<org>:<sub>).
+ */
 function storedCertificateFits({ pemData, did, readable }) {
   if (!pemData || readable === false || typeof did !== 'string') return false;
   try {
-    return parseLeafCertificate(pemData).dnsNames.some((name) => `did:web:${name}` === did);
+    const set = parseCredentialsDid(did);
+    return Boolean(set) && parseLeafCertificate(pemData).dnsNames.includes(set.domain);
   } catch {
     return false;
   }
@@ -581,17 +585,18 @@ export default function KeysView({ setCurrentView }) {
   const certJwk = app.x509Cert?.publicKeyJwk ?? null;
   const keyMatchesCert = Boolean(vault.gaiaPublicJwk && certJwk && samePublicKey(vault.gaiaPublicJwk, certJwk));
   const hasKey = Boolean(vault.hasGaiaKey && vault.gaiaKeyPem);
-  // setPem stores did:web:<domain> (D9): the DID domain chosen on the Certificate page, only when the
-  // certificate names it (never a legacy set DID did:web:<domain>:credentials:<n>).
+  // setPem stores the set's DID (D9, OD2): did:web:<domain>:.well-known:danube:<org>:<sub> for the DID
+  // domain chosen on the Certificate page and the folder chosen on the Credentials page, only when the
+  // certificate names that domain (never a legacy set DID did:web:<domain>:credentials:<n>).
   const pemDid = useMemo(() => {
     const domain = typeof app.domain === 'string' ? app.domain.trim().toLowerCase() : '';
     if (!certPem || !domain) return null;
     try {
-      return parseLeafCertificate(certPem).dnsNames.includes(domain) ? `did:web:${domain}` : null;
+      return parseLeafCertificate(certPem).dnsNames.includes(domain) ? (buildDidWeb(domain, app.credentialSubpath ?? 'main') || null) : null;
     } catch {
       return null;
     }
-  }, [certPem, app.domain]);
+  }, [certPem, app.domain, app.credentialSubpath]);
 
   // Real-time gas balance verification state (through /signerapp/api/rpc)
   const [gasState, setGasState] = useState({ owner: null, balance: null });
@@ -853,10 +858,12 @@ export default function KeysView({ setCurrentView }) {
 
   const loadStoredCertificate = () => {
     try {
-      const domain = storedCert.did.replace(/^did:web:/, '');
+      const set = parseCredentialsDid(storedCert.did);
+      if (!set) throw new Error(`${storedCert.did} is not a credential set DID.`);
+      const { domain, sub } = set;
       if (certPem && !window.confirm(`A certificate is already loaded. Loading the stored one (${storedCert.did}) replaces it; if the DID changes, the signed credentials of the current DID are dropped. Continue?`)) return;
       // The DID loaded is the one just checked and shown (storedCertificateFits), not the default name
-      app.handleCertUpload(`${domain}-fullchain.pem`, storedCert.pemData, { domain });
+      app.handleCertUpload(`${domain}-fullchain.pem`, storedCert.pemData, { domain, sub });
       setStoredCert(null);
       showTempBanner(`Certificate of ${storedCert.did} loaded from CredentialsStorage. Nothing was signed.`);
     } catch (err) {

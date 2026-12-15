@@ -41,15 +41,15 @@ const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf
 const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 const { privateKey: jwtKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
 function makeJwt(payload) {
-  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example', kid: 'did:web:acme.example#X509-JWK' })}.${b64u(payload)}`;
+  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example:.well-known:danube:acme:main', kid: 'did:web:acme.example:.well-known:danube:acme:main#X509-JWK' })}.${b64u(payload)}`;
   const sig = crypto.sign('sha256', Buffer.from(input), { key: jwtKey, dsaEncoding: 'ieee-p1363' });
   return `${input}.${sig.toString('base64url')}`;
 }
 const base = (type, file) => ({
   '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', type],
-  id: `https://acme.example/.well-known/${file}`, issuer: 'did:web:acme.example',
+  id: `https://acme.example/.well-known/danube/acme/main/${file}`, issuer: 'did:web:acme.example:.well-known:danube:acme:main',
   validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z',
-  iss: 'did:web:acme.example', credentialSubject: { id: 'https://acme.example/.well-known/legalPerson.json#subject' }
+  iss: 'did:web:acme.example:.well-known:danube:acme:main', credentialSubject: { id: 'https://acme.example/.well-known/danube/acme/main/legalPerson.json#subject' }
 });
 const JWTS = {
   legalPerson: makeJwt(base('gx:LegalPerson', 'legalPerson.jwt')),
@@ -150,7 +150,7 @@ test('extras slice: signs on request only, checks each variant, and another wall
 test('C19 preflight: real checks with their source and HTTP status; the Clearing House is never asked (no dry run)', async () => {
   const calls = [];
   const gaiax = {
-    didWeb: 'did:web:acme.example', lrnType: 'vatID', lrnValue: 'ESB00000000', hqCountry: 'ES',
+    didWeb: 'did:web:acme.example:.well-known:danube:acme:main', lrnType: 'vatID', lrnValue: 'ESB00000000', hqCountry: 'ES',
     x509Cert: { content: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n', isEvSsl: false },
     presentationVP: { _jwt: { jwt: JWTS.verifiablePresentation } }
   };
@@ -229,12 +229,12 @@ test('F5 restoreCredentialSet: shows a restored set as restored, unsigned by thi
   quietly(() => hook.current.handleCertUpload('fullchain.pem', own.certPem));
   hook.current.restoreCredentialSet({
     jwts: { ...JWTS, legalRegistrationNumber: JWTS.legalPerson }, domain: 'acme.example',
-    didDocument: { id: 'did:web:acme.example' }, certPem: own.certPem, validity: { validFrom: 'a', validUntil: 'b' }
+    didDocument: { id: 'did:web:acme.example:.well-known:danube:acme:main' }, certPem: own.certPem, validity: { validFrom: 'a', validUntil: 'b' }
   });
   const v = hook.current;
   assert.equal(v.isCredentialsSigned, true);
   assert.equal(v.credentialSetInfo.restored, true);
-  assert.equal(v.credentialSetInfo.did, 'did:web:acme.example');
+  assert.equal(v.credentialSetInfo.did, 'did:web:acme.example:.well-known:danube:acme:main');
   assert.equal(v.credentialSetInfo.published, undefined, 'a restored set is not the verified published one');
   assert.equal(v.presentationVP._jwt.jwt, JWTS.verifiablePresentation);
   assert.equal(v.complianceVC, null);

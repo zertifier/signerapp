@@ -753,7 +753,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                 </li>
                 <li>
                   Build the Safe batch (setDao, configureSpace for EMPOWER-X and REGENAG-X) and execute it in the Safe&apos;s Transaction Builder:
-                  <pre className="max-w-full" style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt; node script/safe/fill-safe-batch.mjs</pre>
+                  <pre className="max-w-full" style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt; node script/safe/fill-safe-batch.mjs</pre>
                 </li>
                 <li>
                   Put the addresses and the deploy block in <span className="mono-display">website/signerapp-api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:

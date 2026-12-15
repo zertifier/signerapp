@@ -173,7 +173,7 @@ test('compliance: the VP goes to the CH with the SO compliance id; the answer is
   }), /HTTP 409/);
 });
 
-test('compliance: the set published at /.well-known/ must be the one in the offering\'s VP', async () => {
+test('compliance: the set published in its .well-known/danube/<org>/<sub>/ folder must be the one in the offering\'s VP', async () => {
   const entry = await signedEntry();
   await assert.rejects(so.submitOfferingCompliance({
     slug: 'weather-api', entry, location, chId: 'ch-test', consent: true, clearingHouses, notaries,
@@ -230,7 +230,7 @@ test('N-SO2: listed only when the DDO id equals the DID and the DDO names this o
 });
 
 test('the portal publishing sheet carries the offering and no made-up addresses', () => {
-  const sheet = so.publishingSheetOf(offering(), { did: location.did, orgName: 'ZERTIFIER SL', vcId: 'https://zertifier.com/.well-known/serviceOffering-weather-api.jwt', datatokenName: 'WEATHER-API-TOKEN', datatokenSymbol: 'WADT', pricingModel: 'fixed', price: '10.0' });
+  const sheet = so.publishingSheetOf(offering(), { did: location.did, orgName: 'ZERTIFIER SL', vcId: 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-weather-api.jwt', datatokenName: 'WEATHER-API-TOKEN', datatokenSymbol: 'WADT', pricingModel: 'fixed', price: '10.0' });
   assert.equal(sheet.metadata.name, 'Weather API');
   assert.deepEqual(sheet.metadata.tags, ['weather', 'climate']);
   assert.equal(sheet.metadata.additionalInformation.termsAndConditionsSha256, TC_HASH);
@@ -346,8 +346,8 @@ test('loadPolicyTemplate reads /policies/<name> on the same origin only', async 
 
 test('DCAT catalog: real VC ids, the 2.5.0 gx context, no invented endpoint', () => {
   const offs = [
-    { ...offering(), id: 'https://zertifier.com/.well-known/serviceOffering-weather-api.jwt' },
-    { ...offering({ slug: 'grid', name: 'Grid data', endpointURL: 'https://api.zertifier.com/grid', permissionAction: 'empx:compute' }), id: 'https://zertifier.com/.well-known/serviceOffering-grid.jwt' }
+    { ...offering(), id: 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-weather-api.jwt' },
+    { ...offering({ slug: 'grid', name: 'Grid data', endpointURL: 'https://api.zertifier.com/grid', permissionAction: 'empx:compute' }), id: 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-grid.jwt' }
   ];
   const cat = so.dcatCatalogOf(offs, { did: location.did, orgName: 'ZERTIFIER SL', baseUrl: location.baseUrl });
   assert.equal(cat['@id'], `${location.baseUrl}catalog.jsonld`);

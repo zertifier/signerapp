@@ -239,6 +239,17 @@ test('mydid: did.json URL of a did:web', () => {
   assert.equal(didWebDocumentUrl('did:web:example.com:user:alice'), 'https://example.com/user/alice/did.json');
   assert.equal(didWebDocumentUrl('did:key:z6Mk'), null);
   assert.equal(didWebDocumentUrl('did:web:example.com%3A8443'), null, 'a port other than 443 is not fetched');
+  // OD2 credential sets and legacy sets resolve into their own folder (as lib.php did_web_document_url()).
+  assert.equal(didWebDocumentUrl('did:web:zertifier.com:.well-known:danube:zertifier:main'), 'https://zertifier.com/.well-known/danube/zertifier/main/did.json');
+  assert.equal(didWebDocumentUrl('did:web:empower-x.io:.well-known:danube:empower-x:42'), 'https://empower-x.io/.well-known/danube/empower-x/42/did.json');
+  assert.equal(didWebDocumentUrl('did:web:zertifier.com:credentials:1'), 'https://zertifier.com/credentials/1/did.json');
+  // Nothing climbs out of the DID's folder: empty, '.', '..' and encoded separators are refused.
+  for (const did of ['did:web:', 'did:web:example.com:', 'did:web:example.com::x', 'did:web:example.com:..', 'did:web:example.com:.',
+    'did:web:example.com:.well-known:danube:..:..:x', 'did:web:example.com:%2E%2E:x', 'did:web:example.com:a%2Fb', 'did:web:example.com:a%5Cb',
+    'did:web:example.com:a%3Fb', 'did:web:example.com:a%23b', 'did:web:example.com:a%2525', 'did:web:example.com:a%20b', 'did:web:example.com:a%00b',
+    'did:web:example.com%2Fevil', 'did:web:..example.com', 'did:web:user%40example.com', 'did:web:example.com:%E0%A4%A']) {
+    assert.equal(didWebDocumentUrl(did), null, did);
+  }
 });
 
 test('probe endpoint: the node\'s base + allowed path, selected headers only, first 4 KiB, bearer forwarded', async () => {

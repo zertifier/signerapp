@@ -40,8 +40,9 @@ export function checkServiceOfferingShape(vc, shape = SO_SHAPE) {
   const problems = [];
   const m = new RegExp(shape.id).exec(vc?.id || '');
   if (!m) return [`id ${vc?.id} does not match ${shape.id}`];
-  const { domain } = m.groups;
-  const fill = (s) => s.replaceAll('{domain}', s.startsWith('^') ? escape(domain) : domain).replaceAll('{id}', vc.id);
+  const { domain, org, sub } = m.groups;
+  const fill = (s) => s.replaceAll('{domain}', s.startsWith('^') ? escape(domain) : domain)
+    .replaceAll('{org}', org).replaceAll('{sub}', sub).replaceAll('{id}', vc.id);
   const ctx = [].concat(vc['@context'] ?? []);
   for (const c of shape.context) if (!ctx.includes(c)) problems.push(`@context lacks ${c}`);
   if (JSON.stringify(vc.type) !== JSON.stringify(shape.type)) problems.push(`type must be ${JSON.stringify(shape.type)}`);

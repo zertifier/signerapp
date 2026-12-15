@@ -12,7 +12,7 @@ import * as ui from './.out/entry.js';
 import { bindings } from '../../src/contracts/index.js';
 import { clearLogCache, sha256Hex } from '../../src/contracts/common.js';
 import { buildAdhesionVc, buildApprovalVc } from '../../src/services/credentialSet.js';
-import { createVcJwtWith, generateDidDocument } from '../../src/services/crypto.js';
+import { buildDidWeb, createVcJwtWith, generateDidDocument } from '../../src/services/crypto.js';
 import { signerFromPem } from '../../src/services/signer.js';
 import { getAgreement, agreementText, AGREEMENT_CHANGED } from '../../src/services/agreements.js';
 import { makeThrowawayCert } from '../helpers.mjs';
@@ -31,9 +31,10 @@ const ALICE = '0xa11ce00000000000000000000000000000000001';
 const BOB = '0xb0b0000000000000000000000000000000000002';
 const CONFIG = { defaultChainId: 100, chains: { 100: { name: 'Gnosis', deployBlock: 1000, contracts: { dataSpaceRegistry: REGISTRY } } } };
 const EMPOWER = getAgreement('empower-x');
-const AUTHORITY_DID = 'did:web:authority.example.test';
-const ALICE_DID = 'did:web:alice.example.test';
-const BOB_DID = 'did:web:bob.example.test';
+// Each party's credential set DID (OD2): did:web:<domain>:.well-known:danube:<org>:main.
+const AUTHORITY_DID = buildDidWeb('authority.example.test');
+const ALICE_DID = buildDidWeb('alice.example.test');
+const BOB_DID = buildDidWeb('bob.example.test');
 const ORIGIN = 'https://empower-x.io';
 
 // Throwaway certificates (P-256): Alice and Bob apply, the Authority approves. Bob signs with a key
@@ -49,7 +50,7 @@ after(() => { for (const c of Object.values(certs)) c.cleanup(); });
 const signWith = async (cert, payload) => createVcJwtWith({ signer: await signerFromPem(cert.keyPem), certPem: cert.certPem, payload });
 const adhesionPayload = (domain, address, sha = EMPOWER.sha256) => buildAdhesionVc({
   domain, space: 'empower-x', agreement: { url: EMPOWER.url, sha256: sha, title: EMPOWER.title },
-  form: { spaceName: 'EMPOWER-X', walletAddress: address, orgName: 'Test Org' }, did: `did:web:${domain}`, origin: ORIGIN
+  form: { spaceName: 'EMPOWER-X', walletAddress: address, orgName: 'Test Org' }, did: buildDidWeb(domain), origin: ORIGIN
 });
 
 // did.json and cert.pem as the resolve relay would return them (no network).
@@ -65,8 +66,8 @@ const io = {
   },
   fetchText: async (url) => {
     const host = new URL(url).host;
-    const pem = PUBLISHED[`did:web:${host}`];
-    if (!pem || !url.endsWith('/.well-known/cert.pem')) throw new Error(`${url}: HTTP 404`);
+    const pem = PUBLISHED[buildDidWeb(host)];
+    if (!pem || url !== `https://${host}/.well-known/danube/example/main/cert.pem`) throw new Error(`${url}: HTTP 404`);
     return pem;
   }
 };

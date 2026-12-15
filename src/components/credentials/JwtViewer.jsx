@@ -15,7 +15,7 @@ import { decodeJwt } from '../../services/credentialSet';
 //   jwt: string|null             the compact JWT
 //   json: object|null            shown when there is no JWT (web3 variant)
 //   fileName                     the download name (hosted name, e.g. legalPerson.jwt)
-//   hostedUrl: string|null       where the file is published (https://<domain>/.well-known/<file>)
+//   hostedUrl: string|null       where the file is published (credentialFileUrl(location, <file>): https://<domain>/.well-known/danube/<org>/<sub>/<file>)
 //   onClose()
 export default function JwtViewer({ title, jwt = null, json = null, fileName = 'credential.jwt', hostedUrl = null, onClose }) {
   let vcJwt = null;

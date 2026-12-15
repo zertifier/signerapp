@@ -155,6 +155,38 @@ function is_https_url(string $url, bool $allowFragment = false): bool {
         || preg_match('/^\[[0-9a-f:.]+\]$/i', $p['host']) === 1;
 }
 
+/**
+ * The did.json URL of a did:web (W3C did:web method: ':' -> '/', then '/did.json'; a DID without
+ * a path is read from /.well-known/did.json), or null. The same rule as didWebToDocumentUrl() of
+ * signerapp/src/services/crypto.js, so a credential set's
+ *   did:web:zertifier.com:.well-known:danube:zertifier:main
+ *   -> https://zertifier.com/.well-known/danube/zertifier/main/did.json   (OD2)
+ * Null for a host that is not a host name (an optional %3A port, which is_https_url() then refuses
+ * unless 443), and for any path segment that is empty, '.', '..', or holds '/', '\\', '?', '#',
+ * '%', white space or a control character after percent-decoding: no segment can climb out of
+ * the DID's folder or smuggle an encoded slash.
+ */
+function did_web_document_url(string $did): ?string {
+    if (!str_starts_with($did, 'did:web:')) {
+        return null;
+    }
+    $parts = explode(':', substr($did, 8));
+    $host = rawurldecode((string)array_shift($parts));
+    if (preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?$/D', $host) !== 1 || str_contains($host, '..')) {
+        return null;
+    }
+    $segments = [];
+    foreach ($parts as $part) {
+        $seg = rawurldecode($part);
+        if ($seg === '' || $seg === '.' || $seg === '..' || preg_match('/[\/\\\\?#%\s\x00-\x1F\x7F]/', $seg) === 1) {
+            return null;
+        }
+        $segments[] = rawurlencode($seg);
+    }
+    $url = 'https://' . $host . '/' . ($segments === [] ? '.well-known' : implode('/', $segments)) . '/did.json';
+    return is_https_url($url) ? $url : null;
+}
+
 // Address ranges that are never a public web server. FILTER_FLAG_GLOBAL_RANGE
 // already rejects most of these (RFC 6890); the list keeps the rule explicit
 // and also covers every prefix that can carry an IPv4 address, private or not:

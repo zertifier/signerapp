@@ -52,7 +52,7 @@ export default function ComplianceModal({ offering, clearingHouses = [], selecte
             contains, in full, your legal person, terms and conditions and registration number credentials and this offering
             (<strong>{offering?.name}</strong>). The Clearing House answers with a compliance credential
             (<code>serviceOffering-{slug}.compliance.jwt</code>), which is kept only if it verifies and covers this offering.
-            Your credential set must already be published at your domain&apos;s <code>/.well-known/</code>.
+            Your credential set must already be published in its folder <code>/.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> of your domain.
           </div>
 
           <div>

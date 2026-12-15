@@ -97,11 +97,15 @@ test('a generated or imported key without a backup this session is not wiped wit
   assert.equal(SOURCE.match(/setBackedUpThumbprint\(vault\.jwkThumbprint\)/g)?.length, 2);
 });
 
-test('setPem stores did:web:<domain> of the certificate, never the legacy set DID (D9)', () => {
+test('setPem stores the set DID of a name of the certificate (OD2), never the legacy set DID (D9)', () => {
   assert.ok(!SOURCE.includes('app.didWeb'), 'KeysView.jsx still reads app.didWeb');
   assert.match(SOURCE, /storage\.setPem\(certPem, pemDid\)/);
-  assert.match(SOURCE, /dnsNames\.includes\(domain\) \? `did:web:\$\{domain\}`/);
-  assert.match(SOURCE, /handleCertUpload\(`\$\{domain\}-fullchain\.pem`, storedCert\.pemData, \{ domain \}\)/);
+  // did:web:<domain>:.well-known:danube:<org>:<sub> for the chosen domain and folder (buildDidWeb).
+  assert.match(SOURCE, /dnsNames\.includes\(domain\) \? \(buildDidWeb\(domain, app\.credentialSubpath \?\? 'main'\) \|\| null\)/);
+  assert.doesNotMatch(SOURCE, /`did:web:\$\{/, 'no hand-built did:web');
+  // A stored record is loaded in the domain and folder its DID names.
+  assert.match(SOURCE, /const \{ domain, sub \} = set;/);
+  assert.match(SOURCE, /handleCertUpload\(`\$\{domain\}-fullchain\.pem`, storedCert\.pemData, \{ domain, sub \}\)/);
 });
 
 test('closing the import modal forgets the pasted key; his save dialog holds no secret (D10)', () => {

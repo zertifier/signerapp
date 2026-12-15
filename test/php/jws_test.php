@@ -99,11 +99,63 @@ test('N-U3: a host the certificate does not name is refused (exact SAN, no wildc
 test('N-U4: did.json with another id or another key is refused', function () use ($cert) {
     $jwk = f3c_jwk($cert['key']);
     unset($jwk['kid']);
-    check_publish_did_json(f3c_did_json(HOST, f3c_jwk($cert['key'])), HOST, $jwk);
-    refused(403, '/did\.json id is not did:web:publish-test\.example/', fn() => check_publish_did_json(f3c_did_json('other.example', f3c_jwk($cert['key'])), HOST, $jwk));
+    eq(['org' => 'publish-test', 'sub' => 'main'], check_publish_did_json(f3c_did_json(HOST, f3c_jwk($cert['key'])), HOST, $jwk));
+    $re = '/did\.json id is not did:web:publish-test\.example:\.well-known:danube:publish-test:<folder>/';
+    refused(403, $re, fn() => check_publish_did_json(f3c_did_json('other.example', f3c_jwk($cert['key'])), HOST, $jwk));
     $other = f3c_cert([HOST]);
     refused(403, '/another key/', fn() => check_publish_did_json(f3c_did_json(HOST, f3c_jwk($other['key'])), HOST, $jwk));
     refused(400, '/not a JSON object/', fn() => check_publish_did_json('[]', HOST, $jwk));
+});
+
+test('OD2: the folder comes from did.json\'s id: <org> recomputed from the host, <sub> canonical', function () use ($cert) {
+    $jwk = f3c_jwk($cert['key']);
+    $doc = fn(string $did) => f3c_did_json(HOST, $jwk, 'main', $did);
+    foreach (['main', '1', '42', '100', '101', 'staging', 'a_b-c', '01', str_repeat('z', 32)] as $sub) {
+        eq(['org' => 'publish-test', 'sub' => $sub], check_publish_did_json(f3c_did_json(HOST, $jwk, $sub), HOST, $jwk), $sub);
+    }
+    // www. is stripped from the org, never from the host.
+    eq(['org' => 'publish-test', 'sub' => '7'], check_publish_did_json(f3c_did_json('www.' . HOST, $jwk, '7'), 'www.' . HOST, $jwk));
+    $re = '/did\.json id is not did:web:publish-test\.example:\.well-known:danube:publish-test:<folder>/';
+    foreach ([
+        'did:web:' . HOST,                                                   // the withdrawn one-set-per-domain layout
+        'did:web:' . HOST . ':credentials:1',                                // legacy sets are read-only
+        'did:web:' . HOST . ':.well-known:danube:other:main',                // an org that is not the host's
+        'did:web:' . HOST . ':.well-known:danube:example:main',
+        'did:web:' . HOST . ':docs:danube:publish-test:main',                // Josep's old docs/ folder
+        'did:web:' . HOST . ':.well-known:danube:publish-test',              // no sub
+        'did:web:' . HOST . ':.well-known:danube:publish-test:',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:0',            // the app writes main
+        'did:web:' . HOST . ':.well-known:danube:publish-test:MAIN',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:..',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:.',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:a:b',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:a%2Fb',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:a/b',
+        'did:web:' . HOST . ':.well-known:danube:publish-test:main ',
+        'did:web:' . HOST . ":.well-known:danube:publish-test:main\n",
+        'did:web:' . HOST . ':.well-known:danube:publish-test:' . str_repeat('z', 33),
+        'did:web:other.example:.well-known:danube:publish-test:main',
+        'did:web:www.' . HOST . ':.well-known:danube:publish-test:main',
+    ] as $did) {
+        refused(403, $re, fn() => check_publish_did_json($doc($did), HOST, $jwk));
+    }
+    refused(403, $re, fn() => check_publish_did_json('{"id":42,"verificationMethod":[]}', HOST, $jwk));
+});
+
+test('OD2: the organisation folder follows the app\'s extractOrgSlugFromDomain', function () {
+    foreach ([
+        'zertifier.com' => 'zertifier', 'empower-x.io' => 'empower-x', 'www.empower-x.io' => 'empower-x',
+        'a.b.zertifier.com' => 'zertifier', 'sub.example.co.uk' => 'co', 'WWW.Zertifier.COM' => 'zertifier',
+        'https://zertifier.com/x' => 'zertifier', 'localhost' => 'localhost', '' => 'org', 'www.com' => 'com', '..' => 'org',
+    ] as $in => $out) {
+        eq($out, publish_org_slug((string)$in), (string)$in);
+    }
+    foreach (['main', '1', '100', 'x_y-z'] as $sub) {
+        ok(publish_sub_ok($sub), $sub);
+    }
+    foreach (['', '0', 'Main', '.', '..', 'a/b', 'a.b', str_repeat('a', 33), null, 1] as $sub) {
+        ok(!publish_sub_ok($sub), var_export($sub, true));
+    }
 });
 
 test('N-U5: a file whose sha256 differs from the authorisation is refused, as is a different file list', function () use ($cert, $files, $jtiDir) {
@@ -220,12 +272,19 @@ test('curl options: TLS mandatory and verified, passive address ignored, pinned,
     eq([HOST . ':21:192.0.2.10'], $o[CURLOPT_RESOLVE]);
     eq('', $o[CURLOPT_PROXY]);
     eq('ftps', publish_curl_options(['protocol' => 'ftps-implicit', 'port' => 990] + $r, '192.0.2.10', 30)[CURLOPT_PROTOCOLS_STR]);
-    $url = publish_url('ftps-explicit', HOST, 21, '/htdocs', 'did.json');
-    eq('ftp://publish-test.example:21/%2Fhtdocs/.well-known/did.json', $url);
-    eq('ftp://publish-test.example:21/www/.well-known/did.json', publish_url('ftps-explicit', HOST, 21, 'www', 'did.json'));
-    eq('ftps://publish-test.example:990/.well-known/did.json', publish_url('ftps-implicit', HOST, 990, '', 'did.json'));
-    eq('sftp://publish-test.example:22/var/www/.well-known/did.json', publish_url('sftp', HOST, 22, '/var/www', 'did.json'));
-    eq('sftp://publish-test.example:22/~/www/.well-known/did.json', publish_url('sftp', HOST, 22, 'www', 'did.json'));
+    $main = ['org' => 'publish-test', 'sub' => 'main'];
+    $url = publish_url('ftps-explicit', HOST, 21, '/htdocs', $main, 'did.json');
+    eq('ftp://publish-test.example:21/%2Fhtdocs/.well-known/danube/publish-test/main/did.json', $url);
+    eq('ftp://publish-test.example:21/www/.well-known/danube/publish-test/main/did.json', publish_url('ftps-explicit', HOST, 21, 'www', $main, 'did.json'));
+    eq('ftps://publish-test.example:990/.well-known/danube/publish-test/7/cert.pem', publish_url('ftps-implicit', HOST, 990, '', ['org' => 'publish-test', 'sub' => '7'], 'cert.pem'));
+    eq('sftp://publish-test.example:22/var/www/.well-known/danube/publish-test/main/did.json', publish_url('sftp', HOST, 22, '/var/www', $main, 'did.json'));
+    eq('sftp://publish-test.example:22/~/www/.well-known/danube/publish-test/my-set/did.json', publish_url('sftp', HOST, 22, 'www', ['org' => 'publish-test', 'sub' => 'my-set'], 'did.json'));
+    // Never outside a set folder of the host: another org, a bad sub or file name throws.
+    foreach ([[['org' => 'other', 'sub' => 'main'], 'did.json'], [['org' => 'publish-test', 'sub' => '..'], 'did.json'],
+              [['org' => 'publish-test', 'sub' => '0'], 'did.json'], [['org' => 'publish-test'], 'did.json'], [[], 'did.json'],
+              [$main, '../did.json'], [$main, 'index.php']] as [$folder, $name]) {
+        throws(InvalidArgumentException::class, fn() => publish_url('ftps-explicit', HOST, 21, '/htdocs', $folder, $name));
+    }
     ok(!str_contains($url, 'secret-pw'), 'no password in the URL');
     foreach ([6, 28, 35, 60, 64, 67, 9, 25, 9999] as $errno) {
         ok(!str_contains(publish_error_text($errno), 'secret'), 'fixed text');
@@ -237,7 +296,7 @@ test('I12/N-U2: a server without TLS never receives the user or the password (ex
     $fake = f3c_fake_server('220 fake FTP', ['AUTH' => '500 no TLS here', 'USER' => '331 password please', 'PASS' => '230 logged in', 'QUIT' => '221 bye'], $work);
     try {
         $req = ['protocol' => 'ftps-explicit', 'host' => HOST, 'port' => $fake['port'], 'user' => 'f3c-user', 'password' => 'f3c-secret-password',
-            'remoteRoot' => '/htdocs', 'hostKeySha256' => null, 'files' => ['did.json' => '{}', 'cert.pem' => 'x']];
+            'remoteRoot' => '/htdocs', 'hostKeySha256' => null, 'folder' => ['org' => 'publish-test', 'sub' => 'main'], 'files' => ['did.json' => '{}', 'cert.pem' => 'x']];
         $results = publish_upload($req, '127.0.0.1', microtime(true) + 20);
         eq(['did.json', 'cert.pem'], array_column($results, 'name'));
         eq([false, false], array_column($results, 'ok'));
@@ -255,13 +314,13 @@ test('I12/N-U2: a server without TLS never receives the user or the password (ex
     }
 });
 
-test('a working FTPS server: TLS before login, server certificate verified, every file into the absolute <root>/.well-known/ over one connection', function () {
+test('a working FTPS server: TLS before login, server certificate verified, every file into the absolute <root>/.well-known/danube/<org>/<sub>/ over one connection', function () {
     $work = sys_get_temp_dir() . '/f3c-ftps-' . bin2hex(random_bytes(4));
     $fake = f3c_fake_ftps_server(HOST, $work);
     try {
-        $files = ['did.json' => "{\"id\":\"did:web:" . HOST . "\"}\n", 'cert.pem' => "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"];
+        $files = ['did.json' => '{"id":"' . f3c_set_did(HOST, '12') . "\"}\n", 'cert.pem' => "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"];
         $req = ['protocol' => 'ftps-explicit', 'host' => HOST, 'port' => $fake['port'], 'user' => 'f3c-user', 'password' => 'f3c-tls-password',
-            'remoteRoot' => '/htdocs', 'hostKeySha256' => null, 'files' => $files];
+            'remoteRoot' => '/htdocs', 'hostKeySha256' => null, 'folder' => ['org' => 'publish-test', 'sub' => '12'], 'files' => $files];
 
         // Without the test CA (the system store only) the server certificate is refused: no login is sent.
         $results = publish_upload($req, '127.0.0.1', microtime(true) + 20);
@@ -274,8 +333,8 @@ test('a working FTPS server: TLS before login, server certificate verified, ever
         // With it (test-only CURLOPT_CAINFO): uploaded.
         $results = publish_upload($req, '127.0.0.1', microtime(true) + 20, [CURLOPT_CAINFO => f3c_test_ca()['file']]);
         eq([['name' => 'did.json', 'ok' => true, 'bytes' => strlen($files['did.json'])], ['name' => 'cert.pem', 'ok' => true, 'bytes' => strlen($files['cert.pem'])]], $results);
-        eq($files['did.json'], (string)@file_get_contents($fake['store'] . '/_htdocs_.well-known_did.json'));
-        eq($files['cert.pem'], (string)@file_get_contents($fake['store'] . '/_htdocs_.well-known_cert.pem'));
+        eq($files['did.json'], (string)@file_get_contents($fake['store'] . '/_htdocs_.well-known_danube_publish-test_12_did.json'));
+        eq($files['cert.pem'], (string)@file_get_contents($fake['store'] . '/_htdocs_.well-known_danube_publish-test_12_cert.pem'));
         $lines = explode("\n", trim((string)file_get_contents($fake['log'])));
         eq(1, count(array_keys($lines, 'CONNECT', true)), 'one control connection for both files: ' . implode(' | ', $lines));
         eq('CLEAR AUTH TLS', $lines[1], 'TLS first');
@@ -283,7 +342,9 @@ test('a working FTPS server: TLS before login, server certificate verified, ever
         ok(!preg_grep('/^CLEAR (USER|PASS)/', $lines), 'nothing in clear');
         ok(in_array('TLS PROT P', $lines, true), 'data connections protected');
         $cwd = array_values(preg_grep('/^TLS (CWD|MKD) /', $lines));
-        eq(['TLS CWD /', 'TLS CWD htdocs', 'TLS CWD .well-known', 'TLS MKD .well-known', 'TLS CWD .well-known'], array_slice($cwd, 0, 5), 'absolute root (%2F), missing folder created');
+        eq(['TLS CWD /', 'TLS CWD htdocs', 'TLS CWD .well-known', 'TLS MKD .well-known', 'TLS CWD .well-known',
+            'TLS CWD danube', 'TLS MKD danube', 'TLS CWD danube', 'TLS CWD publish-test', 'TLS MKD publish-test', 'TLS CWD publish-test',
+            'TLS CWD 12', 'TLS MKD 12', 'TLS CWD 12'], array_slice($cwd, 0, 14), 'absolute root (%2F), missing folders created: ' . implode(' | ', $cwd));
         eq(['TLS STOR did.json', 'TLS STOR cert.pem'], array_values(preg_grep('/^TLS STOR /', $lines)));
         ok(!str_contains(json_encode($results), 'f3c-tls-password'), 'no password in the results');
     } finally {
@@ -293,9 +354,20 @@ test('a working FTPS server: TLS before login, server certificate verified, ever
 });
 
 test('the time limit stops uploads that have not started', function () {
-    $req = ['protocol' => 'ftps-explicit', 'host' => HOST, 'port' => 21, 'user' => 'u', 'password' => 'p', 'remoteRoot' => '', 'hostKeySha256' => null, 'files' => ['did.json' => '{}']];
+    $req = ['protocol' => 'ftps-explicit', 'host' => HOST, 'port' => 21, 'user' => 'u', 'password' => 'p', 'remoteRoot' => '', 'hostKeySha256' => null,
+        'folder' => ['org' => 'publish-test', 'sub' => 'main'], 'files' => ['did.json' => '{}']];
     $results = publish_upload($req, '127.0.0.1', microtime(true) + 1);
     eq([['name' => 'did.json', 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: time limit reached']], $results);
+});
+
+test('OD2: without a valid set folder for the host nothing is attempted (no connection)', function () {
+    $req = ['protocol' => 'ftps-explicit', 'host' => HOST, 'port' => 9, 'user' => 'u', 'password' => 'p', 'remoteRoot' => '', 'hostKeySha256' => null,
+        'files' => ['did.json' => '{}', 'cert.pem' => 'x']];
+    $none = [['name' => 'did.json', 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: no credential set folder'],
+             ['name' => 'cert.pem', 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: no credential set folder']];
+    foreach ([null, [], ['org' => 'other', 'sub' => 'main'], ['org' => 'publish-test', 'sub' => '../x'], ['org' => 'publish-test', 'sub' => '']] as $folder) {
+        eq($none, publish_upload(['folder' => $folder] + $req, '127.0.0.1', microtime(true) + 20), var_export($folder, true));
+    }
 });
 
 f3c_rm($jtiDir);

@@ -89,3 +89,25 @@ test('a valid chain reaches the upstream step (refused locally here), then 3 per
     eq(429, $s, 'fourth in the hour');
     eq('3600', $h['retry-after'] ?? null);
 });
+
+test('did:web -> did.json URL (lib.php): credential set folders resolve, nothing climbs out of the DID\'s folder (OD2)', function () use ($api) {
+    require_once "$api/lib.php";
+    foreach ([
+        'did:web:zertifier.com:.well-known:danube:zertifier:main' => 'https://zertifier.com/.well-known/danube/zertifier/main/did.json',
+        'did:web:empower-x.io:.well-known:danube:empower-x:42' => 'https://empower-x.io/.well-known/danube/empower-x/42/did.json',
+        'did:web:zertifier.com:credentials:1' => 'https://zertifier.com/credentials/1/did.json',
+        'did:web:example.com' => 'https://example.com/.well-known/did.json',
+        'did:web:mydid.info:abc123' => 'https://mydid.info/abc123/did.json',
+        'did:web:example.com%3A443:user' => 'https://example.com:443/user/did.json',
+    ] as $did => $url) {
+        eq($url, did_web_document_url($did), $did);
+    }
+    foreach ([
+        'did:key:z6Mk', 'did:web:', 'did:web:example.com:', 'did:web:example.com::x', 'did:web:example.com:..', 'did:web:example.com:.',
+        'did:web:example.com:.well-known:danube:..:..:x', 'did:web:example.com:%2E%2E:x', 'did:web:example.com:a%2Fb', 'did:web:example.com:a%5Cb',
+        'did:web:example.com:a%3Fb', 'did:web:example.com:a%23b', 'did:web:example.com:a%2525', 'did:web:example.com:a%20b', 'did:web:example.com:a%00b',
+        'did:web:example.com%2Fevil', 'did:web:..example.com', 'did:web:example.com%3A8443', 'did:web:user%40example.com',
+    ] as $did) {
+        eq(null, did_web_document_url($did), $did);
+    }
+});

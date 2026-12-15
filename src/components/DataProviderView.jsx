@@ -294,7 +294,8 @@ import odrlPolicies from './policies.json' with { type: 'json' };
 // like the vp.jwt SignerApp signs, needs a VC 2.0 JOSE verifier in step 1 instead.
 
 // Verification only: this agent holds no keys. It resolves did:web DIDs
-// (https://<domain>/.well-known/did.json) to check the JWT signatures.
+// (did:web:<domain>:.well-known:danube:<org>:<sub> -> https://<domain>/.well-known/danube/<org>/<sub>/did.json)
+// to check the JWT signatures.
 const agent = createAgent({
   plugins: [
     new DIDResolverPlugin({ resolver: new Resolver({ ...webDidResolver() }) }),
@@ -452,7 +453,7 @@ export default function DataProviderView({ initialSection = 'architecture' }) {
     .filter(n => n && typeof n.id === 'string' && n.id);
   const configLoaded = Boolean(slices?.config?.loaded);
   const ownVpJwt = typeof jwts?.vp === 'string' && COMPACT_JWT_RE.test(jwts.vp) ? jwts.vp : null;
-  // True only for a set read back from its /.well-known/ location (verified there this session).
+  // True only for a set read back from its published folder (/.well-known/danube/<org>/<sub>/) (verified there this session).
   const vpPublished = credentialSetInfo?.published === true;
 
   const [nodeChoice, setNodeChoice] = useState('');

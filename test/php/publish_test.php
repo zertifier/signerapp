@@ -104,7 +104,13 @@ try {
         $files = ['did.json' => f3c_did_json('f3c-elsewhere.invalid', f3c_jwk($cert['key']))];
         [$s, , $b] = $post($request($cert, $host, $files));
         eq(403, $s);
-        eq("did.json id is not did:web:$host", json_decode($b, true)['error']);
+        eq("did.json id is not did:web:$host:.well-known:danube:f3c-a:<folder> (folder: main, 1 to 100 or a name of 1 to 32 characters a-z 0-9 _ -)", json_decode($b, true)['error']);
+        // The withdrawn did:web:<host> layout, a legacy set, another org or a sub that climbs out: refused before any upload.
+        foreach (["did:web:$host", "did:web:$host:credentials:1", "did:web:$host:.well-known:danube:other:main", "did:web:$host:.well-known:danube:f3c-a:..", "did:web:$host:.well-known:danube:f3c-a:a%2F..%2F..", "did:web:$host:.well-known:danube:f3c-a:0"] as $did) {
+            [$s, , $b] = $post($request($cert, $host, ['did.json' => f3c_did_json($host, f3c_jwk($cert['key']), 'main', $did)]));
+            eq(403, $s, $did);
+            ok(str_contains(json_decode($b, true)['error'], 'did.json id is not'), $b);
+        }
         $files = ['did.json' => f3c_did_json($host, f3c_jwk(f3c_cert([$host])['key']))];
         [$s, , $b] = $post($request($cert, $host, $files));
         eq(403, $s);
@@ -160,7 +166,7 @@ try {
 
     test('N-U7: an RSA certificate is refused (501)', function () use ($post, $request, $host) {
         $rsa = f3c_cert([$host], 'rsa');
-        $files = ['did.json' => '{"id":"did:web:' . $host . '"}'];
+        $files = ['did.json' => '{"id":"' . f3c_set_did($host) . '"}'];
         $req = $request(['key' => $rsa['key'], 'x5c' => $rsa['x5c']], $host, $files);
         [$s, , $b] = $post($req);
         eq(501, $s);
@@ -278,6 +284,10 @@ test('N-U8: a loopback upload host is refused even with the harness switch on; t
         require_once $srv['dir'] . '/srv/signerapp-api/lib-jws.php';
         restore_exception_handler();
         $req = publish_validate_request($body, false, [$fake['port']]);
+        $leaf = f3c_jwk($cert['key']);
+        unset($leaf['kid']);
+        $req['folder'] = check_publish_did_json($req['files']['did.json'], $loopHost, $leaf);
+        eq(['org' => 'f3c-publish', 'sub' => 'main'], $req['folder']);
         ini_set('error_log', $logFile);
         $results = publish_upload($req, '127.0.0.1', microtime(true) + 20);
         eq([

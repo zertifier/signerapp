@@ -32,13 +32,13 @@ after(() => { globalThis.fetch = realFetch; });
 const DID = `did:op:${'c3'.repeat(32)}`;
 const NOW = () => new Date('2026-12-11T15:00:00Z');
 const probeWith = (ddo, over = {}) => async () => ({ status: 200, truncated: false, upstream: 'ocean-node.example.test', headers: {}, bodyExcerpt: JSON.stringify(ddo), ...over });
-const VC_ID = 'https://zertifier.com/.well-known/serviceOffering-weather-api.jwt';
+const VC_ID = 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-weather-api.jwt';
 const ddoFixture = { id: DID, nftAddress: '0x3333333333333333333333333333333333333333', metadata: { name: 'Weather API', additionalInformation: { gaiaXServiceOffering: VC_ID } } };
 // A listed asset of someone else: same DID pasted, but its DDO does not name this offering.
-const otherAssetDdo = { id: DID, nftAddress: '0x4444444444444444444444444444444444444444', metadata: { name: 'Some other dataset', additionalInformation: { gaiaXServiceOffering: 'https://other.example/.well-known/serviceOffering-x.jwt' } } };
+const otherAssetDdo = { id: DID, nftAddress: '0x4444444444444444444444444444444444444444', metadata: { name: 'Some other dataset', additionalInformation: { gaiaXServiceOffering: 'https://other.example/.well-known/danube/other/main/serviceOffering-x.jwt' } } };
 
 const baseOffering = {
-  slug: 'weather-api', id: 'https://zertifier.com/.well-known/serviceOffering-weather-api.jwt', name: 'Weather API',
+  slug: 'weather-api', id: 'https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-weather-api.jwt', name: 'Weather API',
   description: 'Hourly weather', dataSpaceId: 'empower-x', location: 'ES', signed: false, compliant: false, listing: null, listingDid: DID
 };
 
@@ -48,7 +48,7 @@ const fakeSo = ({ offerings = [baseOffering], registryConfigured = false, approv
   spaceStatus: (space) => (!registryConfigured ? 'unchecked' : unread ? 'unknown' : approved(space) ? 'approved' : 'not-approved'),
   spaceCheck: (space) => (!registryConfigured ? { status: 'unchecked', reason: null } : unread ? { status: 'unknown', reason: unread } : { status: approved(space) ? 'approved' : 'not-approved', reason: null }),
   newDraft: () => ({ slug: '', name: '', description: '', dataSpaceId: 'empower-x', location: 'ES', keywords: '', endpointURL: '', standardTitle: '', standardReference: '', standardPublisher: '', tcUrl: '', tcHash: '', tcFileName: '', policyId: 'urn:uuid:x', policyTitle: 'T', policyTemplate: '', policyProfile: '', targetDataset: 'urn:uuid:dataset:x', leftOperand: 'spatial', operator: 'eq', rightOperand: 'Q29', permissionAction: 'use', prohibitionAction: 'sell', dutyAction: 'delete', dutyConstraint: 'P30D' }),
-  vcIdOf: (slug) => (slug ? `https://zertifier.com/.well-known/serviceOffering-${slug}.jwt` : null),
+  vcIdOf: (slug) => (slug ? `https://zertifier.com/.well-known/danube/zertifier/main/serviceOffering-${slug}.jwt` : null),
   slugFor: () => '',
   persistenceWired: true,
   attachPersistence: () => {}
@@ -182,5 +182,5 @@ test('with the real AppProvider and slices: renders empty, no request on first r
   const text = textOf(html);
   assert.ok(text.includes('Registered Services (0)'));
   assert.ok(text.includes('No Service Offerings registered.'));
-  assert.ok(html.includes('value="https://&lt;your domain&gt;/.well-known/serviceOffering-&lt;name&gt;.jwt"'));
+  assert.ok(html.includes('value="https://&lt;your domain&gt;/.well-known/danube/&lt;org&gt;/&lt;folder&gt;/serviceOffering-&lt;name&gt;.jwt"'));
 });

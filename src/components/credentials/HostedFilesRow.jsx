@@ -2,12 +2,12 @@ import React from 'react';
 import { CheckCircle2, Clock, ExternalLink, FileText, Globe, RefreshCw, XCircle } from 'lucide-react';
 
 // Josep's "Hosted Files" row (b4290ec DidCredentialsView: compact pills, n/m live, Check hosting),
-// for the files of https://<domain>/.well-known/ (C7), with HEAD's rate-limited state (HTTP 429
+// for the files of the set's folder https://<domain>/.well-known/danube/<org>/<sub>/ (C7, OD2), with HEAD's rate-limited state (HTTP 429
 // from the SignerApp relay says nothing about the file). Presentational (P3a): the caller runs the
 // read-only checks (resolve relay) and passes their results.
 //
 // Props
-//   baseUrl                       https://<domain>/.well-known/ (trailing slash)
+//   baseUrl                       location.baseUrl: https://<domain>/.well-known/danube/<org>/<sub>/ (trailing slash)
 //   files: string[]               names to show (CREDENTIAL_FILES)
 //   hosting: { [name]: {status:'checking'|'found'|'missing'|'error'|'rate-limited', httpStatus?} }
 //   isChecking, onCheck()         "Check hosting"

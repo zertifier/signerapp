@@ -49,7 +49,7 @@ export default function CredentialInfoModal({ idKey, didWeb, issuerDid, onClose 
 }
 
 function credentialInfo(idKey, { didWeb, issuerDid }) {
-  const own = didWeb || 'did:web:<your domain> (load your certificate)';
+  const own = didWeb || 'did:web:<your domain>:.well-known:danube:<org>:<folder> (load your certificate)';
   const registry = {
     compliance: {
       name: 'Gaia-X Compliance Verifiable Credential (GXDCH)',
@@ -94,7 +94,7 @@ function credentialInfo(idKey, { didWeb, issuerDid }) {
         'Legal registration identifier (e.g. your verified VAT ID / CIF / NIF).',
         'Type of identifier (VAT ID, EORI, LEI code, etc.).',
         'The registry evidence the notary recorded.',
-        "Link to the participant's credential set (its id in your /.well-known/ folder)."
+        "Link to the participant's credential set (its id in your set's /.well-known/danube/<org>/<folder>/ folder)."
       ],
       signerTitle: 'The Gaia-X Registration Notary:',
       signerDid: issuerDid || 'the notary selected when the set is signed (its did:web)'

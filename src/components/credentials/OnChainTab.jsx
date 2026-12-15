@@ -8,14 +8,14 @@ import { CREDENTIAL_NAME, ENCRYPTION, CAPS, hashKeyOf } from '../../contracts/ga
 // from the credentials view. His registry stored a key, an "IPFS CID" and a hash marking; here
 // the key is always hashKey = 0x + SHA-256 of the exact published JWT bytes (computed below from
 // the JWT, never invented), the CID field takes a CID you type or the https URL of the file in
-// /.well-known/ (no generated CIDs), and the record is public and permanent, so registering needs
+// its set's folder /.well-known/danube/<org>/<sub>/ (OD2; no generated CIDs), and the record is public and permanent, so registering needs
 // a selected JWT and the tick. The transaction is the caller's (P3b: runTx with the F6 builder,
 // confirmed in the wallet); the list comes from the contract's events. Presentational (P3a).
 //
 // Props
 //   configured, chainId=100            the registry has an address in the server config
 //   credentials: [{ idKey, fileName, jwt, url }]      own published JWTs
-//   baseUrl                            https://<domain>/.well-known/ of the user's set (optional):
+//   baseUrl                            location.baseUrl of the user's set (optional):
 //                                      a published URL is accepted only on this origin or on the
 //                                      origin of the selected credential's url (D27: your own file)
 //   registered: [{ hashKey, ipfsCID, encryption, blockNumber, transactionHash }] | null
@@ -24,7 +24,8 @@ import { CREDENTIAL_NAME, ENCRYPTION, CAPS, hashKeyOf } from '../../contracts/ga
 //   onRegister({ hashKey, cid, encryption, fileName }), onDelete(hashKey)
 //   pending: 'register'|hashKey|null, txHash, error
 const CID_RE = /^(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,100})$/;
-const WELL_KNOWN_RE = /^https:\/\/[a-z0-9.-]+\/\.well-known\/[A-Za-z0-9._-]+$/;
+// https://<domain>/.well-known/danube/<org>/<sub>/<file> (OD2): a file of a credential set's folder.
+const WELL_KNOWN_RE = /^https:\/\/[a-z0-9.-]+\/\.well-known\/danube\/[a-z0-9_-]+\/[a-z0-9_-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 const byteLength = (text) => new TextEncoder().encode(text).length;
 const originOf = (url) => {
   try {
@@ -35,7 +36,7 @@ const originOf = (url) => {
   }
 };
 
-// A typed CID, or the https URL of a file in /.well-known/ on one of the user's own origins.
+// A typed CID, or the https URL of a file in a set's /.well-known/danube/<org>/<sub>/ folder on one of the user's own origins.
 function cidAccepted(text, ownOrigins) {
   if (CID_RE.test(text)) return true;
   if (!WELL_KNOWN_RE.test(text)) return false;
@@ -95,7 +96,7 @@ export default function OnChainTab({
               className="form-input"
               value={cid}
               onChange={(e) => setCid(e.target.value)}
-              placeholder="a CID you pinned yourself, or https://<domain>/.well-known/<file>"
+              placeholder="a CID you pinned yourself, or https://<domain>/.well-known/danube/<org>/<folder>/<file>"
               style={{ flex: 1, minWidth: '240px', fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}
             />
             {cred?.url && (
@@ -106,7 +107,7 @@ export default function OnChainTab({
             )}
           </div>
           {cidText !== '' && !cidOk && (
-            <span style={{ ...styles.hint, color: '#b91c1c' }}>Not a CID (Qm… or b…) nor an https URL in /.well-known/ of your own domain{ownOrigins.length ? ` (${ownOrigins.join(', ')})` : ''} (at most {CAPS.cidBytes} bytes).</span>
+            <span style={{ ...styles.hint, color: '#b91c1c' }}>Not a CID (Qm… or b…) nor an https URL in /.well-known/danube/&lt;org&gt;/&lt;folder&gt;/ of your own domain{ownOrigins.length ? ` (${ownOrigins.join(', ')})` : ''} (at most {CAPS.cidBytes} bytes).</span>
           )}
         </div>
 

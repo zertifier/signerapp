@@ -172,7 +172,7 @@ test('readPemRecord: his encrypted fullchain + DID decrypted; PLAIN as stored; e
   await chainKey.unlockBrowserSession(a.provider, a.wallet.address);
   const sig = a.wallet.signMessageSync('Hello Gaia-x');
   const pem = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n';
-  const did = 'did:web:zertifier.com';
+  const did = 'did:web:zertifier.com:.well-known:danube:zertifier:main';
   const enc = await readPemRecord({ pemData: b4.encryptAes256(pem, sig, null), encType: 'AES-256-GCM', did: b4.encryptAes256(did, sig, null) }, a.wallet.address);
   assert.deepEqual(enc, { encType: 'AES-256-GCM', empty: false, encrypted: true, readable: true, pemData: pem, did });
   const plain = await readPemRecord({ pemData: pem, encType: 'PLAIN', did }, a.wallet.address);
@@ -192,6 +192,12 @@ test('login auto-load: his certificate is loaded with its did:web domain only wh
   assert.equal(r.key, 'loaded');
   assert.equal(r.certificateLoaded, true);
   assert.deepEqual(loaded, [['PEM', 'acme.example']]);
+  // A credentials DID (OD2) also gives the folder; other DIDs keep the folder chosen before (null).
+  const withSub = [];
+  const set5 = { autoLoadFromChain: async () => ({ key: 'loaded', certificate: { pemData: 'PEM', did: 'did:web:acme.example:.well-known:danube:acme:5' } }) };
+  await autoLoadAtLogin({ owner: OWNER, vault: set5, hasCertificate: () => false, loadCertificate: (...args) => withSub.push(args) });
+  await autoLoadAtLogin({ owner: OWNER, vault, hasCertificate: () => false, loadCertificate: (...args) => withSub.push(args) });
+  assert.deepEqual(withSub, [['PEM', 'acme.example', '5'], ['PEM', 'acme.example', null]]);
   const kept = await autoLoadAtLogin({ owner: OWNER, vault, hasCertificate: () => true, loadCertificate: () => loaded.push('again') });
   assert.equal(kept.certificateLoaded, false);
   assert.equal(loaded.length, 1);

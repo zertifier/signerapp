@@ -1,17 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Clock, Database, ExternalLink, RefreshCw, Trash2, XCircle, AlertTriangle } from 'lucide-react';
+import { CREDENTIAL_SUB_MAX_INDEX, credentialSubIndex } from '../../services/crypto';
+import { credentialSetLocation } from '../../services/credentialSet';
 
 // Josep's "Credential to Generate" banner (b4290ec DidCredentialsView, sub-identifier selector,
-// on-chain fullchain.pem buttons, expiry 3/6/12, generated DID box) restored for the one set per
-// domain layout (J12, C5): the selector lists the domains of the certificate (SAN) instead of his
-// "main / 1-100 / custom" folders, and the DID is did:web:<domain> with its files in
-// https://<domain>/.well-known/. Presentational (P3a): every action is a callback of the caller
-// (P3b); changing the domain or the expiry never signs anything (I3, N-S3).
+// on-chain fullchain.pem buttons, expiry 3/6/12, generated DID box) on the OD2 layout (2026-12-15):
+// the set lives at https://<domain>/.well-known/danube/<org>/<sub>/ with DID
+// did:web:<domain>:.well-known:danube:<org>:<sub>. The domain is one of the certificate's (SAN) and
+// <org> is derived from it; next to it is his folder selector ("Credential #0 (main · default)",
+// "#1".."#100", "Custom (custom name...)") and its free-text input. Presentational (P3a): every
+// action is a callback of the caller (P3b); changing the domain, the folder or the expiry never
+// signs anything (I3, N-S3).
 //
 // Props
 //   domains: string[]            the certificate's domains (SAN), from the gaiax slice (certDomains)
 //   domain, onDomainChange(d)    the chosen domain (setDidDomain)
-//   didWeb, didJsonUrl           did:web:<domain> and https://<domain>/.well-known/did.json
+//   sub, onSubChange(s)          the chosen folder <sub> (credentialSubpath, setCredentialSubpath:
+//                                returns the new DID, or '' and changes nothing for a refused name)
+//   didWeb, didJsonUrl           the set's DID and its did.json URL (location.didJsonUrl)
 //   validityMonths, onValidityChange(m)   3 | 6 | 12 (applies the next time the set is signed)
 //   validity: {validFrom, validUntil, limitedBy?}|null   signed validity, or the preview
 //   validityNote: string|null    e.g. "published set; the expiry applies when you sign a new set"
@@ -21,12 +27,60 @@ import { CheckCircle2, Clock, Database, ExternalLink, RefreshCw, Trash2, XCircle
 //   pem: { stored:boolean, did?:string, state:'ready'|'not-configured'|'no-wallet'|'no-certificate',
 //          onSave(), onDelete(), isSaving, isDeleting } | null   D9 setPem (his encrypted record), C6
 //   children                     rendered below (e.g. <HostedFilesRow/>, notices)
+
+const CUSTOM = '__custom__';
+
+/** The folder URL of `domain` for the option text (the location's, never built by hand). */
+function folderOf(domain, sub) {
+  try {
+    return credentialSetLocation(domain, sub || 'main').baseUrl;
+  } catch {
+    return '';
+  }
+}
+
+/** His select's value for a folder: 'main', '1'..'100', or the custom entry. */
+function subSelectValue(sub) {
+  const index = credentialSubIndex(sub || 'main');
+  if (index === 0) return 'main';
+  return index === null ? CUSTOM : String(index);
+}
+
 export default function DomainSelector({
-  domains = [], domain, onDomainChange, didWeb, didJsonUrl,
+  domains = [], domain, onDomainChange, sub = 'main', onSubChange, didWeb, didJsonUrl,
   validityMonths = 6, onValidityChange, validity, validityNote,
   didHosting, onCheckDid, statusBanner, pem, children
 }) {
   const options = domains.length ? domains : (domain ? [domain] : []);
+  // X and www.X give the same <org>, so on a shared web root their sets share one folder (review).
+  const twin = domain ? (domain.startsWith('www.') ? domain.slice(4) : `www.${domain}`) : '';
+  const sharedFolder = twin && options.includes(twin) ? folderOf(domain, sub || 'main') : '';
+  const folder = sub || 'main';
+  // What is being typed in the name box: a draft, applied only on Enter or when the box loses focus
+  // (a folder change is a DID change, and drops a set signed for the old one), never per keystroke.
+  const [draft, setDraft] = useState(null);
+  // "Custom" picked while the folder is not a custom name yet: the box waits for a name, and the
+  // folder stays as it is until one is applied.
+  const [customOpen, setCustomOpen] = useState(false);
+  const typed = draft === null ? (customOpen ? '' : folder) : draft;
+  const pickFolder = (value) => {
+    setDraft(null);
+    if (value === CUSTOM) {
+      // His custom entry keeps a custom name already chosen; otherwise it waits for one.
+      setCustomOpen(subSelectValue(folder) !== CUSTOM);
+    } else {
+      setCustomOpen(false);
+      onSubChange?.(value);
+    }
+  };
+  const typeFolder = (raw) => setDraft(String(raw).toLowerCase().replace(/[^a-z0-9_-]/g, ''));
+  // Applies the typed name ('0' is main); an empty box or the same folder changes nothing.
+  const applyFolder = () => {
+    const value = draft === '0' ? 'main' : draft;
+    setDraft(null);
+    setCustomOpen(false);
+    if (value && value !== folder) onSubChange?.(value);
+  };
   return (
     <div className="glass-panel max-sm:!p-4" style={styles.banner}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -50,14 +104,54 @@ export default function DomainSelector({
           value={domain || ''}
           disabled={options.length < 2 || !onDomainChange}
           onChange={(e) => onDomainChange?.(e.target.value)}
-          title="The certificate names these domains: the DID and the files use the one chosen here (one credential set per domain)"
+          title="The certificate names these domains: the DID and the files use the one chosen here"
           style={{ flex: '1 1 260px', minWidth: '200px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
         >
           {options.length === 0 && <option value="">No domain: load a certificate first</option>}
           {options.map(name => (
-            <option key={name} value={name}>{`${name} · https://${name}/.well-known/`}</option>
+            <option key={name} value={name}>{folderOf(name, folder) ? `${name} · ${folderOf(name, folder)}` : name}</option>
           ))}
         </select>
+
+        {/* His sub-identifier: the folder <sub> of https://<domain>/.well-known/danube/<org>/<sub>/ */}
+        <select
+          id="credential-set-folder"
+          aria-label="Credential folder"
+          className="form-select max-lg:!h-auto max-lg:!py-2 max-lg:!leading-normal max-sm:!min-w-0"
+          value={customOpen ? CUSTOM : subSelectValue(folder)}
+          disabled={!onSubChange}
+          onChange={(e) => pickFolder(e.target.value)}
+          title="The folder of this credential set under /.well-known/danube/<org>/: main (index 0), 1 to 100, or a custom name"
+          style={{ flex: '1 1 200px', minWidth: '180px', height: '40px', fontSize: '0.86rem' }}
+        >
+          <option value="main">Credential #0 (main · default)</option>
+          {Array.from({ length: CREDENTIAL_SUB_MAX_INDEX }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={String(n)}>
+              Credential #{n}
+            </option>
+          ))}
+          <option value={CUSTOM}>✏️ Custom (custom name...)</option>
+        </select>
+
+        <input
+          type="text"
+          aria-label="Credential folder name"
+          className="form-input max-sm:!min-w-0"
+          value={typed}
+          disabled={!onSubChange}
+          maxLength={32}
+          onChange={(e) => typeFolder(e.target.value)}
+          onBlur={applyFolder}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              applyFolder();
+            }
+          }}
+          placeholder="main (index 0) or index/name (e.g. 1, 2...)"
+          title="Folder name: lower-case letters, digits, '_' and '-' (up to 32); 0 is main. Applied on Enter or when you leave the box"
+          style={{ flex: '1 1 180px', minWidth: '160px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
+        />
 
         {/* Expiry / Validity Selector (3, 6, 12 months) */}
         <div className="max-lg:!h-auto max-lg:flex-wrap max-sm:!min-w-0 max-sm:!w-full" style={styles.expiryBox}>
@@ -94,6 +188,16 @@ export default function DomainSelector({
           </div>
         </div>
       </div>
+
+      {sharedFolder && (
+        <div role="note" style={{ fontSize: '0.78rem', color: '#b45309', display: 'flex', gap: '0.4rem', alignItems: 'flex-start', overflowWrap: 'anywhere' }}>
+          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>
+            {domain} and {twin} use the same folder ({sharedFolder.replace(`https://${domain}`, '')}). If both serve the same web root,
+            publishing a set for one overwrites the other&apos;s: choose another folder for one of them, or publish only one.
+          </span>
+        </div>
+      )}
 
       {didWeb && (
         <div className="max-sm:!px-3" style={styles.didBox}>
@@ -189,7 +293,7 @@ function PemButtons({ pem }) {
     'not-configured': 'CredentialsStorage contract not configured on this server',
     'no-wallet': 'Connect a wallet on Gnosis to write on-chain',
     'no-certificate': 'Load your certificate first',
-    'legacy': 'Only your own did:web:<domain> is stored: the legacy set is read-only'
+    'legacy': 'Only your own did:web:<domain>:.well-known:danube:<org>:<sub> is stored: the legacy set is read-only'
   }[pem.state];
   const canSave = pem.state === 'ready' && !pem.isSaving && Boolean(pem.onSave);
   return (

@@ -1,13 +1,21 @@
-// Builds, checks and exports one Gaia-X Danube credential set:
-//   https://<domain>/.well-known/  with DID did:web:<domain> (one set per domain, a renewal replaces it)
+// Builds, checks and exports one Gaia-X Danube credential set (OD2, 2026-12-15):
+//   https://<domain>/.well-known/danube/<org>/<sub>/  with DID did:web:<domain>:.well-known:danube:<org>:<sub>
+//   (<org> derived from the domain, extractOrgSlugFromDomain; <sub> 'main', '1'..'100' or a custom
+//   name, normalizeCredentialSub; a renewal of the same <sub> replaces that folder's set)
 //   did.json, cert.pem, legalPerson.jwt, termsAndConditions.jwt,
 //   legalRegistrationNumber.jwt (the notary's JWT, byte for byte), verifiablePresentation.jwt,
-//   and compliance.jwt once a Clearing House issued it.
+//   and compliance.jwt once a Clearing House issued it; extra files (serviceOffering-<slug>.jwt,
+//   .vp.jwt, .compliance.jwt, adhesion-<space>.jwt) live in the same folder.
+// Every URL and id of a set comes from its location object (credentialSetLocation, locationFromDid,
+// locationFromBaseUrl): no other module joins '/.well-known/' and a file name itself.
 // Only credentials issued by our own DID are ever signed here. Sets in the legacy layout
 // https://<domain>/credentials/<n>/ (did:web:<domain>:credentials:<n>) are read and verified only.
 import forge from 'node-forge';
 import {
   buildDidWeb,
+  normalizeDomain,
+  normalizeCredentialSub,
+  extractOrgSlugFromDomain,
   parseCredentialsDid,
   parseLegacyCredentialsDid,
   createVcJwt,
@@ -32,7 +40,7 @@ export const CREDENTIAL_FILES = [
   'verifiablePresentation.jwt'
 ];
 
-// File name of each credential in https://<domain>/.well-known/: the ids inside the credentials
+// File name of each credential in the set's folder (location.baseUrl): the ids inside the credentials
 // point at these names, so downloads must use them too.
 export const HOSTED_FILE_NAMES = {
   lp: 'legalPerson.jwt',
@@ -42,10 +50,13 @@ export const HOSTED_FILE_NAMES = {
   compliance: 'compliance.jwt'
 };
 
-function locationOf(did, domain, baseUrl, legacy) {
+function locationOf(did, domain, baseUrl, legacy, org = null, sub = null) {
   return {
     did,
     domain,
+    // <org> and <sub> of .well-known/danube/<org>/<sub>/ (null for a legacy set).
+    org,
+    sub,
     legacy,
     baseUrl,
     kid: `${did}#X509-JWK`,
@@ -58,12 +69,22 @@ function locationOf(did, domain, baseUrl, legacy) {
   };
 }
 
-/** Every DID, URL and id of the set at https://<domain>/.well-known/ (DID did:web:<domain>). */
-export function credentialSetLocation(domain) {
-  const did = buildDidWeb(domain);
-  if (!did) throw new Error(`Cannot build a DID: need the certificate's domain (got "${domain}")`);
+/**
+ * Every DID, URL and id of the set at https://<domain>/.well-known/danube/<org>/<sub>/
+ * (DID did:web:<domain>:.well-known:danube:<org>:<sub>). <org> is derived from the domain; <sub> is
+ * 'main' by default ('0' -> 'main'), '1'..'100' or a custom name [a-z0-9_-]{1,32}. Throws on a
+ * domain that is not a DNS name or a refused sub.
+ * @returns {{ did, domain, org, sub, legacy: false, baseUrl, kid, didJsonUrl, presentationUrl, notaryVcId, notarySubjectId, complianceVcId }}
+ */
+export function credentialSetLocation(domain, sub = 'main') {
+  const host = normalizeDomain(domain);
+  if (!host) throw new Error(`Cannot build a DID: need the certificate's domain (got "${domain ?? ''}")`);
+  const leaf = normalizeCredentialSub(sub);
+  if (!leaf) throw new Error(`Credential folder refused: ${JSON.stringify(String(sub))} (main, 1 to 100, or a name of up to 32 characters a-z, 0-9, '_', '-')`);
+  const did = buildDidWeb(host, leaf);
   const parsed = parseCredentialsDid(did);
-  return locationOf(did, parsed.domain, `https://${parsed.domain}/.well-known/`, false);
+  if (!parsed) throw new Error(`Cannot build a DID for "${host}" and "${leaf}"`);
+  return locationOf(did, parsed.domain, `https://${parsed.domain}/.well-known/danube/${parsed.org}/${parsed.sub}/`, false, parsed.org, parsed.sub);
 }
 
 /** The same for a legacy set at https://<domain>/credentials/<n>/: for reading and verifying only. */
@@ -74,20 +95,37 @@ export function legacyCredentialSetLocation(domain, n) {
   return locationOf(did, parsed.domain, `https://${parsed.domain}/credentials/${parsed.n}/`, true);
 }
 
-/** The location of a set's DID: did:web:<domain>, or the legacy did:web:<domain>:credentials:<n>. */
+/**
+ * The location of a set's DID: did:web:<domain>:.well-known:danube:<org>:<sub>, or the legacy
+ * did:web:<domain>:credentials:<n> (read-only).
+ */
 export function locationFromDid(did) {
   const own = parseCredentialsDid(did);
-  if (own) return credentialSetLocation(own.domain);
+  if (own) return credentialSetLocation(own.domain, own.sub);
   const legacy = parseLegacyCredentialsDid(did);
   if (legacy) return legacyCredentialSetLocation(legacy.domain, legacy.n);
-  throw new Error(`Not a credential set DID (did:web:<domain>, or did:web:<domain>:credentials:<n> for an older set): ${did || '(empty)'}`);
+  throw new Error(`Not a credential set DID (did:web:<domain>:.well-known:danube:<org>:<sub>, or did:web:<domain>:credentials:<n> for an older set): ${did || '(empty)'}`);
 }
 
-/** The location of a published set's base URL: https://<domain>/.well-known/ or https://<domain>/credentials/<n>/. */
+/**
+ * The location of a published set's base URL: https://<domain>/.well-known/danube/<org>/<sub>/,
+ * or the legacy https://<domain>/credentials/<n>/ (trailing slash optional). <org> must be the
+ * one derived from <domain> and <sub> must be in its normal form ('main', not '0'): any other URL
+ * is refused, so a set is only ever read from the folder its DID names.
+ */
 export function locationFromBaseUrl(baseUrl) {
   const url = String(baseUrl || '');
-  const own = /^https:\/\/([^/]+)\/\.well-known\/?$/.exec(url);
-  if (own && parseCredentialsDid(`did:web:${own[1]}`)) return credentialSetLocation(own[1]);
+  const own = /^https:\/\/([^/?#]+)\/\.well-known\/danube\/([^/?#]+)\/([^/?#]+)\/?$/.exec(url);
+  if (own) {
+    const [, domain, org, sub] = own;
+    const host = normalizeDomain(domain);
+    if (host !== domain) throw new Error(`Not the URL of a credential set: ${domain} is not a lower-case DNS name`);
+    const wantedOrg = extractOrgSlugFromDomain(host);
+    if (org !== wantedOrg) throw new Error(`Not the URL of a credential set: the folder of ${host} is danube/${wantedOrg}/, not danube/${org}/`);
+    const parsed = parseCredentialsDid(`did:web:${host}:.well-known:danube:${org}:${sub}`);
+    if (!parsed) throw new Error(`Not the URL of a credential set: "${sub}" is not a credential folder (main, 1 to 100, or a name a-z, 0-9, '_', '-')`);
+    return credentialSetLocation(parsed.domain, parsed.sub);
+  }
   const legacy = /^https:\/\/([^/]+)\/credentials\/([1-9][0-9]*)\/?$/.exec(url);
   if (legacy && parseLegacyCredentialsDid(`did:web:${legacy[1]}:credentials:${legacy[2]}`)) {
     return legacyCredentialSetLocation(legacy[1], legacy[2]);
@@ -95,11 +133,33 @@ export function locationFromBaseUrl(baseUrl) {
   throw new Error(`Not the URL of a credential set: ${url || '(empty)'}`);
 }
 
+// A file name of a set's folder: one path segment, no traversal.
+const FOLDER_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
+
+/** https URL of `name` in the set's folder (location.baseUrl + name); the name must be one plain file name. */
+export function credentialFileUrl(location, name) {
+  if (!location?.baseUrl) throw new Error('No credential set location');
+  if (typeof name !== 'string' || !FOLDER_FILE_NAME.test(name) || name.includes('..')) throw new Error(`Not a file name of the set: ${JSON.stringify(name)}`);
+  return `${location.baseUrl}${name}`;
+}
+
 const refuseLegacy = (location, what) => {
   if (location?.legacy || !parseCredentialsDid(location?.did)) {
-    throw new Error(`${location?.did || 'This DID'} is not did:web:<domain>: sets in the legacy credentials/<n> layout are read-only, nothing is ${what} for them`);
+    throw new Error(`${location?.did || 'This DID'} is not did:web:<domain>:.well-known:danube:<org>:<sub>: sets in the legacy credentials/<n> layout are read-only, nothing is ${what} for them`);
   }
 };
+
+// The signable location named by `location` (re-derived from its DID, never trusted as given), or
+// by `domain` and `sub`.
+function ownLocation({ location, domain, sub } = {}) {
+  if (location) {
+    const loc = locationFromDid(location.did);
+    refuseLegacy(loc, 'signed');
+    if (location.baseUrl !== undefined && location.baseUrl !== loc.baseUrl) throw new Error(`The location of ${loc.did} is ${loc.baseUrl}, not ${location.baseUrl}`);
+    return loc;
+  }
+  return credentialSetLocation(domain, sub);
+}
 
 /** Decodes a compact JWS; header and payload are read as UTF-8 JSON. */
 export function decodeJwt(jwt) {
@@ -598,12 +658,13 @@ export function publishInstructions({ did, baseUrl, validFrom, validUntil, limit
   return `Gaia-X credential set for ${did}
 
 Publish these files at ${baseUrl}
-(the web root's .well-known folder; did:web reads ${baseUrl}did.json):
+(a folder inside the web root's .well-known folder; did:web reads ${baseUrl}did.json):
 
   ${hosted.join('\n  ')}
 
-They replace the set published there before (one set per domain). Leave
-the rest of .well-known alone (acme-challenge/ renews the SSL certificate).
+They replace the set published in that folder before. Leave the rest of
+.well-known alone (acme-challenge/ renews the SSL certificate, other
+folders hold your other credential sets).
 Serve them over HTTPS with Access-Control-Allow-Origin: * and these types:
   did.json  application/json
   *.jwt     application/jwt
@@ -628,7 +689,7 @@ the .jwt files are the credentials. They need not be published.
  * plus compliance.jwt when a Clearing House issued one for this set (its signature was checked with
  * checkComplianceCredential when it was received; here its issuer, id, dates and digests are re-checked
  * against these very JWTs, so a compliance credential of an earlier signing is never exported).
- * extraFiles (F1): further files published in the same /.well-known/ folder (service offerings,
+ * extraFiles (F1): further files published in the set's folder (service offerings,
  * adhesion credentials), as { name, text }; names must match EXTRA_FILE_NAME and must not replace a
  * file of the set; see checkExtraFiles.
  * @param {{ did, didDocument, certPem, jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation, compliance? }, clearingHouses?, now?, extraFiles?: Array<{name: string, text: string}> }} set
@@ -682,7 +743,7 @@ export function credentialSetFiles({ did, didDocument, certPem, jwts, clearingHo
 // Builders return unsigned payloads; they are signed with createVcJwtWith (certificate key only).
 
 /**
- * Names allowed for extra files in /.well-known/: the service offering files of D18
+ * Names allowed for extra files in the set's folder: the service offering files of D18
  * (serviceOffering-<slug>.jwt|.vp.jwt|.compliance.jwt, the only capital letter allowed), or the
  * lowercase rule of §3.4 for the rest (adhesion-<space>.jwt, approval-<space>-<id>.jwt, ...).
  */
@@ -756,7 +817,7 @@ export function checkExtraFiles(extraFiles, { location, taken = [] }) {
     const { header, payload, parts } = decoded;
     const issuer = issuerOf(payload);
     if (String(header.iss || '').startsWith('did:pkh:') || String(issuer || '').startsWith('did:pkh:')) {
-      throw new Error(`Extra file ${name} is a did:pkh (web3) credential: those are not published in /.well-known/`);
+      throw new Error(`Extra file ${name} is a did:pkh (web3) credential: those are not published in .well-known/`);
     }
     // Synchronous (credentialSetFiles is): the signature is not verified here, but an unsigned or
     // truncated one is refused. Own JWTs come from createVcJwtWith (verified after signing);
@@ -822,7 +883,7 @@ export function serviceOfferingSlug(name) {
   return slug;
 }
 
-/** File names of a service offering in /.well-known/. */
+/** File names of a service offering in the set's folder. */
 export function serviceOfferingFiles(slug) {
   requireSlug(slug);
   return {
@@ -875,8 +936,9 @@ function standardConformities(given) {
 }
 
 /**
- * Danube 2.5.0 gx:ServiceOffering VC payload (D18), issued by did:web:<domain>, id
- * https://<domain>/.well-known/serviceOffering-<slug>.jwt.
+ * Danube 2.5.0 gx:ServiceOffering VC payload (D18), issued by the set's DID, id
+ * <location.baseUrl>serviceOffering-<slug>.jwt. The set is `location` (a location object, re-derived
+ * from its DID) or `domain` and `sub` (default 'main').
  * form: { name, description, keywords?: string[], location?: country code, dataSpace?: name,
  *   endpointURL?, standardConformity?: { title, reference: https URL, publisher? } (required with
  *   endpointURL), dataAccountExport?: { requestType, accessType, formatType } | Array<...> }
@@ -887,8 +949,8 @@ function standardConformities(given) {
  * (dcterms:title, gx:standardReference IRI); gx:url, gx:endpointURL and gx:standardReference are
  * IRIs (sh:nodeKind sh:IRI), so they are written as { id } (as HEAD's gx:registrationNumber).
  */
-export function buildServiceOfferingVc({ domain, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil }) {
-  const location = credentialSetLocation(domain);
+export function buildServiceOfferingVc({ location: given, domain, sub, slug, form, providedById, tcUrl, tcHash, policies, validFrom, validUntil }) {
+  const location = ownLocation({ location: given, domain, sub });
   const files = serviceOfferingFiles(slug);
   const id = `${location.baseUrl}${files.vc}`;
   const name = str(form?.name);
@@ -943,11 +1005,11 @@ const envelope = (jwt) => ({ '@context': 'https://www.w3.org/ns/credentials/v2',
 
 /**
  * VP enveloping the published LP/T&C/LRN JWTs byte for byte and the service offering JWT (D18).
- * publishedJwts: { legalPerson, termsAndConditions, legalRegistrationNumber } as published in
- * /.well-known/. validFrom is the offering's; validUntil the earliest end of the four credentials.
+ * publishedJwts: { legalPerson, termsAndConditions, legalRegistrationNumber } as published in the
+ * set's folder (`location`, or `domain` and `sub`). validFrom is the offering's; validUntil the earliest end of the four credentials.
  */
-export function buildServiceOfferingVp({ domain, slug, publishedJwts, soJwt }) {
-  const location = credentialSetLocation(domain);
+export function buildServiceOfferingVp({ location: given, domain, sub, slug, publishedJwts, soJwt }) {
+  const location = ownLocation({ location: given, domain, sub });
   const files = serviceOfferingFiles(slug);
   const own = {};
   for (const name of ['legalPerson', 'termsAndConditions']) {
@@ -992,7 +1054,7 @@ export function adhesionFile(space) {
 }
 
 /**
- * The wallet's signed adhesion credentials as /.well-known/ files (D16): { [space]: jwt } →
+ * The wallet's signed adhesion credentials as files of the set's folder (D16): { [space]: jwt } →
  * [{ name: 'adhesion-<space>.jwt', text }], so that the URL each one names as its id (and that the
  * Authority's approval cites as gx:associatedAdhesionContractVcId) is served with the set. Only
  * those issued by `did` with exactly that id are kept: an adhesion of another certificate or
@@ -1062,15 +1124,15 @@ function absoluteAgreementUrl(url, origin) {
 const spaceName = (space, given) => str(given) || space.toUpperCase();
 
 /**
- * His gx:DataSpaceAdhesionContract (D16): issued by did:web:<domain>, id
- * https://<domain>/.well-known/adhesion-<space>.jwt. "proposed type — not in the Gaia-X ontology".
+ * His gx:DataSpaceAdhesionContract (D16): issued by the set's DID, id
+ * <location.baseUrl>adhesion-<space>.jwt (the set: `location`, or `domain` and `sub`). "proposed type — not in the Gaia-X ontology".
  * agreement: { url, sha256, title } from src/generated/agreements.json (F7); a same-origin path
  * ('/agreements/...') is made absolute against `origin` (default: this page's https origin), since
  * the signed VC is read where a relative IRI resolves to nothing (Gnosis event logs, D14).
  * form: { spaceName?, walletAddress? (the applicant's 0x address), orgName? }; now: signing time.
  */
-export function buildAdhesionVc({ domain, space, agreement, form, did, now = new Date(), origin = globalThis.location?.origin }) {
-  const location = credentialSetLocation(domain);
+export function buildAdhesionVc({ location: given, domain, sub, space, agreement, form, did, now = new Date(), origin = globalThis.location?.origin }) {
+  const location = ownLocation({ location: given, domain, sub });
   if (did !== undefined && did !== location.did) throw new Error(`The adhesion is signed as ${location.did}, not ${did}`);
   const file = adhesionFile(space);
   const sha = String(agreement?.sha256 || '').toLowerCase();
@@ -1105,16 +1167,18 @@ export function buildAdhesionVc({ domain, space, agreement, form, did, now = new
 const DECISIONS = ['Approved', 'Rejected', 'Removed'];
 
 /**
- * His gx:DataSpaceGovernanceApproval (D14, D16), issued by the Authority's did:web and signed with
+ * His gx:DataSpaceGovernanceApproval (D14, D16), issued by the Authority's credentials DID
+ * (did:web:<domain>:.well-known:danube:<org>:<sub>), id in the Authority's set folder, signed with
  * the Authority's own certificate key. adhesionSha256 = SHA-256 (hex) of the applicant's adhesion
  * JWT bytes as emitted on-chain. decision: 'Approved' | 'Rejected' | 'Removed'.
  */
 export function buildApprovalVc({ authorityDid, space, requestId, applicantDid, adhesionSha256, decision, spaceDisplayName, now = new Date() }) {
   const authority = parseCredentialsDid(authorityDid);
-  if (!authority) throw new Error(`The Authority must sign as did:web:<domain>, not ${authorityDid || '(none)'}`);
-  const location = credentialSetLocation(authority.domain);
+  if (!authority) throw new Error(`The Authority must sign as did:web:<domain>:.well-known:danube:<org>:<sub>, not ${authorityDid || '(none)'}`);
+  const location = credentialSetLocation(authority.domain, authority.sub);
   const applicant = parseCredentialsDid(applicantDid);
-  if (!applicant) throw new Error(`The applicant must be a did:web:<domain>, not ${applicantDid || '(none)'}`);
+  if (!applicant) throw new Error(`The applicant must be a did:web:<domain>:.well-known:danube:<org>:<sub>, not ${applicantDid || '(none)'}`);
+  const applicantLocation = credentialSetLocation(applicant.domain, applicant.sub);
   if (!DECISIONS.includes(decision)) throw new Error(`Decision must be one of ${DECISIONS.join(', ')}`);
   const sha = String(adhesionSha256 || '').toLowerCase();
   if (!SHA256_HEX.test(sha)) throw new Error('The adhesion hash must be a SHA-256 (hex)');
@@ -1128,10 +1192,10 @@ export function buildApprovalVc({ authorityDid, space, requestId, applicantDid, 
     validFrom: isoSeconds(now.getTime()),
     credentialSubject: {
       id: `${id}#cs`,
-      'gx:participantDid': buildDidWeb(applicant.domain),
+      'gx:participantDid': applicantLocation.did,
       'gx:adheresTo': spaceName(space, spaceDisplayName),
       'gx:dataSpaceId': space,
-      'gx:associatedAdhesionContractVcId': `${credentialSetLocation(applicant.domain).baseUrl}${adhesionFile(space)}`,
+      'gx:associatedAdhesionContractVcId': credentialFileUrl(applicantLocation, adhesionFile(space)),
       'gx:adhesionContractHash': sha,
       'gx:requestId': requireRequestId(requestId),
       'gx:approvalStatus': decision

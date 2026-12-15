@@ -21,7 +21,7 @@ import { newDraft as emptyDraft } from '../context/slices/serviceOffering';
 //   (I2), with the SHA-256 of a terms and conditions file the user picks, computed here;
 // - the data-space approval gate reads the on-chain registry (N-SO1) once it is configured;
 // - "Submit to Clearing House" sends the offering's VP through HEAD's relay after a consent (N-SO3);
-// - the files go to /.well-known/ with the set: ZIP download, or PublishModal when the server
+// - the files go to the set's folder /.well-known/danube/<org>/<sub>/ (OD2) with the set: ZIP download, or PublishModal when the server
 //   allows publishing (his FTP modal, D20);
 // - the Ocean Enterprise modal is a publishing sheet for the portal plus a real listing check
 //   (D19, N-SO2): nothing is published from here and nothing is shown as listed without a DDO.
@@ -378,7 +378,7 @@ export default function ServiceOfferingView() {
 
   const draftVc = isInspectionOpen && selectedOffering && !selectedOffering.signed ? so.draftVcOf(selectedOffering) : null;
   const identifierValue = so.vcIdOf(isEditing ? editingId : so.slugFor(formData.name))
-    || `https://<your domain>/.well-known/serviceOffering-${(isEditing ? editingId : so.slugFor(formData.name)) || '<name>'}.jwt`;
+    || `https://<your domain>/.well-known/danube/<org>/<folder>/serviceOffering-${(isEditing ? editingId : so.slugFor(formData.name)) || '<name>'}.jwt`;
 
   return (
     <div style={styles.container}>
@@ -780,7 +780,7 @@ export default function ServiceOfferingView() {
                     className="form-input"
                     readOnly
                     style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                    title="The credential's id: its file in your domain's /.well-known/ folder, named after the service"
+                    title="The credential's id: its file in your credential set's folder (/.well-known/danube/<org>/<folder>/), named after the service"
                   />
                 </div>
 
@@ -1264,7 +1264,7 @@ export default function ServiceOfferingView() {
 
                 {selectedOffering.signed && (
                   <div className="max-md:[overflow-wrap:anywhere]" style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5 }}>
-                    Files for <code>{so.location?.baseUrl || '/.well-known/'}</code>: <code>serviceOffering-{selectedOffering.slug}.jwt</code>,{' '}
+                    Files for <code>{so.location?.baseUrl || '/.well-known/danube/<org>/<folder>/'}</code>: <code>serviceOffering-{selectedOffering.slug}.jwt</code>,{' '}
                     <code>serviceOffering-{selectedOffering.slug}.vp.jwt</code>
                     {selectedOffering.compliant ? <>, <code>serviceOffering-{selectedOffering.slug}.compliance.jwt</code> (Clearing House answer, verified)</> : ' (no compliance credential yet)'}.
                   </div>
@@ -1295,7 +1295,7 @@ export default function ServiceOfferingView() {
                           <CheckCircle2 size={18} style={{ color: 'var(--color-success-text)' }} />
                           <span>Signed</span>
                         </div>
-                        <button onClick={handleDownloadZip} className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.8rem', height: 'auto' }} title="Your set's files with this wallet's signed offerings, for your domain's /.well-known/ folder">
+                        <button onClick={handleDownloadZip} className="btn-secondary" style={{ padding: '0.5rem 1rem', fontSize: '0.8rem', height: 'auto' }} title="Your set's files with this wallet's signed offerings, for your set's /.well-known/danube/<org>/<folder>/ folder">
                           <Download size={14} />
                           <span>Download (.zip)</span>
                         </button>

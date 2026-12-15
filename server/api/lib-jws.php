@@ -14,10 +14,16 @@
  *     no wildcard), and the jti not seen in the last 10 minutes. RSA is refused (501): there is
  *     no tested RSA-PSS path here (flag J22).
  *  2. publish_validate_request() and check_publish_did_json(): the request fields (protocol, host,
- *     port, user, password, remote root, files) and did.json (id did:web:<host>, key = leaf key).
+ *     port, user, password, remote root, files) and did.json (id
+ *     did:web:<host>:.well-known:danube:<org>:<sub>, key = leaf key; OD2). The set's folder
+ *     <org>/<sub> comes only from that id: <org> is recomputed here from the host
+ *     (publish_org_slug(), the app's extractOrgSlugFromDomain) and <sub> must be canonical
+ *     (publish_sub_ok(): main, 1..100 or a name of 1 to 32 characters [a-z0-9_-]). did.json is in
+ *     every request and its sha256 is in the signed authorisation, so the folder is authorised too.
  *  3. publish_curl_options() and publish_upload(): FTPS (explicit on 21 or implicit on 990, TLS
  *     mandatory, certificate verified against the host name) or SFTP (host key SHA-256 pinned),
- *     connected to the vetted address only, fixed file names into <remoteRoot>/.well-known/.
+ *     connected to the vetted address only, fixed file names into
+ *     <remoteRoot>/.well-known/danube/<org>/<sub>/ (missing folders are created).
  *
  * The password lives in PHP memory for one request only: it is never logged, echoed or written
  * anywhere, and curl's own error text never reaches the answer (fixed strings, I12).
@@ -51,7 +57,7 @@ const PUBLISH_MAX_FILES = 16;
 const PUBLISH_MAX_FILE_BYTES = 256 * 1024;
 const PUBLISH_PROTOCOLS = ['ftps-explicit' => 21, 'ftps-implicit' => 990, 'sftp' => 22];
 
-// The files of a credential set in /.well-known/ (signerapp/src/services/credentialSet.js:
+// The files of a credential set in /.well-known/danube/<org>/<sub>/ (signerapp/src/services/credentialSet.js:
 // CREDENTIAL_FILES and compliance.jwt), a service offering's three files and an adhesion VC.
 const PUBLISH_FIXED_FILES = [
     'did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt',
@@ -63,6 +69,45 @@ const PUBLISH_PATTERN_FILES = [
 ];
 
 const PUBLISH_HOST_RE = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/';
+
+// A credential set's folder name <sub> (OD2), as normalizeCredentialSub() of
+// signerapp/src/services/crypto.js writes it: 'main', '1'..'100' or a custom name.
+const PUBLISH_SUB_RE = '/^[a-z0-9_-]{1,32}$/D';
+
+/**
+ * The organisation folder <org> of a host's credential sets: the same rule as
+ * extractOrgSlugFromDomain() in signerapp/src/services/crypto.js (Josep's): the second-to-last DNS
+ * label, without a leading www., lowercased, only [a-z0-9_-]; 'org' when nothing is left.
+ * zertifier.com -> zertifier, www.empower-x.io -> empower-x.
+ */
+function publish_org_slug(string $domain): string {
+    if ($domain === '') {
+        return 'org';
+    }
+    $clean = (string)preg_replace('#^https?://#i', '', $domain);
+    $clean = (string)preg_replace('#[/:?\#].*$#s', '', $clean);
+    $clean = trim((string)preg_replace('/^www\./i', '', $clean));
+    $labels = array_values(array_filter(explode('.', $clean), static fn(string $l): bool => $l !== ''));
+    $raw = count($labels) >= 2 ? $labels[count($labels) - 2] : ($labels[0] ?? 'org');
+    $slug = (string)preg_replace('/[^a-z0-9_-]/', '', strtolower($raw));
+    return $slug !== '' ? $slug : 'org';
+}
+
+/**
+ * Is $sub a credential folder name in canonical form ('main', '1'..'100' or [a-z0-9_-]{1,32})?
+ * '0' is not: the app writes it as 'main'. No '.', '..', '/', empty or encoded segment can pass.
+ */
+function publish_sub_ok(mixed $sub): bool {
+    return is_string($sub) && $sub !== '0' && preg_match(PUBLISH_SUB_RE, $sub) === 1;
+}
+
+/** The folder {org, sub} of a set on $host, or null when $folder is not that host's valid folder. */
+function publish_folder(string $host, mixed $folder): ?array {
+    if (!is_array($folder) || ($folder['org'] ?? null) !== publish_org_slug($host) || !publish_sub_ok($folder['sub'] ?? null)) {
+        return null;
+    }
+    return ['org' => $folder['org'], 'sub' => $folder['sub']];
+}
 
 /** Is $name one of the file names that may be published? */
 function publish_file_allowed(string $name): bool {
@@ -378,14 +423,25 @@ function verify_publish_authz(string $jws, string $audience, array $fileHashes, 
     return ['host' => $host, 'jti' => $jti, 'leafJwk' => $leafJwk];
 }
 
-/** did.json of the upload: id did:web:<host> and its key(s) = the certificate's key. */
-function check_publish_did_json(string $didJson, string $host, array $leafJwk): void {
+/**
+ * did.json of the upload: id did:web:<host>:.well-known:danube:<org>:<sub> (OD2) with <org> =
+ * publish_org_slug(<host>) and a canonical <sub>, and its key(s) = the certificate's key.
+ * Returns the set's folder {org, sub}: the upload goes to <remoteRoot>/.well-known/danube/<org>/<sub>/.
+ * The withdrawn did:web:<host> layout and the read-only legacy did:web:<host>:credentials:<n> are refused.
+ *
+ * @return array{org:string, sub:string}
+ */
+function check_publish_did_json(string $didJson, string $host, array $leafJwk): array {
     $doc = json_decode($didJson, true, 16);
     if (!is_array($doc) || array_is_list($doc)) {
         throw new PublishError('did.json is not a JSON object');
     }
-    if (($doc['id'] ?? null) !== "did:web:$host") {
-        throw new PublishError("did.json id is not did:web:$host", 403);
+    $org = publish_org_slug($host);
+    $prefix = "did:web:$host:.well-known:danube:$org:";
+    $id = $doc['id'] ?? null;
+    $sub = is_string($id) && str_starts_with($id, $prefix) ? substr($id, strlen($prefix)) : null;
+    if (!publish_sub_ok($sub)) {
+        throw new PublishError("did.json id is not did:web:$host:.well-known:danube:$org:<folder> (folder: main, 1 to 100 or a name of 1 to 32 characters a-z 0-9 _ -)", 403);
     }
     $vms = $doc['verificationMethod'] ?? null;
     if (!is_array($vms) || $vms === [] || !array_is_list($vms)) {
@@ -396,6 +452,7 @@ function check_publish_did_json(string $didJson, string $host, array $leafJwk): 
             throw new PublishError('did.json holds another key than the certificate', 403);
         }
     }
+    return ['org' => $org, 'sub' => $sub];
 }
 
 /**
@@ -488,10 +545,23 @@ function publish_sftp_supported(): bool {
     return in_array('sftp', curl_version()['protocols'] ?? [], true) && defined('CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256');
 }
 
-/** The URL of <remoteRoot>/.well-known/<name> on the host, for curl. */
-function publish_url(string $protocol, string $host, int $port, string $root, string $name): string {
+/**
+ * The URL of <remoteRoot>/.well-known/danube/<org>/<sub>/<name> on the host, for curl. $folder is
+ * check_publish_did_json()'s {org, sub}; anything else (another host's org, a bad sub, a name that
+ * is not a credential set file) throws, so nothing is ever uploaded outside a set's own folder.
+ *
+ * @param array{org:string, sub:string} $folder
+ */
+function publish_url(string $protocol, string $host, int $port, string $root, array $folder, string $name): string {
+    $folder = publish_folder($host, $folder);
+    if ($folder === null) {
+        throw new InvalidArgumentException('not a credential set folder of this host');
+    }
+    if (!publish_file_allowed($name)) {
+        throw new InvalidArgumentException('not a credential set file');
+    }
     $segments = array_values(array_filter(explode('/', $root), static fn(string $s): bool => $s !== ''));
-    $path = implode('/', array_map('rawurlencode', array_merge($segments, ['.well-known', $name])));
+    $path = implode('/', array_map('rawurlencode', array_merge($segments, ['.well-known', 'danube', $folder['org'], $folder['sub'], $name])));
     if ($protocol === 'sftp') {
         // sftp://host/abs/path is absolute; /~/ is the login folder.
         return "sftp://$host:$port/" . (str_starts_with($root, '/') ? '' : '~/') . $path;
@@ -557,14 +627,23 @@ function publish_error_text(int $errno): string {
 }
 
 /**
- * Uploads every file over one connection (curl reuses it), stopping at $deadline (Unix time,
- * float). Returns one result per file, in request order: {name, ok, bytes, error?}.
+ * Uploads every file over one connection (curl reuses it) into the set's folder $r['folder']
+ * ({org, sub} from check_publish_did_json()), stopping at $deadline (Unix time, float). Returns one
+ * result per file, in request order: {name, ok, bytes, error?}. Without a valid folder for the host
+ * nothing is attempted.
  * Logs only the host and curl's error number, never the user, the password or curl's text.
  * $testCurl: extra curl options for test/php/jws_test.php only (CURLOPT_CAINFO of a throwaway CA);
  * publish.php never passes it.
  */
 function publish_upload(array $r, string $ip, float $deadline, array $testCurl = []): array {
     $results = [];
+    $folder = publish_folder((string)$r['host'], $r['folder'] ?? null);
+    if ($folder === null) {
+        foreach ($r['files'] as $name => $text) {
+            $results[] = ['name' => $name, 'ok' => false, 'bytes' => 0, 'error' => 'not attempted: no credential set folder'];
+        }
+        return $results;
+    }
     $ch = curl_init();
     $stopped = null;
     foreach ($r['files'] as $name => $text) {
@@ -582,7 +661,7 @@ function publish_upload(array $r, string $ip, float $deadline, array $testCurl =
         fwrite($in, $text);
         rewind($in);
         curl_setopt_array($ch, publish_curl_options($r, $ip, $left) + [
-            CURLOPT_URL        => publish_url($r['protocol'], $r['host'], $r['port'], $r['remoteRoot'], $name),
+            CURLOPT_URL        => publish_url($r['protocol'], $r['host'], $r['port'], $r['remoteRoot'], $folder, $name),
             CURLOPT_INFILE     => $in,
             CURLOPT_INFILESIZE => strlen($text),
         ] + $testCurl);

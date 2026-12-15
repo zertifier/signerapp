@@ -87,7 +87,7 @@ test('submit with consent posts name, e-mail, wallet and a reason with DID and a
   const sent = [];
   drive([
     type('Empresa S.L. / Nom Cognom', 'Acme'), type('exemple@empresa.com', 'ops@acme.test'), type('0x...', WALLET),
-    type('did:web:empresa.com', 'did:web:acme.test'), tick, submit
+    type('did:web:empresa.com:.well-known:danube:empresa:main', 'did:web:acme.test'), tick, submit
   ], { gasRequestAvailable: true, requestGas: async (f) => { sent.push(f); return { sent: true }; } });
   await flush();
   assert.equal(sent.length, 1);
@@ -136,12 +136,12 @@ test('fallback wording follows the cause: 503 not enabled, 502 mail failed, neve
 
 test('DID input is capped; a reason over 1000 characters is refused in Catalan before anything is sent', async () => {
   const open = renderWithApp(h(GasRequestModal, { isOpen: true, onClose: () => {} }), { gasRequestAvailable: true });
-  assert.match(open.match(/<input[^>]*placeholder="did:web:empresa\.com"[^>]*>/)[0], /maxLength="200"/i);
+  assert.match(open.match(/<input[^>]*placeholder="did:web:empresa\.com:\.well-known:danube:empresa:main"[^>]*>/)[0], /maxLength="200"/i);
 
   const sent = [];
   const html = drive([
     type('Empresa S.L. / Nom Cognom', 'Acme'), type('exemple@empresa.com', 'ops@acme.test'), type('0x...', WALLET),
-    type('did:web:empresa.com', `did:web:${'a'.repeat(1200)}`), tick, submit
+    type('did:web:empresa.com:.well-known:danube:empresa:main', `did:web:${'a'.repeat(1200)}`), tick, submit
   ], { gasRequestAvailable: true, requestGas: async (f) => { sent.push(f); return { sent: true }; } });
   await flush();
   assert.deepEqual(sent, []);

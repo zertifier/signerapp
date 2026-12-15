@@ -109,8 +109,10 @@ test('every backend call goes through the limiter; the hosted-file check is pool
   const api = fs.readFileSync(new URL('../src/services/api.js', import.meta.url), 'utf8');
   assert.doesNotMatch(api.replace(/globalThis\.fetch/g, ''), /[^.\w]fetch\(/, 'api.js must call apiFetch, not fetch');
   const view = fs.readFileSync(new URL('../src/components/DidCredentialsView.jsx', import.meta.url), 'utf8');
-  // No folder number to type any more: the check runs when the set's URL changes (domain or certificate).
-  assert.doesNotMatch(view, /credentialSubpath|HOSTING_CHECK_DEBOUNCE_MS/);
+  // The folder name is typed again (OD2, his selector in DomainSelector): the check runs once the set's
+  // URL (domain, folder or certificate) stays the same for HOSTING_CHECK_DEBOUNCE_MS, one URL at a time.
+  assert.match(view, /setTimeout\(\(\) => checkHosting\(baseUrl\), HOSTING_CHECK_DEBOUNCE_MS\)/);
+  assert.match(view, /runs\.current\+\+; \/\/ stop the check of the previous set/);
   assert.match(view, /mapWithConcurrency\(CREDENTIAL_FILES, MAX_CONCURRENT_REQUESTS/);
   assert.doesNotMatch(view, /Promise\.all\(CREDENTIAL_FILES/);
 });

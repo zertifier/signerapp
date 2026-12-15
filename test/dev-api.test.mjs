@@ -32,8 +32,8 @@ const NOTARY_QS = new URLSearchParams({
   notary: 'notary-deltadao-v2',
   type: 'vat-id',
   value: 'ESB05303755',
-  vcId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt',
-  subjectId: 'https://zertifier.com/.well-known/legalRegistrationNumber.jwt#cs'
+  vcId: 'https://zertifier.com/.well-known/danube/zertifier/main/legalRegistrationNumber.jwt',
+  subjectId: 'https://zertifier.com/.well-known/danube/zertifier/main/legalRegistrationNumber.jwt#cs'
 });
 
 test('https URL rules match lib.php', () => {
@@ -69,8 +69,8 @@ test('notary: only allowlisted notaries, valid numbers and https ids', async () 
   assert.equal(res.headers.get('access-control-allow-origin'), null);
   assert.equal(calls[0].url,
     'https://www.delta-dao.com/notary/v2/registration-numbers/vat-id/ESB05303755'
-    + '?vcId=https%3A%2F%2Fzertifier.com%2F.well-known%2FlegalRegistrationNumber.jwt'
-    + '&subjectId=https%3A%2F%2Fzertifier.com%2F.well-known%2FlegalRegistrationNumber.jwt%23cs');
+    + '?vcId=https%3A%2F%2Fzertifier.com%2F.well-known%2Fdanube%2Fzertifier%2Fmain%2FlegalRegistrationNumber.jwt'
+    + '&subjectId=https%3A%2F%2Fzertifier.com%2F.well-known%2Fdanube%2Fzertifier%2Fmain%2FlegalRegistrationNumber.jwt%23cs');
 
   for (const [k, v] of [['notary', 'https://evil.example'], ['type', 'nope'], ['value', '../../x'], ['vcId', 'http://x.example/a.jwt']]) {
     const qs = new URLSearchParams(NOTARY_QS);
@@ -97,7 +97,7 @@ test('resolve: https documents ending in .json, .jwt or .pem only', async () => 
 
 test('compliance: POST of a compact JWT as application/vp+jwt to an allowlisted Clearing House', async () => {
   calls.length = 0;
-  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/compliance.jwt' });
+  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/danube/zertifier/main/compliance.jwt' });
   let res = await fetch(`${base}/signerapp/api/compliance?${qs}`, { method: 'POST', headers: { 'Content-Type': 'application/vp+jwt' }, body: 'x.y.z' });
   assert.equal(res.status, 200);
   assert.equal(calls[0].method, 'POST');
@@ -239,7 +239,7 @@ test('navigations and same-site requests are refused; a third concurrent request
 // .cr/F3a.md §1: a body over the limit is read to its end and answered 413, not cut off.
 test('compliance: a presentation over 256 KiB is a 413 JSON answer, not a reset socket', async () => {
   const before = calls.length;
-  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/compliance.jwt' });
+  const qs = new URLSearchParams({ ch: 'ch-deltadao-v2', vcid: 'https://zertifier.com/.well-known/danube/zertifier/main/compliance.jwt' });
   const res = await fetch(`${base}/signerapp/api/compliance?${qs}`, {
     method: 'POST', headers: { 'Content-Type': 'application/vp+jwt' }, body: 'a.' + 'b'.repeat(300 * 1024) + '.c'
   });

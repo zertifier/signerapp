@@ -53,7 +53,7 @@ export const FORBIDDEN_IN_BUNDLE = [
   'never leave the HSM',
   'Smart Contract Vault',
   'Zero-Touch',
-  'uploader.zdevutils.com',    // the export used to name one uploader; sets are published at /.well-known/
+  'uploader.zdevutils.com',    // the export used to name one uploader; sets are published at /.well-known/danube/<org>/<sub>/
   '0x541a',                    // the Chiado "simulated storage" contract of b4 (no code there)
   'simulateFtp',               // scripted FTP log
   'Math.random().toString(16)', // made-up addresses and hashes
@@ -65,7 +65,7 @@ export const FORBIDDEN_IN_BUNDLE = [
   'bafybeic',
   'trezor-login:',
   'did:web:zertifier.com:v2:1',
-  ':docs:danube:',
+  ':docs:danube:',             // Josep's docs/ folder: since OD2 the same layout lives under .well-known/
   '0 errors (Conformant)',
   'Approved locally',
   'wizard.lab.gaia-x.eu/api'

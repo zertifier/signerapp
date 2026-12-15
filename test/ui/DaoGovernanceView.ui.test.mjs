@@ -11,7 +11,7 @@ import * as ui from './.out/entry.js';
 import { bindings, admissionPayload, removalPayload } from '../../src/contracts/index.js';
 import { sha256Hex } from '../../src/contracts/common.js';
 import { buildAdhesionVc, decodeJwt } from '../../src/services/credentialSet.js';
-import { createVcJwtWith, generateDidDocument } from '../../src/services/crypto.js';
+import { buildDidWeb, createVcJwtWith, generateDidDocument } from '../../src/services/crypto.js';
 import { signerFromPem } from '../../src/services/signer.js';
 import { getAgreement } from '../../src/services/agreements.js';
 import { makeKeyResolver } from '../../src/services/adhesionChecks.js';
@@ -395,7 +395,7 @@ test('applicant adhesion credential: verified, or "invalid credential (not count
   };
   const payload = (domain, address) => buildAdhesionVc({
     domain, space: 'regenag-x', agreement: { url: agreement.url, sha256: agreement.sha256, title: agreement.title },
-    form: { spaceName: 'REGENAG-X', walletAddress: address, orgName: 'Test Org' }, did: `did:web:${domain}`, origin: 'https://empower-x.io'
+    form: { spaceName: 'REGENAG-X', walletAddress: address, orgName: 'Test Org' }, did: buildDidWeb(domain), origin: 'https://empower-x.io'
   });
   const signWith = async (cert, p) => createVcJwtWith({ signer: await signerFromPem(cert.keyPem), certPem: cert.certPem, payload: p });
   const record = (jwt) => {
@@ -407,13 +407,13 @@ test('applicant adhesion credential: verified, or "invalid credential (not count
   const fayJwt = await signWith(certs.fay, payload('fay.example.test', FAY));
   const requests = [
     ...REQUESTS,
-    { id: 21, spaceName: 'regenag-x', participantAddress: ERIN, participantDid: 'did:web:erin.example.test', status: 'Pending', adhesionVC: record(erinJwt) },
-    { id: 22, spaceName: 'regenag-x', participantAddress: FAY, participantDid: 'did:web:fay.example.test', status: 'Approved', adhesionVC: record(fayJwt) }
+    { id: 21, spaceName: 'regenag-x', participantAddress: ERIN, participantDid: buildDidWeb('erin.example.test'), status: 'Pending', adhesionVC: record(erinJwt) },
+    { id: 22, spaceName: 'regenag-x', participantAddress: FAY, participantDid: buildDidWeb('fay.example.test'), status: 'Approved', adhesionVC: record(fayJwt) }
   ];
-  const published = { 'did:web:erin.example.test': certs.erin.certPem, 'did:web:fay.example.test': certs.fay.certPem };
+  const published = { [buildDidWeb('erin.example.test')]: certs.erin.certPem, [buildDidWeb('fay.example.test')]: certs.fay.certPem };
   const resolveKey = makeKeyResolver({
     resolveDidDocument: async (did) => generateDidDocument(did, null, published[did]),
-    fetchText: async (url) => published[`did:web:${new URL(url).host}`]
+    fetchText: async (url) => published[buildDidWeb(new URL(url).host)]
   });
 
   // The view's own check (what its effect runs after the render) fills the session results.
@@ -422,16 +422,16 @@ test('applicant adhesion credential: verified, or "invalid credential (not count
 
   const ctx = active({ adhesionRequests: requests, adhesionSpaces: spaces, daoBalances: { [FAY]: 1 } });
   const proposalsText = textOf(render(ctx));
-  assert.match(proposalsText, /#21 · REGENAG-X · 0xe41e000000000000000000000000000000000005 · claimed DID did:web:erin\.example\.test adhesion credential: invalid credential \(not counted\) Propose Admission Vote/);
+  assert.match(proposalsText, /#21 · REGENAG-X · 0xe41e000000000000000000000000000000000005 · claimed DID did:web:erin\.example\.test:\.well-known:danube:example:main adhesion credential: invalid credential \(not counted\) Propose Admission Vote/);
   const membersText = textOf(render(ctx, { initialTab: 'members' }));
-  assert.match(membersText, /0xfa70000000000000000000000000000000000006 Claimed DID: did:web:fay\.example\.test \(claimed in the adhesion credential; see the check beside it\) adhesion credential verified Participant Member · REGENAG-X 1 DAO ACTIVE/);
-  assert.doesNotMatch(membersText, /did:web:fay\.example\.test[^·]*invalid credential/);
+  assert.match(membersText, /0xfa70000000000000000000000000000000000006 Claimed DID: did:web:fay\.example\.test:\.well-known:danube:example:main \(claimed in the adhesion credential; see the check beside it\) adhesion credential verified Participant Member · REGENAG-X 1 DAO ACTIVE/);
+  assert.doesNotMatch(membersText, /did:web:fay\.example\.test:\.well-known:danube:example:main[^·]*invalid credential/);
   // I10: a checked DID is never also called "not verified here" (the badge says the result).
-  assert.doesNotMatch(membersText, /did:web:fay\.example\.test[^·]*not verified here/);
-  assert.doesNotMatch(proposalsText, /did:web:erin\.example\.test \(not verified here\)/);
+  assert.doesNotMatch(membersText, /did:web:fay\.example\.test:\.well-known:danube:example:main[^·]*not verified here/);
+  assert.doesNotMatch(proposalsText, /did:web:erin\.example\.test:\.well-known:danube:example:main \(not verified here\)/);
 
   // A JWT that names another wallet than the one that sent it fails before any key is fetched.
-  const replayed = { id: 23, spaceName: 'regenag-x', participantAddress: BOB, participantDid: 'did:web:fay.example.test', status: 'Pending', adhesionVC: record(fayJwt) };
+  const replayed = { id: 23, spaceName: 'regenag-x', participantAddress: BOB, participantDid: buildDidWeb('fay.example.test'), status: 'Pending', adhesionVC: record(fayJwt) };
   const [bad] = Object.values(await View.checkClaims([replayed], spaces, async () => { throw new Error('no key fetch expected'); }));
   assert.equal(bad.status, 'invalid');
   assert.match(bad.error, /signed for 0xfa70/);

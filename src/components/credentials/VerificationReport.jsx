@@ -25,7 +25,7 @@ import { canonicalJson, decodeJwt } from '../../services/credentialSet';
 //   publicJwk: object|null       the signer's public JWK (certificate key, or the notary's /
 //                                Clearing House's key from its did.json); null: no point check
 //   keySource: string|null       where that public key came from, shown next to it (I10), e.g.
-//                                'certificate leaf (cert.pem)' or 'https://…/.well-known/did.json,
+//                                'certificate leaf (cert.pem)' or 'https://…/.well-known/danube/…/did.json,
 //                                fetched <time>'; without it the report says the source is unknown
 //   web3Variant: object|null     a did:pkh variant (D26) instead of a JWT
 //   initialTab: 'standard'|'math'

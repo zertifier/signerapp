@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { hashKeyOf } from '../contracts/index.js';
 import { checkAddress } from '../contracts/common.js';
 import { CAPS } from '../contracts/gaiaxRegistries.js';
-import { HOSTED_FILE_NAMES, decodeJwt } from '../services/credentialSet.js';
+import { HOSTED_FILE_NAMES, credentialFileUrl, decodeJwt, locationFromBaseUrl } from '../services/credentialSet.js';
 import { fetchPublicText } from '../services/api';
 import ContractNotConfigured from './common/ContractNotConfigured.jsx';
 import ExplorerLink from './common/ExplorerLink.jsx';
@@ -20,7 +20,7 @@ import dataRegistryCode from '../../contracts/src/GaiaXDataRegistry.sol?raw';
 // batch query from eth_call, both through /signerapp/api/rpc. Removed: randomly generated hash keys and
 // CIDs, the "simulate" copy and the local stand-in records. hashKey = 0x + SHA-256 of
 // the exact bytes of one of the JWTs of your set; the "IPFS CID" is a CID you type or the
-// /.well-known/ URL of the file, offered only once that URL is known to serve those exact bytes.
+// URL of the file in the set's /.well-known/danube/<org>/<sub>/ folder (OD2), offered only once that URL is known to serve those exact bytes.
 // Addresses come only from the server configuration (D8).
 
 // The JWTs of the loaded credential set this page can register (D27).
@@ -39,7 +39,16 @@ const REGISTRY_FUNCTIONS = ['deleteCredentialsOnChain', 'registerDatasOnChain', 
 
 const HASH_KEY_RE = /^0x[0-9a-fA-F]{64}$/;
 const CID_RE = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{58,}|z[1-9A-HJ-NP-Za-km-z]{40,})$/;
-const WELL_KNOWN_URL_RE = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/\.well-known\/[A-Za-z0-9._-]+$/;
+// A file of a credential set's folder: https://<domain>/.well-known/danube/<org>/<sub>/<file> (OD2).
+const WELL_KNOWN_URL_RE = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/\.well-known\/danube\/[a-z0-9_-]+\/[a-z0-9_-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+/** URL of `file` in the folder of the set at `baseUrl` (its location), or null. */
+function fileUrlOf(baseUrl, file) {
+  try {
+    return baseUrl ? credentialFileUrl(locationFromBaseUrl(baseUrl), file) : null;
+  } catch {
+    return null;
+  }
+}
 const utf8Length = (text) => new TextEncoder().encode(String(text ?? '')).length;
 
 /** The issuer DID of a compact JWT (header iss, payload iss or issuer), or null. */
@@ -54,10 +63,10 @@ function issuerOfJwt(jwt) {
 }
 
 /**
- * The JWTs of the loaded set, each with its hashKey, size, issuer and /.well-known/ URL.
+ * The JWTs of the loaded set, each with its hashKey, size, issuer and URL in the set's folder.
  * - `own`: a kind the set's DID issues, whose issuer is the set's DID, and the set is yours: signed in
  *   this session (`holdsKey` true) or, for a set loaded from a domain, a key for its certificate is loaded.
- * - `publication`: 'published' when the set was loaded from its /.well-known/ files (`setPublished`) or
+ * - `publication`: 'published' when the set was loaded from its published files (`setPublished`) or
  *   a fetch of the URL returned this exact JWT; else the state of that check ('checking', 'differs',
  *   'missing', 'unchecked'). `published` is true only for 'published'.
  */
@@ -67,7 +76,7 @@ function jwtOptionsOf({ jwts, complianceJwt, baseUrl, did = null, holdsKey = fal
     const jwt = text[s.id];
     const hashKey = hashKeyOf(jwt);
     const issuer = issuerOfJwt(jwt);
-    const candidate = baseUrl ? `${baseUrl}${s.file}` : null;
+    const candidate = fileUrlOf(baseUrl, s.file);
     const url = candidate && WELL_KNOWN_URL_RE.test(candidate) ? candidate : null;
     const check = setPublished ? { state: 'published' } : (publication[hashKey] ?? { state: 'unchecked' });
     return {
@@ -99,7 +108,7 @@ function publicationNote(option) {
 
 /**
  * The registry value actually used for a row: the typed value, or (auto mode) the option's
- * /.well-known/ URL when that URL is known to serve this JWT, else empty.
+ * published URL when that URL is known to serve this JWT, else empty.
  */
 function cidValueOf({ auto, typed }, option) {
   if (!auto) return String(typed ?? '');
@@ -107,18 +116,18 @@ function cidValueOf({ auto, typed }, option) {
 }
 
 /**
- * null when `value` is a CID or the /.well-known/ https URL of `option` within the contract's cap,
- * else why not. A /.well-known/ URL must be the chosen JWT's own URL and must serve that JWT (D27, I10).
+ * null when `value` is a CID or the published https URL of `option` within the contract's cap,
+ * else why not. A published URL must be the chosen JWT's own URL and must serve that JWT (D27, I10).
  */
 function cidProblem(value, option = null) {
   const v = String(value ?? '').trim();
   if (!v) {
     if (option?.url && !option.published) return `${option.file} is ${publicationNote(option)} at ${option.url}: type an IPFS CID you pinned, or publish your set first.`;
-    return 'Enter an IPFS CID or the /.well-known/ URL of the file.';
+    return 'Enter an IPFS CID or the published URL of the file (https://<domain>/.well-known/danube/<org>/<folder>/<file>).';
   }
   if (utf8Length(v) > CAPS.cidBytes) return `Longer than ${CAPS.cidBytes} bytes.`;
   if (CID_RE.test(v)) return null;
-  if (!WELL_KNOWN_URL_RE.test(v)) return 'Not an IPFS CID (Qm…, b…) nor an https://<domain>/.well-known/<file> URL.';
+  if (!WELL_KNOWN_URL_RE.test(v)) return 'Not an IPFS CID (Qm…, b…) nor an https://<domain>/.well-known/danube/<org>/<folder>/<file> URL.';
   if (!option) return null;
   if (v !== option.url) return `This URL is not where ${option.file} of your set is published${option.url ? ` (${option.url})` : ''}.`;
   if (!option.published) return `${option.url}: ${publicationNote(option)}${option.publicationDetail ? ` (${option.publicationDetail})` : ''}.`;
@@ -322,7 +331,7 @@ export default function SmartContractView({ initialContract = 'credential', init
   const [singleTicked, setSingleTicked] = useState(false);
   const [batchTicked, setBatchTicked] = useState(false);
   const [busy, setBusy] = useState(null);
-  // Result of fetching each JWT's /.well-known/ URL, by hashKey: { state, detail? }
+  // Result of fetching each JWT's published URL, by hashKey: { state, detail? }
   const [publication, setPublication] = useState({});
 
   // Selected records for batch deletion
@@ -380,7 +389,7 @@ export default function SmartContractView({ initialContract = 'credential', init
   );
   const optionById = (id) => jwtOptions.find((o) => o.id === id) ?? null;
 
-  /** Fetches the option's /.well-known/ URL (resolve relay) and keeps whether it serves this exact JWT. */
+  /** Fetches the option's published URL (resolve relay) and keeps whether it serves this exact JWT. */
   const checkPublication = (option) => {
     if (!option?.url || option.publication === 'published' || option.publication === 'checking') return;
     const { hashKey, url, jwt } = option;
@@ -617,7 +626,7 @@ export default function SmartContractView({ initialContract = 'credential', init
     checkPublication(optionById(id));
   };
 
-  // His "Auto-load LP & TC VCs": the real hash of each JWT and its /.well-known/ URL once published.
+  // His "Auto-load LP & TC VCs": the real hash of each JWT and its URL in the set's folder once published.
   const autofillBatchWithVCs = async () => {
     const lp = optionById('lp');
     const tc = optionById('tc');
@@ -709,7 +718,7 @@ export default function SmartContractView({ initialContract = 'credential', init
   /** Where the chosen JWT is published, as far as this page knows (I10). */
   const publicationLine = (option) => {
     if (option.published) return option.url ? `Published: ${option.url} serves this exact JWT.` : 'Loaded from your published set.';
-    if (!option.url) return 'Signed, not yet published: no /.well-known/ URL to reference. Type an IPFS CID you pinned.';
+    if (!option.url) return 'Signed, not yet published: no published URL to reference. Type an IPFS CID you pinned.';
     if (option.publication === 'checking') return `Checking ${option.url}…`;
     if (option.publication === 'differs') return `${option.url} serves a different JWT: publish this set first, or type an IPFS CID you pinned.`;
     if (option.publication === 'missing') return `Not published at ${option.url}${option.publicationDetail ? ` (${option.publicationDetail})` : ''}: publish your set first, or type an IPFS CID you pinned.`;
@@ -789,7 +798,7 @@ node script/gen-allowlist.mjs`}
       <div>
         <h1 style={styles.title} className="max-md:!text-[1.6rem] max-md:!leading-tight">Smart Contract & IPFS Registry</h1>
         <p style={styles.subtitle}>
-          View the Solidity code and register the SHA-256 hashes of your published Gaia-X credentials on {chainName}, referenced to IPFS or to your /.well-known/ files.
+          View the Solidity code and register the SHA-256 hashes of your published Gaia-X credentials on {chainName}, referenced to IPFS or to your published files (/.well-known/danube/…).
         </p>
       </div>
 
@@ -1028,7 +1037,7 @@ node script/gen-allowlist.mjs`}
                                 style={{ fontSize: '0.75rem', padding: '0.5rem' }}
                                 value={state.cid}
                                 onChange={(e) => handleBatchRowChange(index, 'ipfsCID', e.target.value)}
-                                placeholder="IPFS CID or https://…/.well-known/… URL"
+                                placeholder="IPFS CID or https://…/.well-known/danube/… URL"
                               />
                             </div>
                           </div>
@@ -1181,7 +1190,7 @@ node script/gen-allowlist.mjs`}
                           setIpfsCID(e.target.value);
                           setIpfsAuto(!e.target.value.trim());
                         }}
-                        placeholder="An IPFS CID you pinned, or https://<domain>/.well-known/<file>.jwt"
+                        placeholder="An IPFS CID you pinned, or https://<domain>/.well-known/danube/<org>/<folder>/<file>.jwt"
                       />
                     </div>
 

@@ -14,18 +14,18 @@ const Web3Tab = components['credentials/Web3Tab.jsx'].default;
 
 const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-function jwtOf(payload, iss = 'did:web:acme.example') {
+function jwtOf(payload, iss = 'did:web:acme.example:.well-known:danube:acme:main') {
   const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss, kid: `${iss}#X509-JWK` })}.${b64u(payload)}`;
   return `${input}.${crypto.sign('sha256', Buffer.from(input), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
 const vc = (type, file, iss) => {
   const payload = {
     '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', type],
-    id: `https://acme.example/.well-known/${file}`, issuer: iss || 'did:web:acme.example',
+    id: `https://acme.example/.well-known/danube/acme/main/${file}`, issuer: iss || 'did:web:acme.example:.well-known:danube:acme:main',
     validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z', credentialSubject: { id: 'urn:x' }
   };
   const jwt = jwtOf(payload, iss);
-  return { ...payload, _jwt: { jwt, header: { iss: iss || 'did:web:acme.example' }, payload } };
+  return { ...payload, _jwt: { jwt, header: { iss: iss || 'did:web:acme.example:.well-known:danube:acme:main' }, payload } };
 };
 
 const slicesWith = (features = {}) => ({
@@ -35,7 +35,7 @@ const slicesWith = (features = {}) => ({
   vault: {}
 });
 const signed = (features) => ({
-  didWeb: 'did:web:acme.example', certDomain: 'acme.example', certDomains: ['acme.example'],
+  didWeb: 'did:web:acme.example:.well-known:danube:acme:main', certDomain: 'acme.example', certDomains: ['acme.example'],
   x509Cert: { content: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n', filename: 'fullchain.pem', isEvSsl: true },
   activeSigningKey: { alg: 'ES256', source: 'tab' },
   isCredentialsSigned: true,
@@ -43,7 +43,7 @@ const signed = (features) => ({
   issuerTermsVC: vc('gx:Issuer', 'termsAndConditions.jwt'),
   notaryVC: vc('gx:VatID', 'legalRegistrationNumber.jwt', 'did:web:registration.lab.gaia-x.eu:v2'),
   presentationVP: vc('VerifiablePresentation', 'verifiablePresentation.jwt'),
-  credentialSetInfo: { did: 'did:web:acme.example', validity: { validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z' } },
+  credentialSetInfo: { did: 'did:web:acme.example:.well-known:danube:acme:main', validity: { validFrom: '2026-12-01T00:00:00Z', validUntil: '2027-06-01T00:00:00Z' } },
   slices: slicesWith(features)
 });
 
@@ -95,4 +95,44 @@ test('D26 web3 badge: the did:pkh variants as P3b signs them read "Web3 signed â
   assert.equal(text.split('Web3 signed â€” not Gaia-X compliance material').length - 1 >= 3, true, 'every variant card carries the badge');
   assert.ok(text.includes(`did:pkh:eip155:100:${wallet.address}`));
   assert.ok(text.includes('web3/'), 'the ZIP keeps them apart');
+});
+
+// OD2 (2026-12-15): his folder selector sits next to the domain select and is wired to the gaiax
+// slice's setCredentialSubpath only: choosing a folder signs nothing (I3, N-S3).
+test('OD2: the folder selector shows the chosen folder and its DID; choosing another one only calls setCredentialSubpath', () => {
+  const DomainSelector = components['credentials/DomainSelector.jsx'].default;
+  const calls = { sub: [], sign: 0 };
+  const ctx = {
+    ...signed(),
+    didWeb: 'did:web:acme.example:.well-known:danube:acme:7',
+    credentialSetInfo: null, isCredentialsSigned: false, legalPersonVC: null, issuerTermsVC: null, notaryVC: null, presentationVP: null,
+    credentialSubpath: '7',
+    setCredentialSubpath: (sub) => { calls.sub.push(sub); return `did:web:acme.example:.well-known:danube:acme:${sub}`; },
+    generateCredentials: async () => { calls.sign += 1; }
+  };
+  const html = renderWithApp(h(DCV, {}), ctx);
+  assert.match(html, /<option value="7" selected="">Credential #7<\/option>/);
+  const text = textOf(html);
+  assert.ok(text.includes('did:web:acme.example:.well-known:danube:acme:7'));
+  assert.ok(text.includes('https://acme.example/.well-known/danube/acme/7/did.json'));
+  // The page passes the setter itself to the panel: no signing on a folder change.
+  let selectorProps = null;
+  function Driver() {
+    const tree = DCV({});
+    const stack = [tree];
+    while (stack.length && !selectorProps) {
+      const n = stack.pop();
+      if (Array.isArray(n)) stack.push(...n);
+      else if (n && typeof n === 'object' && n.props) {
+        if (n.type === DomainSelector) selectorProps = n.props;
+        else stack.push(n.props.children);
+      }
+    }
+    return null;
+  }
+  renderWithApp(h(Driver), ctx);
+  assert.ok(selectorProps, 'DomainSelector found');
+  assert.equal(selectorProps.sub, '7');
+  assert.equal(selectorProps.onSubChange('1'), 'did:web:acme.example:.well-known:danube:acme:1');
+  assert.deepEqual(calls, { sub: ['1'], sign: 0 });
 });

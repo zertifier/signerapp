@@ -1,6 +1,9 @@
 // Client for POST /signerapp/api/publish: FTPS/SFTP upload of a credential set into
-// <remoteRoot>/.well-known/ on the certificate's own host (D20, §3.6 and §4.4 of
-// docs/RESTORE-SPEC.md). Owner: F3c. Same-origin requests to /signerapp/api/* only (I5).
+// <remoteRoot>/.well-known/danube/<org>/<sub>/ on the certificate's own host (D20, OD2, §3.6 and
+// §4.4 of docs/RESTORE-SPEC.md). Owner: F3c. Same-origin requests to /signerapp/api/* only (I5).
+// The folder is the one did.json's id names (did:web:<host>:.well-known:danube:<org>:<sub>); did.json
+// is in every request and its hash is in the signed authorisation, so the request body carries no
+// separate folder field.
 //
 // The upload is authorised by a 5-minute JWS signed with the certificate's key (createJws of
 // services/crypto.js, which checks the key against the certificate and puts the chain in x5c):
@@ -10,6 +13,8 @@
 import { createApiFetch } from '../services/rateLimit.js';
 import { createJws as defaultCreateJws } from '../services/crypto.js';
 import { fetchPublicText } from '../services/api.js';
+import { normalizeDomain } from '../services/crypto.js';
+import { credentialFileUrl, locationFromDid } from '../services/credentialSet.js';
 
 export const PUBLISH_URL = '/signerapp/api/publish';
 export const PUBLISH_TYP = 'signerapp-publish+jwt';
@@ -240,14 +245,54 @@ export async function publish(request) {
 }
 
 /**
- * After an upload: what https://<host>/.well-known/<name> serves now, compared byte for byte
- * (trailing white space aside) with what was sent. Read through the resolve relay (I5).
+ * Why this set cannot be uploaded to `host`, or null: the relay accepts a did.json only on the host
+ * its DID names (did:web:<host>:.well-known:danube:<org>:<sub>, OD2) and refuses it anywhere else.
+ */
+export function hostMismatch(setLocation, host) {
+  if (!setLocation || !host || setLocation.domain === host) return null;
+  return `did.json names ${setLocation.did}: publish it on ${setLocation.domain}. The server refuses this set on ${host}.`;
+}
+
+/**
+ * The set folder an upload goes to: `location` when given (re-derived from its DID), else the one
+ * the id of the uploaded did.json names. Never a legacy set; when `host` is given it must be the
+ * set's domain.
+ */
+export function publishedLocation({ host, location, files }) {
+  let did = location?.did;
+  if (!did) {
+    const doc = (files || []).find(f => f?.name === 'did.json');
+    const text = typeof doc?.text === 'string' ? doc.text : doc?.content;
+    try {
+      did = JSON.parse(String(text)).id;
+    } catch {
+      did = null;
+    }
+  }
+  let loc;
+  try {
+    loc = locationFromDid(did);
+  } catch (err) {
+    throw new PublishError(`No credential set folder: ${location ? err.message : 'did.json (with the set\'s DID as id) is needed'}`);
+  }
+  if (loc.legacy) throw new PublishError(`${loc.did} is a legacy set: it is never published`);
+  if (location?.baseUrl !== undefined && location.baseUrl !== loc.baseUrl) throw new PublishError(`The folder of ${loc.did} is ${loc.baseUrl}, not ${location.baseUrl}`);
+  if (host !== undefined && normalizeDomain(host) !== loc.domain) throw new PublishError(`The set ${loc.did} is not on ${host}`);
+  return loc;
+}
+
+/**
+ * After an upload: what <set folder><name> (https://<host>/.well-known/danube/<org>/<sub>/<name>)
+ * serves now, compared byte for byte (trailing white space aside) with what was sent. Read through
+ * the resolve relay (I5). The folder is `location`'s, else the one did.json among `files` names
+ * (publishedLocation).
  * @returns {Promise<Array<{ name: string, url: string, ok: boolean, detail: string }>>}
  */
-export async function verifyPublished({ host, files, fetchText = fetchPublicText }) {
+export async function verifyPublished({ host, location, files, fetchText = fetchPublicText }) {
+  const loc = publishedLocation({ host, location, files });
   const out = [];
   for (const f of files) {
-    const url = `https://${host}/.well-known/${f.name}`;
+    const url = credentialFileUrl(loc, f.name);
     try {
       const served = await fetchText(url);
       const same = served.trimEnd() === f.text.trimEnd();

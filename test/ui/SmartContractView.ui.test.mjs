@@ -17,7 +17,7 @@ const rules = SmartContractView.rules;
 const CRED = '0x1111111111111111111111111111111111111111';
 const DATA = '0x2222222222222222222222222222222222222222';
 const WALLET = '0x3333333333333333333333333333333333333333';
-const DID = 'did:web:acme.example';
+const DID = 'did:web:acme.example:.well-known:danube:acme:main';
 const sha = (s) => `0x${crypto.createHash('sha256').update(s, 'utf8').digest('hex')}`;
 // Throwaway JWT-shaped strings (unsigned): the view only decodes the issuer, hashes and measures them.
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -25,7 +25,7 @@ const jwtOf = (id, iss = DID, extra = {}) => `${b64({ alg: 'ES256', iss, kid: `$
 const LP_JWT = jwtOf('lp');
 const TC_JWT = jwtOf('tc');
 const LRN_JWT = jwtOf('lrn', 'did:web:notary.example');
-const BASE = 'https://acme.example/.well-known/';
+const BASE = 'https://acme.example/.well-known/danube/acme/main/';
 const LP_URL = `${BASE}legalPerson.jwt`;
 const TC_URL = `${BASE}termsAndConditions.jwt`;
 const never = () => new Promise(() => {});
@@ -186,8 +186,10 @@ test('rules: register needs a JWT, a valid CID or /.well-known/ URL and the tick
   assert.equal(rules.cidProblem('QmXoypizjW3WknFixtdKL9641SGt1a67gXW573Y8D2KAbCd'.slice(0, 46)), null, 'CIDv0');
   assert.equal(rules.cidProblem(`b${'a'.repeat(58)}`), null, 'CIDv1 base32');
   assert.ok(rules.cidProblem('hello'), 'free text refused');
-  assert.ok(rules.cidProblem('http://acme.example/.well-known/legalPerson.jwt'), 'plain http refused');
-  assert.ok(rules.cidProblem(`https://acme.example/.well-known/${'x'.repeat(600)}`), 'over 512 bytes refused');
+  assert.ok(rules.cidProblem(LP_URL.replace('https:', 'http:')), 'plain http refused');
+  assert.ok(rules.cidProblem(`${BASE}${'x'.repeat(600)}`), 'over 512 bytes refused');
+  // OD2: the withdrawn one-set-per-domain URL is not a file of a set's folder.
+  assert.match(rules.cidProblem('https://acme.example/.well-known/legalPerson.jwt'), /Not an IPFS CID/);
   assert.ok(rules.cidProblem(''), 'empty refused');
 });
 
@@ -294,7 +296,8 @@ test('a /.well-known/ URL of another file or domain is refused', () => {
   const [lp] = rules.jwtOptionsOf({ jwts: { lp: LP_JWT }, baseUrl: BASE, did: DID, holdsKey: true, setPublished: true });
   assert.equal(rules.cidProblem(LP_URL, lp), null);
   assert.match(rules.cidProblem(TC_URL, lp), /not where legalPerson\.jwt of your set is published/);
-  assert.match(rules.cidProblem('https://other.example/.well-known/legalPerson.jwt', lp), /not where/);
+  assert.match(rules.cidProblem('https://other.example/.well-known/danube/other/main/legalPerson.jwt', lp), /not where/);
+  assert.match(rules.cidProblem('https://acme.example/.well-known/danube/acme/2/legalPerson.jwt', lp), /not where/, 'another folder of the domain');
 });
 
 test('signed this session, not published: no URL offered, the URL is fetched and compared, register stays disabled', async () => {

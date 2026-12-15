@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  parseCertificateChainToJson, parseLeafCertificate, didDomainCandidates, buildDidWeb, samePublicKey
+  parseCertificateChainToJson, parseLeafCertificate, didDomainCandidates, parseCredentialsDid, samePublicKey
 } from '../services/crypto';
 import { resolveDidDocument } from '../services/api';
 import { createDid, matchMydidDid } from '../api/mydid';
@@ -16,8 +16,8 @@ import { createDid, matchMydidDid } from '../api/mydid';
 // box were invented), and the mydid card shows only when the server enables it (nothing otherwise).
 // Restored: his "Generate Credentials" button (it opens the Credentials page; signing happens there
 // after the terms are accepted), his on-chain certificate record (C3: offered as "Load it?", never
-// loaded or signed by itself, accepted only if its DID is did:web:<one of the certificate's domains>,
-// D9), and the mydid DID creation (C4, D23: opt-in, public certificates only, after a tick).
+// loaded or signed by itself, accepted only if its DID is a credential set DID on one of the
+// certificate's domains, did:web:<domain>:.well-known:danube:<org>:<sub>, D9 and OD2), and the mydid DID creation (C4, D23: opt-in, public certificates only, after a tick).
 
 // The on-chain record (CredentialsStorage.getPem of the logged-in wallet) as an offer, or why not (D9).
 function onChainCertificateOffer(record, loadedFingerprint) {
@@ -35,11 +35,12 @@ function onChainCertificateOffer(record, loadedFingerprint) {
   } catch (err) {
     return { usable: false, reason: `The stored certificate cannot be read: ${err.message}` };
   }
-  const domain = domains.find(d => buildDidWeb(d) === record.did);
+  const set = parseCredentialsDid(record.did);
+  const domain = set && domains.includes(set.domain) ? set.domain : null;
   if (!domain) {
-    return { usable: false, reason: `The stored DID ${record.did || '(none)'} is not did:web:<one of the stored certificate's domains>: it is not offered.` };
+    return { usable: false, reason: `The stored DID ${record.did || '(none)'} is not did:web:<one of the stored certificate's domains>:.well-known:danube:<org>:<folder>: it is not offered.` };
   }
-  return { usable: true, pem: record.pemData, did: record.did, domain, loaded: Boolean(loadedFingerprint) };
+  return { usable: true, pem: record.pemData, did: record.did, domain, sub: set.sub, loaded: Boolean(loadedFingerprint) };
 }
 
 export default function CertificateManagementView({ setCurrentView }) {
@@ -216,7 +217,7 @@ export default function CertificateManagementView({ setCurrentView }) {
     if (x509Cert?.content && !window.confirm('Replace the loaded certificate with the one stored on Gnosis Chain? Its key must then be loaded again.')) return;
     setLoadError('');
     try {
-      handleCertUpload('fullchain.pem', offer.pem, { domain: offer.domain });
+      handleCertUpload('fullchain.pem', offer.pem, { domain: offer.domain, sub: offer.sub });
       showTempStatus(`Certificate loaded from your record on Gnosis Chain (${offer.did}). Nothing was signed.`);
     } catch (err) {
       setLoadError(`The certificate stored on Gnosis Chain was not loaded: ${err.message}`);
@@ -653,7 +654,7 @@ export default function CertificateManagementView({ setCurrentView }) {
           <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5, margin: '0 0 0.75rem' }}>
             Uploads your <strong>public</strong> certificate chain (fullchain.pem, no private key) to the mydid DID service, operated by a third party,
             which creates a DID for it. That DID is an <strong>alternative DID (not usable for Gaia-X signing)</strong>: your Gaia-X credentials are
-            always issued as <code>did:web:&lt;your domain&gt;</code>. Nothing is uploaded until you tick the box and press the button.
+            always issued as <code>did:web:&lt;your domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt;</code>. Nothing is uploaded until you tick the box and press the button.
           </p>
           <label className="max-lg:min-h-10" style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.82rem', cursor: 'pointer' }}>
             <input type="checkbox" checked={mydidConsent} onChange={(e) => setMydidConsent(e.target.checked)} />

@@ -94,11 +94,17 @@ test('D27: a published URL is accepted as the CID only on the user\'s own origin
   assert.ok(start > 0 && end > start, 'helpers found');
   const cidAccepted = new Function(`${c.slice(start, end)}; return cidAccepted;`)();
   const own = ['https://acme.example'];
-  assert.equal(cidAccepted('https://acme.example/.well-known/legalPerson.jwt', own), true);
-  assert.equal(cidAccepted('https://evil.example/.well-known/legalPerson.jwt', own), false, 'another domain');
-  assert.equal(cidAccepted('https://acme.example.evil.example/.well-known/legalPerson.jwt', own), false, 'look-alike host');
-  assert.equal(cidAccepted('https://acme.example/.well-known/legalPerson.jwt', []), false, 'no own origin known');
-  assert.equal(cidAccepted('http://acme.example/.well-known/legalPerson.jwt', ['http://acme.example']), false, 'https only');
+  const lp = '/.well-known/danube/acme/main/legalPerson.jwt';
+  assert.equal(cidAccepted(`https://acme.example${lp}`, own), true);
+  assert.equal(cidAccepted('https://acme.example/.well-known/danube/acme/7/serviceOffering-demo.jwt', own), true, 'another folder of the set');
+  assert.equal(cidAccepted(`https://evil.example${lp}`, own), false, 'another domain');
+  assert.equal(cidAccepted(`https://acme.example.evil.example${lp}`, own), false, 'look-alike host');
+  assert.equal(cidAccepted(`https://acme.example${lp}`, []), false, 'no own origin known');
+  assert.equal(cidAccepted(`http://acme.example${lp}`, ['http://acme.example']), false, 'https only');
+  // OD2 (2026-12-15): the one-set-per-domain /.well-known/<file> layout is withdrawn; no traversal.
+  assert.equal(cidAccepted('https://acme.example/.well-known/legalPerson.jwt', own), false, 'the withdrawn layout');
+  assert.equal(cidAccepted('https://acme.example/.well-known/danube/acme/main/..', own), false, 'no dot segment');
+  assert.equal(cidAccepted('https://acme.example/.well-known/danube/../main/legalPerson.jwt', own), false, 'no dot folder');
   assert.equal(cidAccepted(`Qm${'a'.repeat(44)}`, []), true, 'typed CID');
 });
 

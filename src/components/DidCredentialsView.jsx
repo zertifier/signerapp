@@ -4,14 +4,16 @@ import {
   KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZERTIFIER_DANUBE_CREDENTIALS, buildDidWeb, didWebToDocumentUrl, generateZipBlob, parseLeafCertificate } from '../services/crypto';
+import { ZERTIFIER_DANUBE_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, normalizeCredentialSub, parseLeafCertificate } from '../services/crypto';
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
   adhesionExtraFiles,
   checkComplianceCredential,
   computeValidity,
+  credentialFileUrl,
   credentialSetFiles,
+  credentialSetLocation,
   decodeJwt,
   locationFromBaseUrl,
   locationFromDid,
@@ -87,7 +89,7 @@ const WEB3_README = [
   'issued by your wallet\'s did:pkh and signed with an EIP-712 signature (EthereumEip712Signature2021)',
   'over each credential\'s id, the SHA-256 of its contents and its issuer, on Gnosis Chain (chain 100).',
   '',
-  'They are NOT Gaia-X compliance material: do not publish them in /.well-known/ and do not submit',
+  'They are NOT Gaia-X compliance material: do not publish them in /.well-known/danube/ and do not submit',
   'them to a Clearing House. Your Gaia-X credentials are the .jwt files at the top of this ZIP.',
   ''
 ].join('\n');
@@ -104,6 +106,9 @@ const downloadBlob = (blob, filename) => {
 
 const jwtOf = (vc) => vc?._jwt?.jwt ?? null;
 
+// Delay before the hosted files of a new set URL are checked (a folder name is typed key by key).
+const HOSTING_CHECK_DEBOUNCE_MS = 600;
+
 export default function DidCredentialsView({ setCurrentView }) {
   const app = useApp();
   const {
@@ -113,6 +118,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     hqCountry, setHqCountry,
     setLegalCountry,
     certDomain, certDomains, setDidDomain,
+    credentialSubpath, setCredentialSubpath,
     x509Cert,
     didWeb,
     activeSigningKey,
@@ -154,6 +160,15 @@ export default function DidCredentialsView({ setCurrentView }) {
     }
   })();
 
+  // The set signing creates (the chosen domain and folder), also while a legacy set is shown.
+  const ownSetLocation = (() => {
+    try {
+      return location ? credentialSetLocation(location.domain, credentialSubpath) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   const [statusBanner, setStatusBanner] = useState('');
   const showTempStatus = (msg) => {
     setStatusBanner(msg);
@@ -189,17 +204,19 @@ export default function DidCredentialsView({ setCurrentView }) {
   useEffect(() => {
     if (!baseUrl) return undefined;
     const runs = hostingRun;
-    // Checked once the URL changes (another domain or certificate), right after this render.
-    const timer = setTimeout(() => checkHosting(baseUrl), 0);
+    // Checked once the URL changes (another domain, folder or certificate). While a folder name is
+    // being typed every key changes the URL: only the one that stays HOSTING_CHECK_DEBOUNCE_MS is checked.
+    const timer = setTimeout(() => checkHosting(baseUrl), HOSTING_CHECK_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);
       runs.current++; // stop the check of the previous set
       setIsCheckingHosting(false);
+      setHosting({}); // the previous folder's results are not this one's
     };
   }, [baseUrl, checkHosting]);
 
   const [isLoadingPublished, setIsLoadingPublished] = useState(false);
-  // Loads and verifies the set published at https://<domain>/.well-known/ (nothing is signed).
+  // Loads and verifies the set published at its folder https://<domain>/.well-known/danube/<org>/<sub>/ (nothing is signed).
   const handleLoadPublishedSet = async () => {
     if (!location) return;
     setIsLoadingPublished(true);
@@ -254,8 +271,9 @@ export default function DidCredentialsView({ setCurrentView }) {
   }, [pemKey, getPem, walletAddress, pemGeneration]);
   const pemRecord = pemRead.key === pemKey ? pemRead.record : null;
   const [pemAction, setPemAction] = useState(null); // 'save' | 'delete' | null
-  // Only the own did:web:<SAN> (D9) of a set that is not the read-only legacy one is written.
-  const pemDidOk = Boolean(didWeb && certDomain && didWeb === buildDidWeb(certDomain) && !location?.legacy);
+  // Only the own DID of a set on one of the certificate's names (D9, OD2: did:web:<SAN>:.well-known:danube:<org>:<sub>)
+  // that is not the read-only legacy one is written.
+  const pemDidOk = Boolean(didWeb && certDomain && location && !location.legacy && location.did === didWeb && location.domain === certDomain);
   const handleSavePem = async () => {
     if (!x509Cert?.content || !pemDidOk) return;
     setPemAction('save');
@@ -308,6 +326,18 @@ export default function DidCredentialsView({ setCurrentView }) {
     !termsAccepted && 'your acceptance of the Gaia-X Terms and Conditions'
   ].filter(Boolean);
 
+  // Another folder is another DID: a set signed here for this one is dropped (never re-labelled).
+  // A signed set that is not published (it cannot be loaded back from the server) is dropped only
+  // after a confirmation. Returns what setCredentialSubpath returns, or '' when cancelled.
+  const chooseFolder = (sub) => {
+    const leaf = normalizeCredentialSub(sub);
+    if (leaf && leaf !== credentialSubpath && isCredentialsSigned && !credentialSetInfo?.published && !credentialSetInfo?.legacy
+      && !window.confirm(`The credential set signed for ${didWeb} is not published. The folder "${leaf}" gives another DID, so that signed set is dropped here (you can sign a new one). Continue?`)) {
+      return '';
+    }
+    return setCredentialSubpath(sub);
+  };
+
   const handleSign = async () => {
     if (presentationVP?._fromProdBundle
       && !window.confirm('The published set is loaded. Signing creates a new set (new dates, a new notary credential) that replaces it here and must be published before it is submitted. Continue?')) {
@@ -318,7 +348,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       const vp = await generateCredentials();
       if (vp) {
         setFailedCredentials([]);
-        showTempStatus('Credential set signed. Download the ZIP and publish its files at https://<domain>/.well-known/ before submitting it.');
+        showTempStatus(`Credential set signed. Download the ZIP and publish its files at ${ownSetLocation?.baseUrl || 'its folder'} before submitting it.`);
       }
     } finally {
       setIsSigning(false);
@@ -663,7 +693,6 @@ export default function DidCredentialsView({ setCurrentView }) {
   };
 
   const currentCH = clearingHouses.find(ch => ch.id === selectedCH) || clearingHouses[0];
-  const didJsonUrl = didWebToDocumentUrl(didWeb);
   const didHosting = hosting['did.json'] ? { status: hosting['did.json'].status, httpStatus: hosting['did.json'].httpStatus } : { status: 'idle' };
   const presentCards = [['lp', legalPersonVC], ['tc', issuerTermsVC], ['notary', notaryVC], ['vp', presentationVP], ['compliance', complianceVC]];
   const readyCount = presentCards.filter(([k, c]) => c && !failedCredentials.includes(k)).length;
@@ -682,18 +711,20 @@ export default function DidCredentialsView({ setCurrentView }) {
         <h1 className="max-sm:!text-[1.55rem] max-sm:!leading-tight" style={styles.title}>Credentials Management</h1>
         <p className="max-sm:!text-[0.9rem]" style={styles.subtitle}>
           Configure the identity of the participant, sign the Gaia-X terms and conditions, and generate or manage your signed Verifiable Credentials.
-          {' '}The set is signed with your certificate&apos;s key, published at <code>https://&lt;domain&gt;/.well-known/</code> (DID <code>did:web:&lt;domain&gt;</code>)
+          {' '}The set is signed with your certificate&apos;s key, published at <code>https://&lt;domain&gt;/.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> (DID <code>did:web:&lt;domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt;</code>)
           and its published presentation is submitted to a Clearing House.
         </p>
       </div>
 
-      {/* Credential Set Selector Banner (his sub-identifier banner: one set per domain, J12) */}
+      {/* Credential Set Selector Banner (his sub-identifier banner: domain and folder, OD2) */}
       <DomainSelector
         domains={certDomains || []}
         domain={certDomain}
         onDomainChange={setDidDomain}
+        sub={credentialSubpath}
+        onSubChange={setCredentialSubpath ? chooseFolder : undefined}
         didWeb={location ? didWeb : null}
-        didJsonUrl={location ? didJsonUrl : null}
+        didJsonUrl={location ? location.didJsonUrl : null}
         validityMonths={credentialValidityMonths}
         onValidityChange={setCredentialValidityMonths}
         validity={effectiveValidity}
@@ -709,7 +740,9 @@ export default function DidCredentialsView({ setCurrentView }) {
             <span className="min-w-0 [overflow-wrap:anywhere]">
               This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported, submitted,
               stored on-chain or signed again (no did:pkh copies).
-              Signing creates the set of <code>did:web:{location.domain}</code> at <code>https://{location.domain}/.well-known/</code>.
+              {ownSetLocation
+                ? <>Signing creates the set of <code>{ownSetLocation.did}</code> at <code>{ownSetLocation.baseUrl}</code>.</>
+                : <>Signing creates the set of the folder chosen above.</>}
             </span>
           </div>
         )}
@@ -913,7 +946,7 @@ export default function DidCredentialsView({ setCurrentView }) {
             </button>
             <p style={styles.hint}>
               First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
-              the VAT number to VIES; a result from the last 5 minutes is reused). Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/'} is submitted,
+              the VAT number to VIES; a result from the last 5 minutes is reused). Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
               after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
             </p>
             {x509Cert && !x509Cert.isEvSsl && (
@@ -947,7 +980,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                 <button
                   type="button"
                   onClick={() => setShowPublish(true)}
-                  title={`Uploads the set to https://${location.domain}/.well-known/ on your server over FTPS or SFTP, authorised with your certificate's key`}
+                  title={`Uploads the set to ${location.baseUrl} on your server over FTPS or SFTP, authorised with your certificate's key`}
                   className="max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
                   style={styles.publishBtn}
                 >
@@ -1060,7 +1093,7 @@ export default function DidCredentialsView({ setCurrentView }) {
             title={CREDENTIAL_INFO[viewing.idKey].name}
             jwt={jwtOf(viewing.credential)}
             fileName={HOSTED_FILE_NAMES[viewing.idKey]}
-            hostedUrl={location && !location.legacy ? `${location.baseUrl}${HOSTED_FILE_NAMES[viewing.idKey]}` : null}
+            hostedUrl={location && !location.legacy && HOSTED_FILE_NAMES[viewing.idKey] ? credentialFileUrl(location, HOSTED_FILE_NAMES[viewing.idKey]) : null}
             onClose={() => setViewing(null)}
           />
         );

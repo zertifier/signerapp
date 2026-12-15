@@ -110,20 +110,20 @@ export function usePersistenceSlice({ session, gaiax, extras } = {}) {
 
   // Write the public state after every change (debounced), once this wallet's restore is done.
   const {
-    x509Cert, certDomain, credentialSetInfo, credentialValidityMonths,
+    x509Cert, certDomain, credentialSubpath, credentialSetInfo, credentialValidityMonths,
     legalPersonVC, issuerTermsVC, notaryVC, presentationVP, complianceVC
   } = gaiax || {};
   const web3Variants = extras?.web3Variants;
   const { carry, readyFor } = status;
   const snapshot = useMemo(() => snapshotFromState({
     gaiax: {
-      x509Cert, certDomain, credentialSetInfo, credentialValidityMonths,
+      x509Cert, certDomain, credentialSubpath, credentialSetInfo, credentialValidityMonths,
       legalPersonVC, issuerTermsVC, notaryVC, presentationVP, complianceVC
     },
     web3: web3Variants,
     sections,
     carry
-  }), [x509Cert, certDomain, credentialSetInfo, credentialValidityMonths, legalPersonVC, issuerTermsVC,
+  }), [x509Cert, certDomain, credentialSubpath, credentialSetInfo, credentialValidityMonths, legalPersonVC, issuerTermsVC,
     notaryVC, presentationVP, complianceVC, web3Variants, sections, carry]);
 
   useEffect(() => {

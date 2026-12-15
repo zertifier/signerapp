@@ -8,8 +8,8 @@
     "VerifiableCredential",
     "gx:ServiceOffering"
   ],
-  "id": "^https://(?<domain>[a-z0-9.-]+)/\\.well-known/serviceOffering-(?<slug>[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\\.jwt$",
-  "issuer": "did:web:{domain}",
+  "id": "^https://(?<domain>[a-z0-9.-]+)/\\.well-known/danube/(?<org>[a-z0-9_-]{1,63})/(?<sub>[a-z0-9_-]{1,32})/serviceOffering-(?<slug>[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)\\.jwt$",
+  "issuer": "did:web:{domain}:.well-known:danube:{org}:{sub}",
   "dates": [
     "validFrom",
     "validUntil"
@@ -24,7 +24,7 @@
       "schema:name": "string",
       "schema:description": "string",
       "gx:providedBy": {
-        "id": "^https://{domain}/\\.well-known/legalPerson\\.jwt#cs$"
+        "id": "^https://{domain}/\\.well-known/danube/{org}/{sub}/legalPerson\\.jwt#cs$"
       },
       "gx:serviceOfferingTermsAndConditions": {
         "array": true,

@@ -9,7 +9,8 @@
  * "PRIVATE KEY" is refused (N-M1), and every block must parse as an X.509 certificate.
  * Upstream: config.d/mydid.json, as a multipart "file" (as b4 sent it).
  *
- * Answer (200): {"did", "didDocumentUrl" (did:web → its did.json URL, else what the upstream
+ * Answer (200): {"did", "didDocumentUrl" (did:web → its did.json URL by did_web_document_url() of
+ * lib.php, which refuses '.', '..', empty and encoded-slash segments; else what the upstream
  * named, or null), "upstream" (host)}. The page shows the DID as an alternative DID only after
  * its did.json key equals the certificate's (D23, N-M3); the relay vouches for nothing.
  */
@@ -26,17 +27,6 @@ require_same_origin();
 
 const MYDID_MAX_BYTES = 16 * 1024;
 const MYDID_DID_RE = '/^did:[a-z0-9]{1,32}:[A-Za-z0-9._:%-]{1,400}$/D';
-
-/** The did.json URL of a did:web (W3C did:web method), or null. */
-function did_web_document_url(string $did): ?string {
-    if (!str_starts_with($did, 'did:web:')) {
-        return null;
-    }
-    $parts = explode(':', substr($did, 8));
-    $host = rawurldecode(array_shift($parts));
-    $url = 'https://' . $host . '/' . ($parts === [] ? '.well-known' : implode('/', array_map('rawurldecode', $parts))) . '/did.json';
-    return is_https_url($url) ? $url : null;
-}
 
 if ((server_config()['public']['features']['mydid'] ?? false) !== true) {
     json_error(501, 'DID creation on mydid.info is not enabled on this server');

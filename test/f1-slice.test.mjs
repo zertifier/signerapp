@@ -288,7 +288,7 @@ const resultFor = (v, { host = 'zertifier.com', jwts, checks } = {}) => {
   return {
     host,
     results: names.map(name => ({ name, ok: true, bytes: 1 })),
-    checks: checks ?? names.map(name => ({ name, url: `https://${host}/.well-known/${name}`, ok: true, detail: 'served as uploaded' })),
+    checks: checks ?? names.map(name => ({ name, url: `https://${host}/.well-known/danube/zertifier/main/${name}`, ok: true, detail: 'served as uploaded' })),
     set
   };
 };
@@ -320,15 +320,16 @@ test('P6: a set signed here is marked published only after a read-back of exactl
   assert.equal(info.published, true);
   assert.deepEqual({ ...info.publishedJwts }, { ...ok.set.jwts, compliance: null });
   assert.ok(Object.isFrozen(info.publishedJwts));
-  assert.equal(info.did, 'did:web:zertifier.com', 'the rest of the set info is unchanged');
+  assert.equal(info.did, 'did:web:zertifier.com:.well-known:danube:zertifier:main', 'the rest of the set info is unchanged');
   assert.equal(hook.current.isCredentialsSigned, true);
 });
 
 test('P6: a restored set is never marked published (F5), whatever the read-back says', () => {
   const { hook } = mountWith(vaultStub(), {});
-  const jwt = (n) => `eyJhbGciOiJFUzI1NiJ9.${Buffer.from(JSON.stringify({ id: n, issuer: 'did:web:zertifier.com' })).toString('base64url')}.c2ln`;
+  const did = 'did:web:zertifier.com:.well-known:danube:zertifier:main';
+  const jwt = (n) => `eyJhbGciOiJFUzI1NiJ9.${Buffer.from(JSON.stringify({ id: n, issuer: did })).toString('base64url')}.c2ln`;
   const jwts = { legalPerson: jwt('lp'), termsAndConditions: jwt('tc'), legalRegistrationNumber: jwt('lrn'), verifiablePresentation: jwt('vp') };
-  hook.current.restoreCredentialSet({ jwts, domain: 'zertifier.com', didDocument: { id: 'did:web:zertifier.com' }, certPem: own.certPem, validity: {} });
+  hook.current.restoreCredentialSet({ jwts, domain: 'zertifier.com', didDocument: { id: did }, certPem: own.certPem, validity: {} });
   const v = hook.current;
   assert.equal(v.credentialSetInfo.restored, true);
   assert.equal(v.markCredentialSetPublished(resultFor(v, { jwts })), false);
@@ -388,5 +389,92 @@ test('N-L2: the T&C box starts unticked, and nothing is signed until it is ticke
     assert.ok(hook.current.issuerTermsVC);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+// ---------------------------------------------------------------- OD2: the credential folder <sub>
+
+test('OD2: the folder selector changes the DID and location, is kept in localStorage, and never signs or fetches', async () => {
+  const { hook, loc } = await signedSessionSet();
+  const MAIN = 'did:web:zertifier.com:.well-known:danube:zertifier:main';
+  try {
+    assert.equal(hook.current.credentialSubpath, 'main');
+    assert.equal(hook.current.didWeb, MAIN);
+    assert.deepEqual(hook.current.credentialLocation, loc);
+    assert.equal(hook.current.lrnVcUri, 'https://zertifier.com/.well-known/danube/zertifier/main/did.json');
+    assert.ok(hook.current.legalPersonVC);
+
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('the folder setter must not fetch'); };
+    try {
+      // Refused names change nothing.
+      for (const bad of ['', '.', '..', '/', 'a/b', 'x'.repeat(33), 'main!']) {
+        assert.equal(hook.current.setCredentialSubpath(bad), '', bad);
+        assert.equal(hook.current.credentialSubpath, 'main', bad);
+      }
+      // Credential #7: the DID and every URL follow; the set signed for main is dropped, not re-labelled.
+      assert.equal(hook.current.setCredentialSubpath('7'), 'did:web:zertifier.com:.well-known:danube:zertifier:7');
+      assert.equal(hook.current.credentialSubpath, '7');
+      assert.equal(globalThis.localStorage.getItem('gaia_danube_subpath'), '7');
+      assert.equal(hook.current.didWeb, 'did:web:zertifier.com:.well-known:danube:zertifier:7');
+      assert.equal(hook.current.credentialLocation.baseUrl, 'https://zertifier.com/.well-known/danube/zertifier/7/');
+      assert.equal(hook.current.lrnVcUri, 'https://zertifier.com/.well-known/danube/zertifier/7/did.json');
+      assert.equal(hook.current.legalPersonVC, null);
+      assert.equal(hook.current.isCredentialsSigned, false);
+      // A custom name is lowercased; '0' is main.
+      assert.equal(hook.current.setCredentialSubpath('Lab-2'), 'did:web:zertifier.com:.well-known:danube:zertifier:lab-2');
+      assert.equal(hook.current.setCredentialSubpath('0'), MAIN);
+      assert.equal(hook.current.credentialSubpath, 'main');
+      // A certificate load may name the folder (restore, published set); otherwise the choice stays.
+      hook.current.setCredentialSubpath('100');
+      assert.equal(hook.current.handleCertUpload('cert.pem', own.certPem).computedDid, 'did:web:zertifier.com:.well-known:danube:zertifier:100');
+      assert.equal(hook.current.handleCertUpload('cert.pem', own.certPem, { sub: '12' }).computedDid, 'did:web:zertifier.com:.well-known:danube:zertifier:12');
+      assert.equal(hook.current.credentialSubpath, '12');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    // A new tab starts with the saved folder.
+    const again = mountWith(vaultStub(), {}).hook;
+    assert.equal(again.current.credentialSubpath, '12');
+    assert.equal(again.current.didWeb, 'did:web:zertifier.com:.well-known:danube:zertifier:12');
+  } finally {
+    globalThis.localStorage.removeItem('gaia_danube_subpath');
+  }
+});
+
+test('OD2: a set is signed for the chosen folder only', async () => {
+  const vault = vaultStub();
+  const { hook } = mountWith(vault, {});
+  try {
+    hook.current.setCredentialSubpath('3');
+    const loc3 = credentialSetLocation('zertifier.com', '3');
+    const notary = makeThrowawayNotary('did:web:www.delta-dao.com:notary:v2');
+    const day = 24 * 3600 * 1000;
+    const notaryFor = (loc) => notary.sign({
+      vcId: loc.notaryVcId, subjectId: loc.notarySubjectId,
+      validFrom: new Date(Date.now() - day).toISOString(), validUntil: new Date(Date.now() + 300 * day).toISOString()
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify(notary.didDocument), { status: 200, headers: { 'content-type': 'application/json' } });
+    try {
+      hook.current.loadSigningKey(own.keyPem);
+      hook.current.setOrgName('ZERTIFIER SL');
+      hook.current.setHqCountry('ES');
+      hook.current.setLrnType('vatID');
+      hook.current.setLrnValue('ESB05303755');
+      hook.current.setTermsAccepted(true);
+      // A notary credential for the main folder is not one for folder 3.
+      assert.equal(await hook.current.generateCredentials({ notaryJwt: notaryFor(credentialSetLocation('zertifier.com')) }), null);
+      assert.match(String(hook.current.credentialError), /Notary credential rejected/);
+      const vp = await hook.current.generateCredentials({ notaryJwt: notaryFor(loc3) });
+      assert.ok(vp, `signed: ${hook.current.credentialError}`);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(hook.current.legalPersonVC.issuer, loc3.did);
+    assert.equal(hook.current.legalPersonVC.id, `${loc3.baseUrl}legalPerson.jwt`);
+    assert.equal(hook.current.credentialSetInfo.baseUrl, 'https://zertifier.com/.well-known/danube/zertifier/3/');
+  } finally {
+    globalThis.localStorage.removeItem('gaia_danube_subpath');
   }
 });

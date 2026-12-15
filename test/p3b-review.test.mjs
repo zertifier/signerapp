@@ -45,15 +45,15 @@ after(() => own.cleanup());
 const b64u = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 const { privateKey: jwtKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
 function makeJwt(payload) {
-  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example', kid: 'did:web:acme.example#X509-JWK' })}.${b64u(payload)}`;
+  const input = `${b64u({ alg: 'ES256', typ: 'vc+jwt', iss: 'did:web:acme.example:.well-known:danube:acme:main', kid: 'did:web:acme.example:.well-known:danube:acme:main#X509-JWK' })}.${b64u(payload)}`;
   const sig = crypto.sign('sha256', Buffer.from(input), { key: jwtKey, dsaEncoding: 'ieee-p1363' });
   return `${input}.${sig.toString('base64url')}`;
 }
 const cred = (type, file, validFrom) => ({
   '@context': ['https://www.w3.org/ns/credentials/v2'], type: ['VerifiableCredential', type],
-  id: `https://acme.example/.well-known/${file}`, issuer: 'did:web:acme.example',
+  id: `https://acme.example/.well-known/danube/acme/main/${file}`, issuer: 'did:web:acme.example:.well-known:danube:acme:main',
   validFrom, validUntil: '2027-06-01T00:00:00Z',
-  iss: 'did:web:acme.example', credentialSubject: { id: 'https://acme.example/.well-known/legalPerson.json#subject' }
+  iss: 'did:web:acme.example:.well-known:danube:acme:main', credentialSubject: { id: 'https://acme.example/.well-known/danube/acme/main/legalPerson.json#subject' }
 });
 const setOf = (validFrom) => ({
   legalPerson: makeJwt(cred('gx:LegalPerson', 'legalPerson.jwt', validFrom)),
@@ -124,9 +124,9 @@ test('D26 / legacy: the read-only Zertifier set is never signed again, not even 
 // ---------------------------------------------------------------- §11.1 F1: submit sends the published bytes
 
 const LOCATION = {
-  domain: 'acme.example', baseUrl: 'https://acme.example/.well-known/', legacy: false,
-  presentationUrl: 'https://acme.example/.well-known/verifiablePresentation.jwt',
-  complianceVcId: 'https://acme.example/.well-known/compliance.jwt'
+  domain: 'acme.example', baseUrl: 'https://acme.example/.well-known/danube/acme/main/', legacy: false,
+  presentationUrl: 'https://acme.example/.well-known/danube/acme/main/verifiablePresentation.jwt',
+  complianceVcId: 'https://acme.example/.well-known/danube/acme/main/compliance.jwt'
 };
 const CH = { id: 'ch-test', name: 'Test CH', endpoint: 'https://ch.example/api/credential-offers' };
 
@@ -190,7 +190,7 @@ test('C19 pre-flight: the VAT number is split as the notary gets it (VATES-…, 
     checkVat: async (cc, n) => { vatCalls.push([cc, n]); return { valid: true, source: 'vies', checkedAt: 'now' }; },
     verify: async () => ({ status: 200, results: [], total: 0 })
   };
-  const base = { didWeb: 'did:web:acme.example', lrnType: 'vatID', hqCountry: 'ES' };
+  const base = { didWeb: 'did:web:acme.example:.well-known:danube:acme:main', lrnType: 'vatID', hqCountry: 'ES' };
   await extras.preflightChecks({ ...base, lrnValue: 'VATES-B05303755' }, deps);
   await extras.preflightChecks({ ...base, lrnValue: 'DE 123.456.789' }, deps);
   await extras.preflightChecks({ ...base, lrnValue: 'B05303755' }, deps);
@@ -199,11 +199,11 @@ test('C19 pre-flight: the VAT number is split as the notary gets it (VATES-…, 
 
 test('C19: a submission reuses a pre-flight of the same DID from the last 5 minutes', () => {
   const now = Date.parse('2026-12-14T10:00:00Z');
-  const pre = { checks: [], ranAt: '2026-12-14T09:57:00Z', did: 'did:web:acme.example' };
-  assert.equal(extras.recentPreflight(pre, 'did:web:acme.example', { now }), pre);
+  const pre = { checks: [], ranAt: '2026-12-14T09:57:00Z', did: 'did:web:acme.example:.well-known:danube:acme:main' };
+  assert.equal(extras.recentPreflight(pre, 'did:web:acme.example:.well-known:danube:acme:main', { now }), pre);
   assert.equal(extras.recentPreflight(pre, 'did:web:other.example', { now }), null);
-  assert.equal(extras.recentPreflight({ ...pre, ranAt: '2026-12-14T09:54:00Z' }, 'did:web:acme.example', { now }), null);
-  assert.equal(extras.recentPreflight(null, 'did:web:acme.example', { now }), null);
+  assert.equal(extras.recentPreflight({ ...pre, ranAt: '2026-12-14T09:54:00Z' }, 'did:web:acme.example:.well-known:danube:acme:main', { now }), null);
+  assert.equal(extras.recentPreflight(null, 'did:web:acme.example:.well-known:danube:acme:main', { now }), null);
   const view = src('components/DidCredentialsView.jsx');
   assert.match(view, /runPreflight\?\.\(\{ reuseRecent: true \}\)/);
   assert.match(view, /Trust Anchor registries/);

@@ -12,17 +12,31 @@ export const METHOD = 'POST';
 const MAX_BYTES = 16 * 1024;
 const DID_RE = /^did:[a-z0-9]{1,32}:[A-Za-z0-9._:%-]{1,400}$/;
 
-/** The did.json URL of a did:web (W3C did:web method), or null. */
+/**
+ * The did.json URL of a did:web (W3C did:web method: ':' -> '/', then '/did.json'; no path ->
+ * /.well-known/did.json), or null: did_web_document_url() of lib.php, the same rule as
+ * didWebToDocumentUrl() of src/services/crypto.js. A credential set (OD2)
+ * did:web:<host>:.well-known:danube:<org>:<sub> -> https://<host>/.well-known/danube/<org>/<sub>/did.json.
+ * Null for a host that is not a host name, and for a path segment that is empty, '.', '..', or
+ * holds '/', '\\', '?', '#', '%', white space or a control character after decoding.
+ */
 export function didWebDocumentUrl(did) {
   if (!did.startsWith('did:web:')) return null;
-  let parts;
+  let host;
+  let segments;
   try {
-    parts = did.slice(8).split(':').map(decodeURIComponent);
+    const parts = did.slice(8).split(':');
+    host = decodeURIComponent(parts[0]);
+    segments = parts.slice(1).map(decodeURIComponent);
   } catch {
     return null;
   }
-  const host = parts.shift();
-  const url = `https://${host}/${parts.length ? parts.join('/') : '.well-known'}/did.json`;
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::[0-9]{1,5})?$/.test(host) || host.includes('..')) return null;
+  const unsafe = (s) => s === '' || s === '.' || s === '..' || /[/\\?#%\s\x00-\x1f\x7f]/.test(s);
+  if (segments.some(unsafe)) return null;
+  // PHP's rawurlencode(): encodeURIComponent plus ! ' ( ) *.
+  const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const url = `https://${host}/${segments.length ? segments.map(enc).join('/') : '.well-known'}/did.json`;
   return isHttpsUrl(url) ? url : null;
 }
 

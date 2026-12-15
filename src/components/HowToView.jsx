@@ -3,8 +3,8 @@
 // copy was false (docs/RESTORE-SPEC.md §11.2) or described a removed mechanism:
 //  - Guide 1: the CSR/key text and the nginx-free security note come from HEAD; his "Go to Keys
 //    Vault" button is back (the Keys Vault generates a random key, never one derived from a wallet).
-//  - Guide 2: HEAD's /.well-known/ layout (one set per domain, DID did:web:<domain>) replaces his
-//    docs/danube/ paths (F7).
+//  - Guide 2: his danube/<org>/<sub>/ folders, now under /.well-known/ instead of docs/ (OD2,
+//    2026-12-15): DID did:web:<domain>:.well-known:danube:<org>:<sub>.
 //  - Guide 3: his three key sources and his AES-256-GCM note, describing his Vault Encryption Key
 //    as restored on 2026-12-14 (RESTORE-SPEC §2.4 OD1): derived at login from the wallet's signature
 //    ("aes256"), his CredentialsStorage record and .vault.json under it, the login auto-load, the
@@ -19,20 +19,19 @@ import {
   Globe, HelpCircle, FileSignature, Sparkles, Lock
 } from 'lucide-react';
 
-// Serves only the credential set's files in /.well-known/ (with CORS and their types), so other
-// paths there, such as acme-challenge/ for the SSL certificate, keep their own handling. Exact
-// matches (location =) win over every prefix and regex location, whatever their order.
-const WELL_KNOWN_FILES = ['did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt',
-  'legalRegistrationNumber.jwt', 'verifiablePresentation.jwt', 'compliance.jwt'];
+// Serves only the credential sets in /.well-known/danube/ (with CORS and their types), so other
+// paths of /.well-known/, such as acme-challenge/ for the SSL certificate, keep their own handling.
+// The ^~ prefix match wins over the server's regex locations (such as one that denies dotfiles), so
+// inside it only the file names a set can hold are served, in a <org>/<sub>/ folder; anything else
+// (.htaccess, .git/, backups, *.php) is a 404.
+const NGINX_SET_FILE = String.raw`"^/\.well-known/danube/[a-z0-9_-]+/[a-z0-9_-]+/(did\.json|cert\.pem|[A-Za-z0-9_-][A-Za-z0-9._-]*\.jwt)$"`;
 const NGINX_HEADERS = `types { application/json json; application/pem-certificate-chain pem; application/jwt jwt; }
-    add_header Access-Control-Allow-Origin * always;
-    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
-    add_header Access-Control-Allow-Headers * always;
-    add_header X-Content-Type-Options nosniff always;
-    if ($request_method = OPTIONS) { return 204; }`;
-const NGINX_SNIPPET = WELL_KNOWN_FILES
-  .map(f => `location = /.well-known/${f} {\n    ${NGINX_HEADERS}\n}`)
-  .join('\n');
+        add_header Access-Control-Allow-Origin * always;
+        add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+        add_header Access-Control-Allow-Headers * always;
+        add_header X-Content-Type-Options nosniff always;
+        if ($request_method = OPTIONS) { return 204; }`;
+const NGINX_SNIPPET = `location ^~ /.well-known/danube/ {\n    location ~ ${NGINX_SET_FILE} {\n        ${NGINX_HEADERS}\n    }\n    return 404;\n}`;
 
 // Plain-text guide titles: each toggle button carries its guide's title as its accessible name
 // (the buttons show only a chevron, and guides 1 and 2 wrap words of their title in <code>).
@@ -269,14 +268,16 @@ export default function HowToView({ setCurrentView }) {
                 1. Required Web Server Path (Gaia-X Danube)
               </div>
               <p style={styles.stepText}>
-                The credential set is published in the <code>.well-known/</code> folder of the certificate's domain, the folder that also holds <code>acme-challenge/</code> for the SSL certificate. <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com</code>, which resolves to:
+                A credential set is published in its own folder <code>.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> of the certificate's domain (<code>.well-known/</code> also holds <code>acme-challenge/</code> for the SSL certificate).
+                <code>&lt;org&gt;</code> comes from the domain (<code>yourcompany.com</code> → <code>yourcompany</code>) and <code>&lt;folder&gt;</code> is chosen on the Credentials page: <code>main</code> (Credential #0, the default), <code>1</code> to <code>100</code>, or a custom name.
+                The main set of <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com:.well-known:danube:yourcompany:main</code>, which resolves to:
               </p>
               <div style={styles.codeSnippetBox}>
-                <code>https://yourcompany.com/.well-known/did.json</code>
+                <code>https://yourcompany.com/.well-known/danube/yourcompany/main/did.json</code>
               </div>
               <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
                 The files are <code>did.json</code>, <code>cert.pem</code>, <code>legalPerson.jwt</code>, <code>termsAndConditions.jwt</code>, <code>legalRegistrationNumber.jwt</code>, <code>verifiablePresentation.jwt</code> and, once a Clearing House issued it, <code>compliance.jwt</code>.
-                A domain has one set: a renewal replaces the files. The Credentials page exports them as a ZIP whose README.txt lists them.
+                Each folder holds one set, with its Service Offering and adhesion files: a renewal replaces the files of its folder. The Credentials page exports them as a ZIP whose README.txt lists them.
               </p>
               <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
                 Sets published earlier at <code>credentials/&lt;n&gt;/</code> (DID <code>did:web:yourcompany.com:credentials:&lt;n&gt;</code>) can still be verified, but nothing new is signed for them.
@@ -315,9 +316,10 @@ export default function HowToView({ setCurrentView }) {
 {NGINX_SNIPPET}
               </pre>
               <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
-                It matches only the set's file names, so <code>/.well-known/acme-challenge/</code> (SSL renewals) is served as before.
-                Exact matches take priority over the server's other <code>location</code> blocks, such as one that denies dotfiles.
-                Their <code>add_header</code> lines replace the server-level ones for these files: repeat inside them any you want here too, such as HSTS.
+                It matches only <code>/.well-known/danube/</code>, so <code>/.well-known/acme-challenge/</code> (SSL renewals) is served as before.
+                A <code>^~</code> prefix match takes precedence over the server's regular-expression <code>location</code> blocks (such as one that denies dotfiles), so inside it only
+                the files a set can hold (<code>did.json</code>, <code>cert.pem</code>, <code>*.jwt</code> in a <code>&lt;org&gt;/&lt;folder&gt;/</code> folder) are served and everything else, such as <code>.htaccess</code>, <code>.git/</code> or <code>*.php</code>, gets a 404.
+                Its <code>add_header</code> lines replace the server-level ones for these files: repeat inside it any you want here too, such as HSTS.
               </p>
             </div>
           </div>

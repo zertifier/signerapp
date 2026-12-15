@@ -1,17 +1,18 @@
 import React from 'react';
 import { Download, Globe, Trash2 } from 'lucide-react';
 import ModalShell from './ModalShell';
-import { CREDENTIAL_FILES } from '../../services/credentialSet';
+import { CREDENTIAL_FILES, locationFromBaseUrl } from '../../services/credentialSet';
 
 // Josep's "Web Hosting Publication Instructions" modal (b4290ec DidCredentialsView
 // showHostingHelp, C17): where did.json goes, the folder layout, the server requirements, NGINX and
 // Apache configuration, a curl check and "Download ZIP Package". The content follows the layout
-// the app publishes today (D20): https://<domain>/.well-known/ with DID did:web:<domain>, not his
-// docs/danube/<org>/<index>/ folders, and a single set per domain. "Clear" asks the caller to
-// delete the signed set from this browser (HEAD's trash action). Presentational (P3a).
+// the app publishes (OD2, 2026-12-15): his danube/<org>/<sub>/ folders under /.well-known/ instead
+// of docs/, i.e. https://<domain>/.well-known/danube/<org>/<sub>/ with DID
+// did:web:<domain>:.well-known:danube:<org>:<sub>. "Clear" asks the caller to delete the signed
+// set from this browser (HEAD's trash action). Presentational (P3a).
 //
 // Props
-//   didWeb, baseUrl                did:web:<domain>, https://<domain>/.well-known/ (or null)
+//   didWeb, baseUrl                the set's DID and folder (location.did, location.baseUrl), or null
 //   hasCompliance                  compliance.jwt is part of the set (when zipFiles is not given)
 //   zipFiles: string[]?            the names of the files in the ZIP the user downloads, i.e.
 //                                  credentialSetFiles(...).map(f => f.name): the folder tree is drawn
@@ -21,8 +22,19 @@ import { CREDENTIAL_FILES } from '../../services/credentialSet';
 //   onClear()?                     clears the signed set from this browser
 //   onClose()
 export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, zipFiles = null, onDownloadZip, zipDisabled = false, onClear, onClose }) {
-  const folder = baseUrl || 'https://<your domain>/.well-known/';
+  const folder = baseUrl || 'https://<your domain>/.well-known/danube/<org>/<folder>/';
   const didUrl = `${folder}did.json`;
+  // <org> and <sub> of the set's folder (the location's), for the tree.
+  const where = (() => {
+    try {
+      const loc = baseUrl ? locationFromBaseUrl(baseUrl) : null;
+      return loc && !loc.legacy ? loc : null;
+    } catch {
+      return null;
+    }
+  })();
+  const org = where?.org || '<org>';
+  const sub = where?.sub || 'main';
   const inZip = Array.isArray(zipFiles) && zipFiles.length > 0 ? zipFiles : null;
   const files = inZip
     ? inZip.filter(f => !READ_ONLY_COPIES.has(f) && !f.includes('/'))
@@ -30,8 +42,9 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
   const readOnly = inZip ? inZip.filter(f => READ_ONLY_COPIES.has(f)) : [];
   const web3Files = inZip ? inZip.filter(f => f.startsWith('web3/')) : [];
   const withCompliance = files.includes('compliance.jwt');
-  const tree = ['public_html/   (web root: www, htdocs, …)', '└── .well-known/', '    ├── acme-challenge/      <-- leave as is (SSL renewal)']
-    .concat(files.map((f, i) => `    ${i === files.length - 1 ? '└──' : '├──'} ${f}`))
+  const tree = ['public_html/   (web root: www, htdocs, …)', '└── .well-known/', '    ├── acme-challenge/      <-- leave as is (SSL renewal)',
+    '    └── danube/', `        └── ${org}/`, `            └── ${sub}/${' '.repeat(Math.max(1, 10 - sub.length))}<-- main (index 0, default), 1, 2, ... or a custom name`]
+    .concat(files.map((f, i) => `                ${i === files.length - 1 ? '└──' : '├──'} ${f}`))
     .join('\n');
 
   const footer = (
@@ -64,7 +77,7 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
       <div>
         <h4 style={styles.h4('#06b6d4')}>1. Where should the did.json file be hosted? (Gaia-X Danube)</h4>
         <p style={styles.p}>
-          According to the <strong>Gaia-X Danube Trust Framework</strong> and the <strong>W3C did:web</strong> standard, a Clearing House resolves {didWeb ? <code>{didWeb}</code> : 'your did:web'} by fetching your public DID document from this exact address:
+          According to the <strong>Gaia-X Danube Trust Framework</strong> and the <strong>W3C did:web</strong> standard, a Clearing House resolves {didWeb ? <code style={{ overflowWrap: 'anywhere' }}>{didWeb}</code> : 'your did:web'} by fetching your public DID document from this exact address:
         </p>
         <div style={styles.urlBox}>{didUrl}</div>
       </div>
@@ -72,7 +85,7 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
       <div>
         <h4 style={styles.h4()}>2. Server Directory Structure (Danube)</h4>
         <p style={styles.p}>
-          In your web hosting public root (where <code>public_html</code>, <code>www</code>, or <code>htdocs</code> is located), place the files of the set in the <code>.well-known/</code> folder. They replace the set published there before (one set per domain); leave the rest of <code>.well-known</code> alone.
+          In your web hosting public root (where <code>public_html</code>, <code>www</code>, or <code>htdocs</code> is located), create the <code>.well-known/danube/&lt;org&gt;/&lt;main|index&gt;/</code> directory and place the files of the set inside. They replace the set published before in that folder; leave the rest of <code>.well-known</code> alone.
         </p>
         <pre style={styles.pre('#e2e8f0')}>{tree}</pre>
         {readOnly.length > 0 && (
@@ -82,7 +95,7 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
         )}
         {web3Files.length > 0 && (
           <p style={{ ...styles.p, fontSize: '0.76rem', marginTop: '0.4rem' }}>
-            The web3/ folder of the ZIP holds the did:pkh variants: they are not Gaia-X compliance material, do not publish them in .well-known/.
+            The web3/ folder of the ZIP holds the did:pkh variants: they are not Gaia-X compliance material, do not publish them in .well-known/danube/.
           </p>
         )}
         {!withCompliance && (
@@ -111,17 +124,21 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           <span style={styles.label}>NGINX:</span>
           <pre style={styles.pre('#a78bfa')}>
-{`location ^~ /.well-known/ {
-    add_header Access-Control-Allow-Origin * always;
-    add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
-    types {
-        application/json                  json;
-        application/jwt                   jwt;
-        application/pem-certificate-chain pem;
+{String.raw`location ^~ /.well-known/danube/ {
+    # Only the files a set holds; anything else (.htaccess, .git/, *.php) is a 404.
+    location ~ "^/\.well-known/danube/[a-z0-9_-]+/[a-z0-9_-]+/(did\.json|cert\.pem|[A-Za-z0-9_-][A-Za-z0-9._-]*\.jwt)$" {
+        add_header Access-Control-Allow-Origin * always;
+        add_header Access-Control-Allow-Methods "GET, OPTIONS" always;
+        types {
+            application/json                  json;
+            application/jwt                   jwt;
+            application/pem-certificate-chain pem;
+        }
     }
+    return 404;
 }`}
           </pre>
-          <span style={{ ...styles.label, marginTop: '0.25rem' }}>Apache (.htaccess inside .well-known/):</span>
+          <span style={{ ...styles.label, marginTop: '0.25rem' }}>Apache (.htaccess inside .well-known/danube/):</span>
           <pre style={styles.pre('#a78bfa')}>
 {`<IfModule mod_headers.c>
     Header set Access-Control-Allow-Origin "*"

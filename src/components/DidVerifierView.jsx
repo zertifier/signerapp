@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ZERTIFIER_DANUBE_CREDENTIALS } from '../services/crypto';
-import { decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
+import { credentialFileUrl, decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
 import { resolvePublic, resolveDidDocument } from '../services/api';
 import { verify, bfValid, trustAnchorValid, score } from '../api/verify';
 import { checkVat } from '../api/vat';
@@ -55,7 +55,7 @@ function recordingFetch(files) {
 }
 
 /**
- * HEAD's local check of the set published for a credentials DID (did:web:<domain>, or the legacy
+ * HEAD's local check of the set published for a credentials DID (did:web:<domain>:.well-known:danube:<org>:<sub>, or the legacy
  * did:web:<domain>:credentials:<n>): did.json, cert.pem, every signature, the notary credential and
  * compliance.jwt (signed by a listed Clearing House for this set). Only public files are read,
  * through /signerapp/api/resolve; nothing is submitted anywhere.
@@ -140,7 +140,7 @@ export async function collectReport(did, { notaries, clearingHouses, now = new D
   const { location } = local;
   const optional = (url) => fetchText(url).then(t => t.trim(), () => null);
   const notASet = 'not a credential set DID, so no cert.pem or compliance.jwt was read';
-  const certUrl = location ? `${location.baseUrl}cert.pem` : null;
+  const certUrl = location ? credentialFileUrl(location, 'cert.pem') : null;
   const certPem = location ? await optional(certUrl) : null;
   const complianceJwt = location ? await optional(location.complianceVcId) : null;
   const [bfDid, bfVc, trustAnchor, trustedIssuers] = await Promise.all([
@@ -778,7 +778,7 @@ export default function DidVerifierView() {
     if (e) e.preventDefault();
     const targetDid = (inputDid || '').trim();
     if (!targetDid || !targetDid.startsWith('did:web:')) {
-      setErrorMsg('Please enter a valid did:web identifier (e.g. did:web:zertifier.com)');
+      setErrorMsg('Please enter a valid did:web identifier (e.g. did:web:zertifier.com:.well-known:danube:zertifier:main)');
       return;
     }
 
@@ -902,7 +902,7 @@ export default function DidVerifierView() {
             className="mono-display max-sm:![flex:1_1_100%] max-sm:min-w-0"
             value={inputDid}
             onChange={(e) => setInputDid(e.target.value)}
-            placeholder="did:web:zertifier.com"
+            placeholder="did:web:zertifier.com:.well-known:danube:zertifier:main"
             aria-label="Participant DID (did:web)"
             style={{
               flex: '1 1 320px',

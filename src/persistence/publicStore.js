@@ -1,12 +1,12 @@
 // Public persistence (docs/RESTORE-SPEC.md §6.3, D25, I8, I11). Owner: F5.
 //
 // What a wallet's session leaves in this browser: public data only (certificate chain, the DID's
-// domain, the validity, the signed set's JWTs, the notary and compliance JWTs, did:pkh "web3"
+// domain and credential folder <sub> (OD2), the validity, the signed set's JWTs, the notary and compliance JWTs, did:pkh "web3"
 // variants, Service Offering drafts and signed JWTs, adhesion JWTs), in
 // localStorage["signerapp_public_v2:<lowercase address>"], at most MAX_BYTES.
 //
 // Nothing read back is trusted: restorePublicData() re-verifies every item (own JWS against the
-// certificate's public key and issuer did:web:<domain>, the notary's JWT with
+// certificate's public key and issuer did:web:<domain>:.well-known:danube:<org>:<sub>, the notary's JWT with
 // verifyNotaryCredential, the compliance JWT with checkComplianceCredential, web3 variants with
 // the wallet's EIP-712 signature, expiry) and drops, with a reason, what fails. It never signs
 // anything (N-S3): this module imports no signing function.
@@ -19,11 +19,14 @@ import {
   didDomainCandidates,
   defaultDidDomain,
   normalizeDomain,
+  normalizeCredentialSub,
+  buildDidWeb,
   extractJwkFromCertificate,
   generateDidDocument
 } from '../services/crypto.js';
 import {
   credentialSetLocation,
+  credentialFileUrl,
   decodeJwt,
   verifyJwsWithJwk,
   verifyNotaryCredential,
@@ -281,26 +284,30 @@ function web3OfWallet(web3, address) {
 /**
  * The public state worth keeping, read from the slices' public fields only (never a key).
  * `carry` is what was restored but is not (yet) in the gaiax slice: kept as long as the same
- * certificate is loaded with the same DID domain and nothing newer replaced it, so a restore that
- * could not apply or check an item does not erase it. Under another domain the carried signed
- * items (issued by did:web:<carry.domain>) would not verify at the next restore, so they are not
- * written then; they come back if the domain is switched back in this tab.
+ * certificate is loaded with the same DID domain and credential folder and nothing newer replaced
+ * it, so a restore that could not apply or check an item does not erase it. Under another domain or
+ * folder the carried signed items (issued by the DID of carry.domain and carry.sub) would not verify
+ * at the next restore, so they are not written then; they come back if the domain and folder are
+ * switched back in this tab.
  * @param {{ gaiax?: object, web3?: object, sections?: { so?, adhesion?, web3? }, carry?: object|null }} parts
  */
 export function snapshotFromState({ gaiax = {}, web3, sections = {}, carry = null } = {}) {
   const pem = typeof gaiax.x509Cert?.content === 'string' ? gaiax.x509Cert.content : null;
   const fingerprint = gaiax.x509Cert?.fingerprint || null;
+  const sub = normalizeCredentialSub(gaiax.credentialSubpath) || 'main';
   const sameIdentity = Boolean(pem && carry && (
     (carry.certFingerprint && carry.certFingerprint === fingerprint) || (carry.certPem && carry.certPem === pem))
-    && normalizeDomain(carry.domain) && normalizeDomain(carry.domain) === normalizeDomain(gaiax.certDomain));
+    && normalizeDomain(carry.domain) && normalizeDomain(carry.domain) === normalizeDomain(gaiax.certDomain)
+    && (normalizeCredentialSub(carry.sub) || 'main') === sub);
   const own = {
     lp: jwtOfVc(gaiax.legalPersonVC),
     tc: jwtOfVc(gaiax.issuerTermsVC),
     lrn: jwtOfVc(gaiax.notaryVC),
     vp: jwtOfVc(gaiax.presentationVP)
   };
-  // Only a set of did:web:<domain> is kept (a legacy credentials/<n> set loaded to look at is not).
-  const ownDid = normalizeDomain(gaiax.certDomain) ? `did:web:${normalizeDomain(gaiax.certDomain)}` : null;
+  // Only a set of the chosen domain and folder is kept (a legacy credentials/<n> set loaded to look
+  // at is not).
+  const ownDid = buildDidWeb(gaiax.certDomain, sub) || null;
   const lpIssuer = typeof gaiax.legalPersonVC?.issuer === 'object' ? gaiax.legalPersonVC.issuer?.id : gaiax.legalPersonVC?.issuer;
   const hasOwnSet = Boolean(own.lp && own.tc && own.lrn && own.vp && ownDid && lpIssuer === ownDid);
   const carriedSet = !hasOwnSet && sameIdentity ? carry.jwts || null : null;
@@ -324,6 +331,7 @@ export function snapshotFromState({ gaiax = {}, web3, sections = {}, carry = nul
   return {
     cert: pem ? { pem, fileName: String(gaiax.x509Cert.filename || 'certificate.pem') } : null,
     domain: normalizeDomain(gaiax.certDomain) || '',
+    sub,
     validity: validity || months ? { ...(validity || {}), ...(months ? { months } : {}) } : null,
     jwts,
     compliance,
@@ -351,6 +359,7 @@ export function buildBlob(snapshot, { now = new Date(), address = null } = {}) {
     savedAt: now.toISOString(),
     cert: pem ? { pem, fileName: String(s.cert.fileName || 'certificate.pem').slice(0, 200) } : null,
     domain: pem ? normalizeDomain(s.domain) || '' : '',
+    sub: normalizeCredentialSub(s.sub) || 'main',
     validity: isPlainObject(s.validity) ? JSON.parse(JSON.stringify(s.validity)) : null,
     jwts,
     notary: jwts.lrn ? [jwts.lrn] : [],
@@ -619,8 +628,8 @@ async function checkOfferingVp(vpJwt, vcJwt, setJwts, expectedId, ctx) {
 
 async function checkSet(jwts, ctx) {
   const { location } = ctx;
-  const lp = await checkOwnJwt('legalPerson', jwts.lp, ctx, { expectedId: `${location.baseUrl}legalPerson.jwt` });
-  await checkOwnJwt('termsAndConditions', jwts.tc, ctx, { expectedId: `${location.baseUrl}termsAndConditions.jwt` });
+  const lp = await checkOwnJwt('legalPerson', jwts.lp, ctx, { expectedId: credentialFileUrl(location, 'legalPerson.jwt') });
+  await checkOwnJwt('termsAndConditions', jwts.tc, ctx, { expectedId: credentialFileUrl(location, 'termsAndConditions.jwt') });
   const vp = await checkOwnJwt('verifiablePresentation', jwts.vp, ctx);
   if (lp.payload.credentialSubject?.['gx:registrationNumber']?.id !== location.notarySubjectId) {
     throw new Error(`legalPerson does not link to ${location.notarySubjectId}`);
@@ -680,7 +689,7 @@ export async function verifyWeb3Variant(variant, { address, now = new Date() }) 
 }
 
 const EMPTY_DATA = () => ({
-  cert: null, domain: '', validity: null, set: null, compliance: null,
+  cert: null, domain: '', sub: 'main', validity: null, set: null, compliance: null,
   web3: {}, so: { drafts: [], signed: {} }, adhesion: {}
 });
 
@@ -691,7 +700,7 @@ const EMPTY_DATA = () => ({
  *           resolveDidDocument?: (did: string) => Promise<object>, now?: Date,
  *           verifyWeb3?: typeof verifyWeb3Variant, timeoutMs?: number }} deps
  * @returns {Promise<{
- *   data: { cert: {pem, fileName}|null, domain: string, validity: object|null,
+ *   data: { cert: {pem, fileName}|null, domain: string, sub: string, validity: object|null,
  *           set: { jwts: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation }, didDocument, validity }|null,
  *           compliance: string|null, web3: object, so: { drafts: object[], signed: object }, adhesion: object },
  *   held: { jwts?, validity?, compliance?: { jwt, forVp }, so?: object } | null,
@@ -754,6 +763,13 @@ export async function restorePublicData(text, {
     }
   };
 
+  // The credential folder of the saved set (blobs written before OD2 have none: 'main').
+  if (blob.sub !== undefined && blob.sub !== null) {
+    const sub = normalizeCredentialSub(blob.sub);
+    if (sub) data.sub = sub;
+    else drop('credential folder', `${JSON.stringify(String(blob.sub)).slice(0, 40)} is not a credential folder name`);
+  }
+
   // The certificate (public chain only) and the DID's domain.
   const anySigned = isJwt(blob.jwts?.lp) || isJwt(blob.jwts?.tc) || isJwt(blob.jwts?.lrn) || isJwt(blob.jwts?.vp)
     || isJwt(blob.compliance) || Object.keys(blob.adhesion || {}).length > 0 || Object.keys(blob.so?.signed || {}).length > 0;
@@ -772,7 +788,7 @@ export async function restorePublicData(text, {
         const certJwk = extractJwkFromCertificate(loaded.pem);
         if (!certJwk) throw new Error("the certificate's public key cannot be read");
         ctx = {
-          location: credentialSetLocation(domain),
+          location: credentialSetLocation(domain, data.sub),
           certJwk,
           certPem: loaded.pem,
           notaries,
@@ -861,9 +877,9 @@ export async function restorePublicData(text, {
   const setJwts = setOk || setHeld ? jwts : null;
   for (const [slug, files] of Object.entries(cleanSignedOfferings(blob.so?.signed))) {
     const ids = {
-      vc: `${ctx.location.baseUrl}serviceOffering-${slug}.jwt`,
-      vp: `${ctx.location.baseUrl}serviceOffering-${slug}.vp.jwt`,
-      compliance: `${ctx.location.baseUrl}serviceOffering-${slug}.compliance.jwt`
+      vc: credentialFileUrl(ctx.location, `serviceOffering-${slug}.jwt`),
+      vp: credentialFileUrl(ctx.location, `serviceOffering-${slug}.vp.jwt`),
+      compliance: credentialFileUrl(ctx.location, `serviceOffering-${slug}.compliance.jwt`)
     };
     try {
       await checkOwnJwt(`serviceOffering-${slug}`, files.vc, ctx, { expectedId: ids.vc, validityRequired: false });
@@ -925,7 +941,7 @@ export async function restorePublicData(text, {
     }
     try {
       await checkOwnJwt(`adhesion-${space}`, jwt.trim(), ctx, {
-        expectedId: `${ctx.location.baseUrl}adhesion-${space}.jwt`, validityRequired: false
+        expectedId: credentialFileUrl(ctx.location, `adhesion-${space}.jwt`), validityRequired: false
       });
       data.adhesion[space] = jwt.trim();
     } catch (err) {
@@ -942,7 +958,7 @@ export async function restorePublicData(text, {
 export function carryFromRestore({ data, held }, { setApplied }) {
   if (!data) return null;
   const carry = {
-    certPem: data.cert?.pem ?? null, certFingerprint: data.cert?.fingerprint ?? null, domain: data.domain || '',
+    certPem: data.cert?.pem ?? null, certFingerprint: data.cert?.fingerprint ?? null, domain: data.domain || '', sub: data.sub || 'main',
     web3: data.web3, so: data.so, adhesion: data.adhesion
   };
   if (data.set && !setApplied) {
@@ -977,14 +993,14 @@ export function applyToGaiax(gaiax, data, dropped) {
   try {
     // The saved data replaces what this tab held before the login.
     if (gaiax.x509Cert && typeof gaiax.clearCredentials === 'function') gaiax.clearCredentials();
-    gaiax.handleCertUpload(data.cert.fileName, data.cert.pem, { domain: data.domain });
+    gaiax.handleCertUpload(data.cert.fileName, data.cert.pem, { domain: data.domain, sub: data.sub });
   } catch (err) {
     dropped.push({ name: 'certificate', reason: err.message });
     return { setApplied };
   }
   if (data.set && typeof gaiax.restoreCredentialSet === 'function') {
     try {
-      gaiax.restoreCredentialSet({ ...data.set, domain: data.domain, compliance: data.compliance });
+      gaiax.restoreCredentialSet({ ...data.set, domain: data.domain, sub: data.sub, compliance: data.compliance });
       setApplied = true;
     } catch (err) {
       dropped.push({ name: 'credential set', reason: err.message });
