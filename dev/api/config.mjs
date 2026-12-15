@@ -20,12 +20,23 @@ function globalAllow(max, windowMs, now = Date.now()) {
   return true;
 }
 
-/** config_public_view() of config.php: the public configuration as the app reads it. */
+// public.uploader.hosts as uploader_hosts() of lib-uploader.php keeps them: lowercase DNS names, once each.
+const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+
+/**
+ * config_public_view() of config.php: the public configuration as the app reads it.
+ * features.uploader is always false here: the dev server never holds the uploader's API key
+ * (PHP turns it on only when its pool has UPLOADER_API_KEY), so the app never offers
+ * "Publish to zertifier.com" in dev.
+ */
 export function publicView(pub) {
   const out = { ...asObject(pub) };
   const flags = asObject(out.features);
   out.features = { ...flags };
   for (const name of FEATURES) out.features[name] = flags[name] === true;
+  out.features.uploader = false;
+  const hosts = Array.isArray(asObject(out.uploader).hosts) ? out.uploader.hosts : [];
+  out.uploader = { hosts: hosts.filter((h, i) => typeof h === 'string' && HOST_RE.test(h) && hosts.indexOf(h) === i) };
   const gas = asObject(out.gasRequest);
   out.gasRequest = { ...gas, mailto: typeof gas.mailto === 'string' && gas.mailto !== '' ? gas.mailto : null };
   const chains = {};

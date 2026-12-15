@@ -3,13 +3,14 @@
 //
 // Returned shape:
 //   { loaded, error, config: ServerConfigPublic|null, defaultChainId, chains, features,
-//     gasRequest: { mailto }, dedicatedOrigin, spaces, publish: { sftp }, oceanPortalUrl, reload() }
+//     gasRequest: { mailto }, dedicatedOrigin, spaces, publish: { sftp }, uploader: { hosts },
+//     oceanPortalUrl, reload() }
 // Until the configuration has loaded (and if it fails) every feature is off and there are no
 // chains, so every chain view shows "contract not configured" rather than guessing an address.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { clearConfigCache, getConfig } from '../../api/config.js';
 
-const FEATURES_OFF = Object.freeze({ publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: false });
+const FEATURES_OFF = Object.freeze({ publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: false, uploader: false });
 
 /**
  * The slice value for a load state: the configuration's fields when there is one, safe empty
@@ -27,6 +28,7 @@ export function configSliceValue({ config = null, loaded = false, error = null, 
     dedicatedOrigin: config?.dedicatedOrigin ?? null,
     spaces: config?.spaces ?? {},
     publish: config?.publish ?? { sftp: false },
+    uploader: config?.uploader ?? { hosts: [] },
     oceanPortalUrl: config?.oceanPortalUrl ?? null,
     reload
   };

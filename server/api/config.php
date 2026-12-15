@@ -20,12 +20,14 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 require __DIR__ . '/lib-config.php';
 require_once __DIR__ . '/lib-jws.php'; // publish_sftp_supported(); declares functions, constants and PublishError only
+require_once __DIR__ . '/lib-uploader.php'; // uploader_enabled(), uploader_hosts(); declares functions and constants only
 
 require_method('GET');
 require_same_origin();
 rate_limit('config', 60, 60, 600);
 
-$public = config_public_view(server_config()['public']);
+$config = server_config();
+$public = config_public_view($config['public'], uploader_enabled($config));
 
 http_response_code(200);
 header('Content-Type: application/json; charset=utf-8');
@@ -35,19 +37,24 @@ exit;
 
 /**
  * The public configuration as the app reads it (ServerConfigPublic, §3.6): the
- * five feature flags always present as booleans, gasRequest.mailto a string or
+ * six feature flags always present as booleans, gasRequest.mailto a string or
  * null, and every object-valued field an object in JSON even when empty
  * (json_decode(..., true) turns {} into [], which would go out as []).
  * signerapp/dev/api/config.mjs does the same. publish.sftp is true only when
  * this PHP can also do it (publish_sftp_supported(), as publish.php checks), so
- * the app never offers an SFTP upload that would fail with 400.
+ * the app never offers an SFTP upload that would fail with 400. features.uploader is
+ * $uploaderReady (uploader_enabled(): the flag, AND UPLOADER_API_KEY in this pool, AND the
+ * uploader's URL), as publish-uploader.php checks, so the app never asks "Publish to
+ * zertifier.com?" for an upload that would fail with 501; uploader.hosts is always a list.
  */
-function config_public_view(array $public): array {
+function config_public_view(array $public, bool $uploaderReady = false): array {
     $flags = is_array($public['features'] ?? null) ? $public['features'] : [];
     $features = $flags;
     foreach (['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens'] as $name) {
         $features[$name] = ($flags[$name] ?? false) === true;
     }
+    $features['uploader'] = $uploaderReady;
+    $public['uploader'] = (object)['hosts' => uploader_hosts($public)];
     $public['features'] = (object)$features;
     $mailto = $public['gasRequest']['mailto'] ?? null;
     $public['gasRequest'] = (object)array_merge(

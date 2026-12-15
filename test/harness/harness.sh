@@ -128,6 +128,7 @@ pm.max_children = 5
 listen = 127.0.0.1:$FPM_API
 clear_env = yes
 env[TRUSTED_PROXIES] = \$TRUSTED_PROXIES
+env[UPLOADER_API_KEY] = \$UPLOADER_API_KEY
 env[TMPDIR] = $RUN/tmp/php
 catch_workers_output = yes
 decorate_workers_output = no

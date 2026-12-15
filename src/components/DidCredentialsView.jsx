@@ -26,6 +26,8 @@ import { celebrate } from '../services/confetti';
 import { verify } from '../api/verify';
 import { assertSignerFitsRoute, followAssessment, needsReclassification, submissionCounter, LABELS as RELEASE_LABELS } from '../services/danube';
 import PublishModal from './common/PublishModal';
+import UploaderPublishModal from './common/UploaderPublishModal';
+import { uploaderEligible } from '../api/publishUploader';
 import DomainSelector from './credentials/DomainSelector';
 import HostedFilesRow from './credentials/HostedFilesRow';
 import TermsDetails from './credentials/TermsDetails';
@@ -332,6 +334,8 @@ export default function DidCredentialsView({ setCurrentView }) {
       if (vp) {
         setFailedCredentials([]);
         showTempStatus(`Credential set signed. Download the ZIP and publish its files at ${ownSetLocation?.baseUrl || 'its folder'} before submitting it.`);
+        // A set for a host the server publishes through Zertifier's uploader: ask right away (§4.4b).
+        if (uploaderEligible(config, ownSetLocation)) setUploaderPrompt('signed');
       }
     } finally {
       setIsSigning(false);
@@ -347,6 +351,7 @@ export default function DidCredentialsView({ setCurrentView }) {
         setShowNotaryPaste(false);
         setFailedCredentials([]);
         showTempStatus('Credential set signed with the pasted notary credential.');
+        if (uploaderEligible(config, ownSetLocation)) setUploaderPrompt('signed');
       } else if (res.error) {
         showTempStatus(res.error);
       }
@@ -452,6 +457,28 @@ export default function DidCredentialsView({ setCurrentView }) {
     }
   })();
 
+  // Publish through Zertifier's uploader (§4.4b): when the server has it on (features.uploader:
+  // the flag and its API key) and this set's host is one of config.uploader.hosts. Asked after
+  // signing ('signed'), after a compliance credential arrives ('compliance', once the submission
+  // log is closed) and from the standing button ('button'). The ZIP stays.
+  const [uploaderPrompt, setUploaderPrompt] = useState(null);
+  const [pendingUploaderPrompt, setPendingUploaderPrompt] = useState(null);
+  const uploaderOn = isCredentialsSigned && uploaderEligible(config, location);
+  // The files at the moment the prompt shows (state of this render, so compliance.jwt is in once
+  // issued). After a compliance credential only did.json and compliance.jwt: the Clearing House
+  // issues one only for the presentation already published in this folder, so the rest of the set
+  // is online as it is; sending the local copies again could only overwrite those files. did.json
+  // goes with it because the relay and the uploader take no upload without it (it names the folder).
+  const uploaderFiles = (() => {
+    if (!uploaderPrompt || !uploaderOn) return [];
+    try {
+      const files = setFiles();
+      return uploaderPrompt === 'compliance' ? files.filter(f => f.name === 'did.json' || f.name === 'compliance.jwt') : files;
+    } catch {
+      return [];
+    }
+  })();
+
   // ---------------------------------------------------------------- Clearing House submission
   const [isSubmittingCH, setIsSubmittingCH] = useState(false);
   const [submissionLogs, setSubmissionLogs] = useState([]);
@@ -519,6 +546,16 @@ export default function DidCredentialsView({ setCurrentView }) {
       const types = [].concat(issued.payload.type).join(', ');
       addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering this set's three credentials. Valid until ${issued.payload.validUntil}.`, 'success');
       addLog(`Download the ZIP again (it now includes compliance.jwt) and publish compliance.jwt in ${location.baseUrl}`, 'info');
+      if (uploaderEligible(config, location)) {
+        // The prompt needs the certificate's key (it signs the authorisation): a set loaded from its
+        // URL for this submission may have none, so then the log says how to publish later instead.
+        if (activeSigningKey) {
+          addLog(`When you close this log you are asked whether to publish compliance.jwt to ${location.domain} now.`, 'info');
+          setPendingUploaderPrompt('compliance');
+        } else {
+          addLog(`To publish compliance.jwt to ${location.domain}, load the certificate's private key (Certificate page), then use "Publish to ${location.domain}" beside the ZIP download.`, 'info');
+        }
+      }
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
       setSubmissionJwt(issued.jwt);
       setSubmissionIssued(true);
@@ -1028,6 +1065,8 @@ export default function DidCredentialsView({ setCurrentView }) {
               readyCount={readyCount}
               totalCount={5}
               onDownloadZip={location && !location.legacy ? handleDownloadZip : undefined}
+              onPublishUploader={uploaderOn ? () => setUploaderPrompt('button') : undefined}
+              uploaderHost={uploaderOn ? location.domain : undefined}
               onHostingGuide={() => setShowHostingHelp(true)}
               onClear={() => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) clearCredentials(); }}
             />
@@ -1177,7 +1216,13 @@ export default function DidCredentialsView({ setCurrentView }) {
           clearingHouse={submissionCH ?? currentCH ?? null}
           assessment={submissionJwt && complianceAssessment?.jwt === submissionJwt ? complianceAssessment : null}
           isAssessing={Boolean(submissionJwt) && isAssessingCompliance}
-          onClose={() => setShowLogsPopup(false)}
+          onClose={() => {
+            setShowLogsPopup(false);
+            if (pendingUploaderPrompt) {
+              setUploaderPrompt(pendingUploaderPrompt);
+              setPendingUploaderPrompt(null);
+            }
+          }}
         />
       )}
 
@@ -1231,6 +1276,16 @@ export default function DidCredentialsView({ setCurrentView }) {
           files={publishFiles}
           host={location?.domain}
           onClose={() => setShowPublish(false)}
+          onPublished={(result) => { markCredentialSetPublished?.(result); if (location) checkHosting(location.baseUrl); }}
+        />
+      )}
+      {uploaderPrompt && uploaderOn && (
+        <UploaderPublishModal
+          open
+          files={uploaderFiles}
+          location={location}
+          reason={uploaderPrompt}
+          onClose={() => setUploaderPrompt(null)}
           onPublished={(result) => { markCredentialSetPublished?.(result); if (location) checkHosting(location.baseUrl); }}
         />
       )}

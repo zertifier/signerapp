@@ -55,6 +55,7 @@ before(async () => {
   const port = await freePort();
   const env = { ...process.env, TMPDIR: path.join(tmp, 'tmp') };
   delete env.SIGNERAPP_TEST_PRIVATE_UPSTREAMS;
+  delete env.UPLOADER_API_KEY; // publish-uploader stays off, as in the default configuration
   php = spawn('php', ['-S', `127.0.0.1:${port}`, path.join(tmp, 'router.php')], { cwd: tmp, env, stdio: 'ignore' });
   phpBase = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) {

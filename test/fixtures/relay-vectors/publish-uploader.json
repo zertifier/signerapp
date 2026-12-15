@@ -1,0 +1,11 @@
+{
+  "_comment": "F3c: POST /signerapp/api/publish-uploader answers the same from the dev mirror and PHP without UPLOADER_API_KEY (the default: the dev server never has it, and the vector run unsets it). No case reaches an upstream.",
+  "cases": [
+    { "name": "publish-uploader: without the key it is 501", "method": "POST", "path": "/signerapp/api/publish-uploader", "body": {}, "expect": { "status": 501, "jsonKeys": ["error"], "json": { "error": "publishing to zertifier.com is not enabled on this server" } } },
+    { "name": "publish-uploader: a complete-looking request is 501 too", "method": "POST", "path": "/signerapp/api/publish-uploader",
+      "body": { "authzJws": "a.b.c", "files": [{ "name": "did.json", "text": "{}" }] },
+      "expect": { "status": 501, "jsonKeys": ["error"], "json": { "error": "publishing to zertifier.com is not enabled on this server" } } },
+    { "name": "publish-uploader: cross-site POST is 403 before the feature check", "method": "POST", "path": "/signerapp/api/publish-uploader", "headers": { "Sec-Fetch-Site": "cross-site" }, "body": {}, "expect": { "status": 403, "json": { "error": "cross-origin requests are not allowed" } } },
+    { "name": "publish-uploader: GET is 405", "method": "GET", "path": "/signerapp/api/publish-uploader", "expect": { "status": 405, "jsonKeys": ["error"], "headers": { "allow": "POST" } } }
+  ]
+}

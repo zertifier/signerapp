@@ -117,7 +117,9 @@ $dir = sys_get_temp_dir() . '/signerapp-phpt-' . bin2hex(random_bytes(4));
 assemble($dir);
 $port = free_port();
 $env = array_merge(getenv(), ['TMPDIR' => "$dir/tmp"]);
-unset($env['SIGNERAPP_TEST_PRIVATE_UPSTREAMS']);
+// The shared server runs with the default configuration: no test switch, no uploader key (a key in
+// the developer's own environment would switch publish-uploader on).
+unset($env['SIGNERAPP_TEST_PRIVATE_UPSTREAMS'], $env['UPLOADER_API_KEY']);
 $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/router.php"], [0 => ['pipe', 'r'], 1 => ['file', "$dir/server.log", 'a'], 2 => ['file', "$dir/server.log", 'a']], $pipes, $dir, $env);
 for ($i = 0; $i < 50; $i++) {
     $c = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);

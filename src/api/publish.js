@@ -46,8 +46,9 @@ export class PublishError extends Error {
   }
 }
 
-// One publish at a time: an upload holds a PHP worker for up to 50 s.
-const publishFetch = createApiFetch({ max: 1 });
+// One publish at a time: an upload holds a PHP worker for up to 50 s. Shared with
+// publishUploader.js, so an FTPS upload and an uploader upload never run at once either.
+export const publishFetch = createApiFetch({ max: 1 });
 
 const encoder = new TextEncoder();
 

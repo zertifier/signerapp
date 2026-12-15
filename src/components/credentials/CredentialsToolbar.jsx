@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2, Download, Globe, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Globe, Trash2, UploadCloud } from 'lucide-react';
 
 // Josep's header of the signed credentials column (b4290ec DidCredentialsView): "Signed Gaia-X
 // Credentials", the "n/5 Ready" pill, "Download (.zip)", "Where to host did.json?" and the trash
@@ -10,9 +10,11 @@ import { AlertTriangle, CheckCircle2, Download, Globe, Trash2 } from 'lucide-rea
 //   signed                         a signed set is loaded (shows the pill and the toolbar)
 //   readyCount, totalCount=5       ready = present and not failed
 //   onDownloadZip(), zipDisabled
+//   onPublishUploader(), uploaderHost  "Publish to <uploaderHost>" beside the ZIP (F3c, §4.4b): only
+//                                  when the server publishes this set's host through its uploader
 //   onHostingGuide()               opens <HostingGuide/>
 //   onClear()                      clears the signed set from this browser (caller confirms)
-export default function CredentialsToolbar({ signed = false, readyCount = 0, totalCount = 5, onDownloadZip, zipDisabled = false, onHostingGuide, onClear }) {
+export default function CredentialsToolbar({ signed = false, readyCount = 0, totalCount = 5, onDownloadZip, zipDisabled = false, onPublishUploader, uploaderHost, onHostingGuide, onClear }) {
   const allReady = readyCount === totalCount;
   return (
     <div style={styles.bar}>
@@ -31,6 +33,12 @@ export default function CredentialsToolbar({ signed = false, readyCount = 0, tot
             <button type="button" onClick={onDownloadZip} disabled={zipDisabled} title="Download ZIP package containing did.json, credentials, and hosting instructions" style={{ ...styles.zip, opacity: zipDisabled ? 0.55 : 1, cursor: zipDisabled ? 'not-allowed' : 'pointer' }}>
               <Download size={15} />
               <span>Download (.zip)</span>
+            </button>
+          )}
+          {onPublishUploader && uploaderHost && (
+            <button type="button" onClick={onPublishUploader} title={`Publishes the set on ${uploaderHost} through its uploader, authorised with your certificate's key`} style={styles.zip}>
+              <UploadCloud size={15} />
+              <span>Publish to {uploaderHost}</span>
             </button>
           )}
           {onHostingGuide && (

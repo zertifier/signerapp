@@ -38,6 +38,9 @@ What is not live yet (each screen says so):
   Steps: `docs/DEPLOY-CONTRACTS.md`.
 - FTPS/SFTP publishing is off (`features.publish`) until its security review; the ZIP download is the
   way to publish.
+- Sets for `zertifier.com`: once the stack has `UPLOADER_API_KEY` (see `website/README.md`, "Publish to
+  zertifier.com"), the app asks "Publish to zertifier.com?" after signing and after a compliance
+  credential, and uploads through Zertifier's uploader (`/signerapp/api/publish-uploader`, spec §4.4b).
 - Gas request mail and the mydid card are off by default.
 - Ocean Enterprise: the app prepares the portal sheet and checks a listing; it does not publish.
 

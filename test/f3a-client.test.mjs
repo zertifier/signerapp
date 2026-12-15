@@ -101,7 +101,9 @@ test('getConfig: GET /signerapp/api/config once per tab; normalised', async () =
   assert.equal(a.chains[100].contracts.credentialsStorage, '0x0289b43Ca55247BE0DB4205F0dF20EE628357617');
   assert.equal(a.chains[100].contracts.dataSpaceDao, null);
   assert.equal(a.chains[100].chainParams.chainId, '0x64');
-  assert.deepEqual(Object.keys(a.features).sort(), ['deviceVault', 'ens', 'gasRequest', 'mydid', 'publish']);
+  assert.deepEqual(Object.keys(a.features).sort(), ['deviceVault', 'ens', 'gasRequest', 'mydid', 'publish', 'uploader']);
+  assert.equal(a.features.uploader, false, 'the dev mirror never holds the uploader key');
+  assert.deepEqual(a.uploader, { hosts: ['zertifier.com'] });
   assert.ok(Object.isFrozen(a));
 });
 
@@ -118,7 +120,7 @@ test('normalizeConfig: flags are booleans, malformed addresses are null, odd cha
     chains: { 100: { contracts: { usdc: 'not an address', credentialsStorage: '0x' + 'ab'.repeat(20) }, deployBlock: -1 }, abc: {} },
     gasRequest: { mailto: '' }, extra: 1
   });
-  assert.deepEqual(c.features, { publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: true });
+  assert.deepEqual(c.features, { publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: true, uploader: false });
   assert.equal(c.chains[100].contracts.usdc, null);
   assert.equal(c.chains[100].contracts.credentialsStorage, '0x' + 'ab'.repeat(20));
   assert.equal(c.chains[100].contracts.dataSpaceRegistry, null);
@@ -126,6 +128,8 @@ test('normalizeConfig: flags are booleans, malformed addresses are null, odd cha
   assert.deepEqual(Object.keys(c.chains), ['100']);
   assert.equal(c.gasRequest.mailto, null);
   assert.equal(c.publish.sftp, false);
+  assert.deepEqual(c.uploader, { hosts: [] });
+  assert.deepEqual(normalizeConfig({ uploader: { hosts: ['zertifier.com', 'Bad Host', 7, '*.x.example'], url: 'kept out' } }).uploader, { hosts: ['zertifier.com'] });
   assert.equal(c.extra, 1, 'unknown fields kept');
 });
 
@@ -150,7 +154,8 @@ test('normalizeConfig: probe.providerNodes keeps only { id, name } string pairs 
 test('config slice value: safe empty values before the configuration loads, its fields after', () => {
   const empty = configSliceValue();
   assert.equal(empty.loaded, false);
-  assert.deepEqual(empty.features, { publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: false });
+  assert.deepEqual(empty.features, { publish: false, gasRequest: false, mydid: false, deviceVault: false, ens: false, uploader: false });
+  assert.deepEqual(empty.uploader, { hosts: [] });
   assert.deepEqual(empty.chains, {});
   assert.equal(empty.defaultChainId, 100);
   assert.equal(empty.gasRequest.mailto, null);
@@ -183,7 +188,7 @@ test('dev mirror: GET /config serves the public part only, with max-age=60', asy
     }
     const c = JSON.parse(text);
     assert.equal(c.chains['100'].chainParams.chainId, '0x64');
-    for (const f of ['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens']) assert.equal(typeof c.features[f], 'boolean');
+    for (const f of ['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens', 'uploader']) assert.equal(typeof c.features[f], 'boolean');
   } finally {
     server.close();
   }

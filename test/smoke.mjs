@@ -355,13 +355,14 @@ for (const route of ROUTES) {
 }
 
 // ---- Rate limits: lib.php's own (counted before any upstream) ---------------------------------
-section('rate limits: lib.php per visitor (config, rpc, publish when on)');
+section('rate limits: lib.php per visitor (config, rpc, publish and publish-uploader when on)');
 if (!RATE_LIMITS) {
   skip('PHP rate limits', 'BASE_URL is not a 127.x harness (set SMOKE_RATE_LIMITS=1 to run them anyway: they use the tester\'s own budget there)');
 } else {
   for (const [name, l] of Object.entries(PHP_LIMITS)) {
     const route = ROUTES.find(r => r.name === name);
     if (name === 'publish' && !cfg.features.publish) { skip('publish PHP limit', 'features.publish is off (501 comes before the limit)'); continue; }
+    if (name === 'publish-uploader' && !cfg.features.uploader) { skip('publish-uploader PHP limit', 'features.uploader is off (no UPLOADER_API_KEY: 501 comes before the limit)'); continue; }
     const who = visitor();
     let early = null;
     for (let i = 0; i < l.max && !early; i++) {

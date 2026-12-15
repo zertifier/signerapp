@@ -166,7 +166,7 @@ function f3c_server(array $env = [], ?callable $prepare = null): array {
         $prepare($dir);
     }
     $port = f3c_free_port();
-    $base = array_filter(getenv(), fn($k) => !in_array($k, ['SIGNERAPP_TEST_PRIVATE_UPSTREAMS', 'GAS_REQUEST_TO', 'PHPT_BASE'], true), ARRAY_FILTER_USE_KEY);
+    $base = array_filter(getenv(), fn($k) => !in_array($k, ['SIGNERAPP_TEST_PRIVATE_UPSTREAMS', 'GAS_REQUEST_TO', 'PHPT_BASE', 'UPLOADER_API_KEY'], true), ARRAY_FILTER_USE_KEY);
     $log = "$dir/server.log";
     $proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/router.php"],
         [0 => ['pipe', 'r'], 1 => ['file', $log, 'a'], 2 => ['file', $log, 'a']], $pipes, $dir,

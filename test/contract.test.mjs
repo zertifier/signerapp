@@ -66,7 +66,7 @@ function nginxApiLocations() {
 // HEAD's three routes (called by src/services/api.js) and those of the restore
 // (docs/RESTORE-SPEC.md §4.2), with the pool and script nginx hands each one to.
 const HEAD_ROUTES = ['compliance', 'notary', 'resolve'];
-const NEW_ROUTES = ['config', 'gas-request', 'mydid', 'probe', 'publish', 'rpc', 'vat', 'verify'];
+const NEW_ROUTES = ['config', 'gas-request', 'mydid', 'probe', 'publish', 'publish-uploader', 'rpc', 'vat', 'verify'];
 const scriptOf = (route) => route === 'gas-request' ? '/srv/contact/gas-request.php' : `/srv/signerapp-api/${route}.php`;
 const poolOf = (route) => route === 'gas-request' ? '127.0.0.1:9000' : '127.0.0.1:9001';
 const repoFileOf = (route) => route === 'gas-request' ? '../../website/contact/gas-request.php' : `../../website/signerapp-api/${route}.php`;
@@ -82,10 +82,11 @@ test('api.js only calls /signerapp/api/{notary,resolve,compliance}; nginx routes
     assert.equal(locations[route].pool, poolOf(route), `${route}: pool`);
     assert.ok(fs.existsSync(new URL(repoFileOf(route), import.meta.url)), `${route}: ${repoFileOf(route)} exists`);
   }
-  // Sizes of §4.3: publish takes 1 MiB, gas-request 8 KiB, the others 64 KiB.
+  // Sizes of §4.3: publish and publish-uploader take 1 MiB, gas-request 8 KiB, the others 64 KiB.
   assert.equal(locations.publish.maxBody, 1024 * 1024);
+  assert.equal(locations['publish-uploader'].maxBody, 1024 * 1024);
   assert.equal(locations['gas-request'].maxBody, 8 * 1024);
-  for (const route of NEW_ROUTES.filter(r => !['publish', 'gas-request'].includes(r))) assert.equal(locations[route].maxBody, 64 * 1024, route);
+  for (const route of NEW_ROUTES.filter(r => !['publish', 'publish-uploader', 'gas-request'].includes(r))) assert.equal(locations[route].maxBody, 64 * 1024, route);
   // Everything else under /signerapp/api/ is a JSON 404, never a file or the site.
   assert.match(NGINX, /location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404/);
   // The Dockerfile puts every script and config file the routes need where nginx and PHP look for them.
@@ -153,7 +154,7 @@ test('/signerapp/api/config alone may keep its own Cache-Control; every other AP
 });
 
 test('every new endpoint script checks the method and the origin first; gas-request includes mail.php and net.php only', () => {
-  const methods = { config: 'GET', rpc: 'POST', verify: 'POST', vat: 'POST', mydid: 'POST', probe: 'POST', publish: 'POST' };
+  const methods = { config: 'GET', rpc: 'POST', verify: 'POST', vat: 'POST', mydid: 'POST', probe: 'POST', publish: 'POST', 'publish-uploader': 'POST' };
   for (const [route, method] of Object.entries(methods)) {
     const source = php(route);
     const m = source.indexOf(`require_method('${method}');`);
@@ -176,7 +177,8 @@ const RATE_LIMITS = {
   vat: [[10, 600, 100]],
   mydid: [[3, 3600, 30]],
   probe: [[20, 600, 200]],
-  publish: [[5, 600, 30]]
+  publish: [[5, 600, 30]],
+  'publish-uploader': [[5, 600, 30]]
 };
 for (const [route, limits] of Object.entries(RATE_LIMITS)) {
   const source = php(route);

@@ -6,7 +6,7 @@
 import { relayFetch } from './rpc.js';
 
 const CONFIG_URL = '/signerapp/api/config';
-const FEATURES = ['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens'];
+const FEATURES = ['publish', 'gasRequest', 'mydid', 'deviceVault', 'ens', 'uploader'];
 const CONTRACTS = ['credentialsStorage', 'dataSpaceRegistry', 'dataSpaceDao', 'credentialRegistry', 'dataRegistry', 'usdc', 'ensUniversalResolver'];
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -18,11 +18,12 @@ const isAddress = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v);
  *     contracts: { credentialsStorage?: string|null, dataSpaceRegistry?: string|null, dataSpaceDao?: string|null,
  *       credentialRegistry?: string|null, dataRegistry?: string|null, usdc?: string|null, ensUniversalResolver?: string|null } } },
  *   defaultChainId: 100,
- *   features: { publish: boolean, gasRequest: boolean, mydid: boolean, deviceVault: boolean, ens: boolean },
+ *   features: { publish: boolean, gasRequest: boolean, mydid: boolean, deviceVault: boolean, ens: boolean, uploader: boolean },
  *   gasRequest: { mailto: string|null },
  *   dedicatedOrigin: string|null,
  *   spaces: { [space: string]: { agreementUrl: string, agreementSha256: string, published: boolean } },
  *   publish: { sftp: boolean },
+ *   uploader: { hosts: string[] },
  *   oceanPortalUrl: string,
  *   probe: { providerNodes: Array<{ id: string, name: string }> }
  * }} ServerConfigPublic
@@ -32,7 +33,9 @@ const isAddress = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]{40}$/.test(v);
  * The answer of /config in the ServerConfigPublic shape, whatever the server sent: feature flags are
  * booleans (absent = off), a contract address that is not 0x + 40 hex digits is null, deployBlock is a
  * block number or null, chains are keyed by their numeric id, probe.providerNodes holds only { id, name }
- * string pairs (the node's URL and paths stay on the server, D24). Unknown top-level fields are kept.
+ * string pairs (the node's URL and paths stay on the server, D24), uploader.hosts only lowercase
+ * host names (the sets features.uploader publishes through Zertifier's uploader; its URL stays on the
+ * server). Unknown top-level fields are kept.
  * @returns {ServerConfigPublic}
  */
 export function normalizeConfig(raw) {
@@ -71,6 +74,10 @@ export function normalizeConfig(raw) {
     dedicatedOrigin: str(src.dedicatedOrigin),
     spaces: isObject(src.spaces) ? src.spaces : {},
     publish: { sftp: isObject(src.publish) && src.publish.sftp === true },
+    uploader: {
+      hosts: (isObject(src.uploader) && Array.isArray(src.uploader.hosts) ? src.uploader.hosts : [])
+        .filter((h) => typeof h === 'string' && /^[a-z0-9.-]{1,253}$/.test(h))
+    },
     oceanPortalUrl: str(src.oceanPortalUrl),
     probe: { providerNodes }
   };

@@ -137,7 +137,7 @@ check(jsonErr(r, 405), 'GET compliance -> 405', `${r.status} ${r.body.trim()}`);
 // in /srv/contact, so any JSON answer from it shows the route reaches that pool.
 const NEW_ROUTES = [
   ['config', 'GET'], ['rpc', 'POST'], ['verify', 'POST'], ['vat', 'POST'], ['mydid', 'POST'],
-  ['probe', 'POST'], ['publish', 'POST'], ['gas-request', 'POST']
+  ['probe', 'POST'], ['publish', 'POST'], ['publish-uploader', 'POST'], ['gas-request', 'POST']
 ];
 for (const [route, method] of NEW_ROUTES) {
   const init = method === 'POST' ? { method, headers: { 'Content-Type': 'application/json' }, body: '{}' } : { method };

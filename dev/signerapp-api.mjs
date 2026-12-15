@@ -8,7 +8,7 @@
 //
 // This file is the router. The endpoints added by the restore (docs/RESTORE-SPEC.md §4.2, §4.7)
 // live in dev/api/<name>.mjs, one owner each, and get a context with the helpers below:
-//   config, rpc, verify, vat, mydid, probe, publish   (dev/api/<name>.mjs; 501 until implemented)
+//   config, rpc, verify, vat, mydid, probe, publish, publish-uploader   (dev/api/<name>.mjs; 501 until implemented)
 //   gas-request                                       (here: 503 with the mailto fallback, no SMTP in dev)
 //
 // Only notaries and Clearing Houses from endpoints.json are called. Every outgoing request is
@@ -29,6 +29,7 @@ import * as vatRoute from './api/vat.mjs';
 import * as mydidRoute from './api/mydid.mjs';
 import * as probeRoute from './api/probe.mjs';
 import * as publishRoute from './api/publish.mjs';
+import * as publishUploaderRoute from './api/publish-uploader.mjs';
 
 export const API_PREFIX = '/signerapp/api/';
 
@@ -37,7 +38,7 @@ export const API_PREFIX = '/signerapp/api/';
 // readBody, allow, fetch, endpoints, serverConfig }.
 export const DEV_ROUTES = {
   config: configRoute, rpc: rpcRoute, verify: verifyRoute, vat: vatRoute,
-  mydid: mydidRoute, probe: probeRoute, publish: publishRoute
+  mydid: mydidRoute, probe: probeRoute, publish: publishRoute, 'publish-uploader': publishUploaderRoute
 };
 
 // The data-space agreements the app fetches same-origin from /agreements/<name>.docx (F7, I5):

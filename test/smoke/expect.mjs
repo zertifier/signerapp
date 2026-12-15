@@ -38,6 +38,7 @@ export const CROSS_ORIGIN = 'cross-origin requests are not allowed';
 export const BUSY = { error: 'too many requests at once, try again in a moment' }; // nginx @signerapi_busy
 export const PHP_LIMITED = 'too many requests, try again in a few minutes'; // lib.php rate_limit(), per visitor
 export const PUBLISH_OFF = 'publishing is not enabled on this server';
+export const UPLOADER_OFF = 'publishing to zertifier.com is not enabled on this server';
 export const MYDID_OFF = 'DID creation on mydid.info is not enabled on this server';
 export const GAS_OFF = 'gas requests are not configured on this server';
 export const VP = 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln';
@@ -74,6 +75,10 @@ export const ROUTES = [
     probe: { path: 'publish', body: '{}' },
     // Off (default until G-PUBLISH): 501 (N-U U1). On: counted by its rate limit, then refused as bad input.
     accepted: (cfg) => (cfg.features.publish ? { status: 400 } : { status: 501, error: PUBLISH_OFF }) },
+  { name: 'publish-uploader', method: 'POST', pool: '127.0.0.1:9001', script: '/srv/signerapp-api/publish-uploader.php',
+    probe: { path: 'publish-uploader', body: '{}' },
+    // Off without UPLOADER_API_KEY in the pool (§4.4b): 501. On: counted by its rate limit, then refused as bad input.
+    accepted: (cfg) => (cfg.features.uploader ? { status: 400 } : { status: 501, error: UPLOADER_OFF }) },
   { name: 'gas-request', method: 'POST', pool: '127.0.0.1:9000', script: '/srv/contact/gas-request.php',
     probe: { path: 'gas-request', body: '{}' },
     // Off or GAS_REQUEST_TO unset: 503 {error, mailto} (N-G G1). On: this empty form is refused (400), no mail.
@@ -89,7 +94,8 @@ export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'];
 export const PHP_LIMITS = {
   config: { file: 'website/signerapp-api/config.php', call: "rate_limit('config', 60, 60, 600)", max: 60, window: 60 },
   rpc: { file: 'website/signerapp-api/rpc.php', call: "rate_limit('rpc', 120, 60, 2400)", max: 120, window: 60 },
-  publish: { file: 'website/signerapp-api/publish.php', call: "rate_limit('publish', 5, 600, 30)", max: 5, window: 600 }
+  publish: { file: 'website/signerapp-api/publish.php', call: "rate_limit('publish', 5, 600, 30)", max: 5, window: 600 },
+  'publish-uploader': { file: 'website/signerapp-api/publish-uploader.php', call: "rate_limit('publish-uploader', 5, 600, 30)", max: 5, window: 600 }
 };
 
 /** The nginx.conf text with comments removed. */
@@ -227,9 +233,9 @@ export function selfCheck() {
     add(method, `${file.join('/')}: ${r.method} only (405 + Allow), same-origin check (403)`);
   }
   for (const l of Object.values(PHP_LIMITS)) add(read(...l.file.split('/')).includes(l.call), `${l.file}: ${l.call}`);
-  for (const f of ['publish.php', 'mydid.php']) {
+  for (const f of ['publish.php', 'mydid.php', 'publish-uploader.php']) {
     const src = read('website', 'signerapp-api', f);
-    const msg = f === 'publish.php' ? PUBLISH_OFF : MYDID_OFF;
+    const msg = f === 'publish.php' ? PUBLISH_OFF : f === 'mydid.php' ? MYDID_OFF : UPLOADER_OFF;
     add(src.includes(`json_error(501, '${msg}')`), `${f}: 501 "${msg}" while its feature is off`);
   }
   add(read('website', 'contact', 'gas-request.php').includes(`'error' => '${GAS_OFF}'`), `gas-request.php: 503 "${GAS_OFF}"`);

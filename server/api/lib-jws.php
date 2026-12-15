@@ -64,8 +64,8 @@ const PUBLISH_FIXED_FILES = [
     'legalRegistrationNumber.jwt', 'verifiablePresentation.jwt', 'compliance.jwt',
 ];
 const PUBLISH_PATTERN_FILES = [
-    '/^serviceOffering-[a-z0-9][a-z0-9-]{0,62}\.(?:jwt|vp\.jwt|compliance\.jwt)$/',
-    '/^adhesion-[a-z0-9][a-z0-9-]{0,62}\.jwt$/',
+    '/^serviceOffering-[a-z0-9][a-z0-9-]{0,62}\.(?:jwt|vp\.jwt|compliance\.jwt)$/D',
+    '/^adhesion-[a-z0-9][a-z0-9-]{0,62}\.jwt$/D',
 ];
 
 const PUBLISH_HOST_RE = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/';
@@ -512,7 +512,21 @@ function publish_validate_request(mixed $req, bool $sftpAvailable, array $extraP
     if (!is_string($jws) || $jws === '') {
         throw new PublishError('authzJws is missing');
     }
-    $list = $req['files'] ?? null;
+    return [
+        'protocol' => $protocol, 'host' => $host, 'port' => $port, 'user' => $user, 'password' => $password,
+        'remoteRoot' => $root, 'hostKeySha256' => $hostKey, 'authzJws' => $jws, 'files' => publish_validate_files($req['files'] ?? null),
+    ];
+}
+
+/**
+ * The files of an upload request ([{name, text}]) as name => text, or a PublishError (400): 1 to
+ * PUBLISH_MAX_FILES files, names from publish_file_allowed(), each at most PUBLISH_MAX_FILE_BYTES,
+ * no name twice, did.json always among them. Shared by publish.php (publish_validate_request())
+ * and publish-uploader.php (lib-uploader.php).
+ *
+ * @return array<string,string>
+ */
+function publish_validate_files(mixed $list): array {
     if (!is_array($list) || !array_is_list($list) || $list === [] || count($list) > PUBLISH_MAX_FILES) {
         throw new PublishError('files must list 1 to ' . PUBLISH_MAX_FILES . ' files');
     }
@@ -534,10 +548,7 @@ function publish_validate_request(mixed $req, bool $sftpAvailable, array $extraP
     if (!isset($files['did.json'])) {
         throw new PublishError('did.json must be published with the files (it binds the certificate to the host)');
     }
-    return [
-        'protocol' => $protocol, 'host' => $host, 'port' => $port, 'user' => $user, 'password' => $password,
-        'remoteRoot' => $root, 'hostKeySha256' => $hostKey, 'authzJws' => $jws, 'files' => $files,
-    ];
+    return $files;
 }
 
 /** SFTP needs libcurl with sftp and PHP's host-key SHA-256 option. */

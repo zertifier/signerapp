@@ -252,7 +252,7 @@ test('request validation: protocols, host, port, remote root, file names (N-U2, 
     foreach (['serviceOffering-my-api.jwt', 'serviceOffering-my-api.vp.jwt', 'serviceOffering-my-api.compliance.jwt', 'adhesion-empower-x.jwt', 'cert.pem', 'compliance.jwt'] as $name) {
         ok(publish_file_allowed($name), $name);
     }
-    foreach (['README.txt', 'legalPerson.json', 'serviceOffering-.jwt', 'adhesion-x.json', '.htaccess'] as $name) {
+    foreach (['README.txt', 'legalPerson.json', 'serviceOffering-.jwt', 'adhesion-x.json', '.htaccess', "adhesion-x.jwt\n", "serviceOffering-a.jwt\n", "did.json\n"] as $name) {
         ok(!publish_file_allowed($name), $name);
     }
     $sftp = publish_validate_request(['protocol' => 'sftp', 'hostKeySha256' => 'SHA256:' . rtrim(base64_encode(str_repeat("\x01", 32)), '=')] + $ok, true);
