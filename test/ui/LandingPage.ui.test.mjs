@@ -111,7 +111,8 @@ test('Connect Identity: 5 login tiles + the disabled EUDI tile; T&C box unticked
   const box = html.match(/<input id="login-terms-accepted"[^>]*>/)[0];
   assert.doesNotMatch(box, /checked/);
   assert.match(text, /I accept the Gaia-X Terms and Conditions/);
-  assert.match(text, /Logging in signs no credential/);
+  assert.match(text, /Tick it to choose how to log in/);
+  assert.doesNotMatch(text, /Not needed to log in/);
   assert.doesNotMatch(text, /never signs anything|only ask you to share/);
 });
 
@@ -122,6 +123,22 @@ test('the T&C box is bound to HEAD termsAccepted (ticked state shown, a tick cal
   assert.deepEqual(calls, [true]);
   const html = drive(LandingPage, {}, [click('btn-open-connect-modal')], { termsAccepted: true });
   assert.match(html.match(/<input id="login-terms-accepted"[^>]*>/)[0], /checked/);
+});
+
+test('the login options are greyed out and disabled until the T&C box is ticked, then enabled', () => {
+  const overrides = { prfAvailable: true, platformAuthenticatorAvailable: true };
+  const off = drive(LandingPage, {}, [click('btn-open-connect-modal')], { ...overrides, termsAccepted: false });
+  const offSet = off.match(/<fieldset id="login-options"[^>]*>/)[0];
+  assert.match(offSet, /disabled/);
+  assert.match(offSet, /opacity:0\.45/);
+  assert.ok(off.indexOf('id="login-terms-accepted"') < off.indexOf('id="login-options"'), 'the box comes before the options');
+  for (const id of ['tile-metamask', 'tile-keystore', 'tile-trezor']) {
+    assert.ok(off.indexOf(`id="${id}"`) > off.indexOf('id="login-options"') && off.indexOf(`id="${id}"`) < off.indexOf('</fieldset>'), `${id} is inside the disabled fieldset`);
+  }
+  const on = drive(LandingPage, {}, [click('btn-open-connect-modal')], { ...overrides, termsAccepted: true });
+  const onSet = on.match(/<fieldset id="login-options"[^>]*>/)[0];
+  assert.doesNotMatch(onSet, /disabled/);
+  assert.match(onSet, /opacity:1/);
 });
 
 test('no WebAuthn PRF: Passkey and TPM tiles are disabled, not buttons (N-L3, J23)', () => {

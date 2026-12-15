@@ -702,6 +702,30 @@ function LandingPage({ connectWallet }) {
                     <span style={{ color: '#ef4444' }}>{errorMessage}</span>
                   </div>
                 )}
+                {/* Gaia-X Terms and Conditions (D3): unticked by default; the login options below stay greyed out until it is ticked */}
+                <label
+                  htmlFor="login-terms-accepted"
+                  className="flex items-start gap-2.5 p-3.5 bg-white border border-slate-200/80 rounded-2xl text-xs text-slate-600 leading-relaxed cursor-pointer shadow-sm"
+                >
+                  <input
+                    id="login-terms-accepted"
+                    type="checkbox"
+                    checked={Boolean(termsAccepted)}
+                    onChange={(e) => setTermsAccepted?.(e.target.checked)}
+                    className="mt-0.5 shrink-0 max-lg:w-5 max-lg:h-5"
+                  />
+                  <span>
+                    <strong className="text-slate-800">I accept the Gaia-X Terms and Conditions</strong> for the credentials
+                    my organisation signs in this session. Tick it to choose how to log in.
+                  </span>
+                </label>
+                {/* Every login option is disabled (a disabled fieldset disables its buttons) until the terms are accepted */}
+                <fieldset
+                  id="login-options"
+                  disabled={!termsAccepted}
+                  className="m-0 p-0 border-0 min-w-0 w-full"
+                  style={{ opacity: termsAccepted ? 1 : 0.45, filter: termsAccepted ? 'none' : 'grayscale(1)', pointerEvents: termsAccepted ? 'auto' : 'none', transition: 'opacity 0.2s, filter 0.2s' }}
+                >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full">
                   
                   {/* MetaMask */}
@@ -858,25 +882,7 @@ function LandingPage({ connectWallet }) {
                   </div>
 
                 </div>
-
-                {/* Gaia-X Terms and Conditions (D3): unticked by default, needed to sign, not to log in */}
-                <label
-                  htmlFor="login-terms-accepted"
-                  className="flex items-start gap-2.5 p-3.5 bg-white border border-slate-200/80 rounded-2xl text-xs text-slate-600 leading-relaxed cursor-pointer shadow-sm"
-                >
-                  <input
-                    id="login-terms-accepted"
-                    type="checkbox"
-                    checked={Boolean(termsAccepted)}
-                    onChange={(e) => setTermsAccepted?.(e.target.checked)}
-                    className="mt-0.5 shrink-0 max-lg:w-5 max-lg:h-5"
-                  />
-                  <span>
-                    <strong className="text-slate-800">I accept the Gaia-X Terms and Conditions</strong> for the credentials
-                    my organisation signs in this session. Not needed to log in: you can also accept them on the Credentials
-                    page before signing. Logging in signs no credential.
-                  </span>
-                </label>
+                </fieldset>
                 </div>
               ) : modalView === 'picker' ? (
                 <div>
