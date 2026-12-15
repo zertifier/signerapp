@@ -952,9 +952,15 @@ export default function DidCredentialsView({ setCurrentView }) {
                   placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
                   style={{ fontSize: '0.72rem' }}
                 />
-                <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
+                <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem', opacity: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 0.55 : 1, cursor: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 'not-allowed' : 'pointer' }}>
                   Verify it and sign the set
                 </button>
+                {/* Say why the button is disabled right under it (a user clicked it without the Terms ticked and saw nothing). */}
+                {(missing.length > 0 || !notaryPaste.trim()) && (
+                  <p data-notary-paste-hint style={styles.hint}>
+                    Needs {[...missing, ...(notaryPaste.trim() ? [] : ["the notary's JWT pasted above"])].join(', ')}.
+                  </p>
+                )}
               </div>
             )}
           </NotaryCard>
