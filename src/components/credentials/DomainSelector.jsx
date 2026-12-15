@@ -105,11 +105,12 @@ export default function DomainSelector({
           disabled={options.length < 2 || !onDomainChange}
           onChange={(e) => onDomainChange?.(e.target.value)}
           title="The certificate names these domains: the DID and the files use the one chosen here"
-          style={{ flex: '1 1 260px', minWidth: '200px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
+          style={{ flex: '1 1 200px', minWidth: '160px', height: '40px', fontSize: '0.86rem' }}
         >
+          {/* Only the domain: the full DID and did.json URL are in the box below, never cut. */}
           {options.length === 0 && <option value="">No domain: load a certificate first</option>}
           {options.map(name => (
-            <option key={name} value={name}>{folderOf(name, folder) ? `${name} · ${folderOf(name, folder)}` : name}</option>
+            <option key={name} value={name}>{name}</option>
           ))}
         </select>
 
@@ -122,7 +123,7 @@ export default function DomainSelector({
           disabled={!onSubChange}
           onChange={(e) => pickFolder(e.target.value)}
           title="The folder of this credential set under /.well-known/danube/<org>/: main (index 0), 1 to 100, or a custom name"
-          style={{ flex: '1 1 200px', minWidth: '180px', height: '40px', fontSize: '0.86rem' }}
+          style={{ flex: '2 1 240px', minWidth: '210px', height: '40px', fontSize: '0.86rem' }}
         >
           <option value="main">Credential #0 (main · default)</option>
           {Array.from({ length: CREDENTIAL_SUB_MAX_INDEX }, (_, i) => i + 1).map((n) => (
@@ -150,7 +151,7 @@ export default function DomainSelector({
           }}
           placeholder="main (index 0) or index/name (e.g. 1, 2...)"
           title="Folder name: lower-case letters, digits, '_' and '-' (up to 32); 0 is main. Applied on Enter or when you leave the box"
-          style={{ flex: '1 1 180px', minWidth: '160px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
+          style={{ flex: '1 1 120px', minWidth: '110px', height: '40px', fontSize: '0.86rem', fontFamily: 'var(--font-mono)' }}
         />
 
         {/* Expiry / Validity Selector (3, 6, 12 months) */}

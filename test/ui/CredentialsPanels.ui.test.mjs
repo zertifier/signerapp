@@ -47,7 +47,9 @@ test('C5 DomainSelector: his banner, the certificate domains, his folder selecto
   has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example:.well-known:danube:acme:main',
     'https://acme.example/.well-known/danube/acme/main/did.json', 'Save fullchain.pem & DID to Blockchain',
     'Credential #0 (main · default)', 'Credential #1', 'Credential #100', '✏️ Custom (custom name...)']);
-  assert.match(html, /<option value="www.acme.example">www.acme.example · https:\/\/www.acme.example\/.well-known\/danube\/acme\/main\/<\/option>/);
+  // The domain select names only the domain (a URL in it was cut); the full did.json URL is in the box below.
+  assert.match(html, /<option value="www.acme.example">www.acme.example<\/option>/);
+  assert.doesNotMatch(html, /<option[^>]*>[^<]*https:\/\//);
   assert.match(html, /<option value="main" selected="">Credential #0 \(main · default\)<\/option>/);
   assert.doesNotMatch(html, /<option value="101"/);
   assert.match(html, /placeholder="main \(index 0\) or index\/name \(e.g. 1, 2...\)"[^>]*value="main"|value="main"[^>]*placeholder="main \(index 0\)/);
@@ -146,7 +148,7 @@ test('OD2 folder selector: #1 gives did:web:zertifier.com:.well-known:danube:zer
   assert.match(shown('101'), /<option value="__custom__" selected="">/, '101 is a custom name');
   assert.match(shown('lab-2'), /<option value="__custom__" selected="">[^<]*Custom \(custom name...\)<\/option>/);
   assert.match(shown('lab-2'), /aria-label="Credential folder name"[^>]*value="lab-2"/);
-  assert.match(shown('7'), /zertifier.com · https:\/\/zertifier.com\/.well-known\/danube\/zertifier\/7\//);
+  assert.match(shown('7'), /<option value="zertifier.com" selected="">zertifier.com<\/option>/);
   // X and www.X share one <org> folder: a note says so (on a shared web root one set overwrites the other).
   const twin = textOf(render(h(C('DomainSelector'), { domains: ['zertifier.com', 'www.zertifier.com'], domain: 'zertifier.com', sub: '7', onSubChange() {} })));
   assert.match(twin, /zertifier\.com and www\.zertifier\.com use the same folder \(\/\.well-known\/danube\/zertifier\/7\/\)\. If both serve the same web root, publishing a set for one overwrites the other's/);
