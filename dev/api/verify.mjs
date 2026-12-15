@@ -10,7 +10,7 @@ import { isHttpsUrl } from '../signerapp-api.mjs';
 
 export const METHOD = 'POST';
 
-export const VERIFY_OPS = ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health'];
+export const VERIFY_OPS = ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health', 'bf-versions'];
 export const HEALTH_TTL_MS = 600_000;
 const UPSTREAM_TIMEOUT_MS = 12_000;
 const UPSTREAM_MAX_BYTES = 256 * 1024;
@@ -128,13 +128,17 @@ export async function fetchAll(fetch, reqs, timeoutMs) {
   return Object.fromEntries(entries);
 }
 
-/** The configured nodes of `list` (id, name, endpoint), only well-formed https entries. */
+/** The configured nodes of `list` (id, name, endpoint, and `accredited`/`staging` when they are booleans), only well-formed https entries. */
 function verifyNodes(serverConfig, list) {
   let cfg = serverConfig?.private?.verify?.[list] ?? [];
   if (list === 'trustedIssuers') cfg = [cfg];
   const nodes = (Array.isArray(cfg) ? cfg : [])
     .filter(n => n && typeof n.id === 'string' && typeof n.name === 'string' && typeof n.endpoint === 'string' && isHttpsUrl(n.endpoint))
-    .map(n => ({ id: n.id, name: n.name, endpoint: n.endpoint.replace(/\/+$/, '') }));
+    .map(n => ({
+      id: n.id, name: n.name, endpoint: n.endpoint.replace(/\/+$/, ''),
+      ...(typeof n.accredited === 'boolean' ? { accredited: n.accredited } : {}),
+      ...(typeof n.staging === 'boolean' ? { staging: n.staging } : {})
+    }));
   if (nodes.length === 0) throw new Error(`config.d/verify.json: no ${list} configured`);
   return nodes;
 }
@@ -146,9 +150,44 @@ function pickNodes(nodes, input) {
   return [node];
 }
 
+/** BF_VERSION_RE of verify.php: the version grammar of a Basic Functions root (leading "v" and "+build" dropped). */
+export const BF_VERSION_RE = /^v?(\d{1,4}(?:\.\d{1,4}){1,3}(?:-[0-9A-Za-z.-]{1,32})?)(?:\+[0-9A-Za-z.-]{1,32})?$/;
+
+/** bf_version_raw() of verify.php: the version string a gx-basic-functions root reports (at most 64 bytes), or null. */
+export function bfVersionRaw(body) {
+  let doc = null;
+  try {
+    doc = JSON.parse(Buffer.from(body ?? '').toString('utf8'));
+  } catch {
+    return null;
+  }
+  const v = doc && typeof doc === 'object' && !Array.isArray(doc) && doc.software === 'gx-basic-functions' ? doc.version : null;
+  return typeof v === 'string' ? strcut(v, 64) : null;
+}
+
+/** mb_strcut($s, 0, $max, 'UTF-8'): the longest prefix of whole characters within $max bytes. */
+function strcut(s, max) {
+  const buf = Buffer.from(s, 'utf8');
+  if (buf.length <= max) return s;
+  let end = max;
+  while (end > 0 && (buf[end] & 0xc0) === 0x80) end--;
+  return buf.subarray(0, end).toString('utf8');
+}
+
+/** bf_version_of() of verify.php: the normalised version ("v1.5.0+abc" → "1.5.0"), or null outside the grammar. */
+export function bfVersionOf(raw) {
+  const m = typeof raw === 'string' ? BF_VERSION_RE.exec(raw) : null;
+  return m ? m[1] : null;
+}
+
+/** bf_version() of verify.php: the normalised version a Basic Functions root reports, or null. */
+export const bfVersion = (body) => bfVersionOf(bfVersionRaw(body));
+
 function resultOf(node, r, health = false) {
   let entry = { id: node.id, name: node.name, upstream: upstreamHost(node.endpoint) };
   if (node.kind) entry = { kind: node.kind, ...entry };
+  if (typeof node.accredited === 'boolean') entry.accredited = node.accredited;
+  if (health && node.kind === 'basicFunctions') entry.version = r.error ? null : bfVersion(r.body);
   if (r.error) return { ...entry, status: 0, ok: false, error: r.error };
   entry = { ...entry, status: r.status, ok: health ? r.status < 500 : r.status >= 200 && r.status < 300 };
   if (health) return entry;
@@ -161,11 +200,19 @@ function resultOf(node, r, health = false) {
   }
 }
 
-// The health report, cached in memory for HEALTH_TTL_MS (PHP: /tmp/signerapp-health.json).
+// The health and bf-versions reports, cached in memory for HEALTH_TTL_MS (PHP:
+// <tmp>/signerapp-health.json and <tmp>/signerapp-bf-versions.json).
 let healthCache = null;
+let bfVersionsCache = null;
 export function resetHealthCache(value = null) {
   healthCache = value;
 }
+export function resetBfVersionsCache(value = null) {
+  bfVersionsCache = value;
+}
+
+/** The GET of a Basic Functions root: its {"software", "version"} in a few hundred bytes. */
+const bfRootRequest = (node) => ({ method: 'GET', url: `${node.endpoint}/`, headers: { Accept: 'application/json' }, maxBytes: 8192, truncate: true });
 
 async function health(ctx) {
   if (healthCache && Date.now() - healthCache.at < HEALTH_TTL_MS) return ctx.json(200, { ...healthCache.report, cached: true });
@@ -180,10 +227,34 @@ async function health(ctx) {
   for (const [list, kind] of [['basicFunctions', 'basicFunctions'], ['trustAnchorRegistries', 'registry']]) {
     for (const n of verifyNodes(ctx.serverConfig, list)) targets.push({ kind, ...n });
   }
-  const answers = await fetchAll(ctx.fetch, Object.fromEntries(targets.map((t, i) => [i, { method: 'HEAD', url: t.endpoint, maxBytes: 0 }])), 8000);
+  // A Basic Functions root answers its version in a few hundred bytes; everything else is a HEAD.
+  const answers = await fetchAll(ctx.fetch, Object.fromEntries(targets.map((t, i) => [i, t.kind === 'basicFunctions'
+    ? bfRootRequest(t)
+    : { method: 'HEAD', url: t.endpoint, maxBytes: 0 }])), 8000);
   const results = targets.map((t, i) => resultOf(t, answers[i], true));
   const report = { op: 'health', checkedAt: nowIso(), total: results.length, results };
   healthCache = { at: Date.now(), report };
+  return ctx.json(200, { ...report, cached: false });
+}
+
+/** op=bf-versions of verify.php: only the Basic Functions roots of config.d/verify.json, each node's version. */
+async function bfVersions(ctx) {
+  if (bfVersionsCache && Date.now() - bfVersionsCache.at < HEALTH_TTL_MS) return ctx.json(200, { ...bfVersionsCache.report, cached: true });
+  const nodes = verifyNodes(ctx.serverConfig, 'basicFunctions');
+  const answers = await fetchAll(ctx.fetch, Object.fromEntries(nodes.map((n, i) => [i, bfRootRequest(n)])), 8000);
+  const report = {
+    op: 'bf-versions',
+    checkedAt: nowIso(),
+    nodes: nodes.map((n, i) => {
+      const r = answers[i];
+      const raw = r.error ? null : bfVersionRaw(r.body);
+      return {
+        id: n.id, name: n.name, accredited: n.accredited ?? false, staging: n.staging ?? false,
+        reachable: !r.error && r.status < 500, version: bfVersionOf(raw), versionRaw: raw
+      };
+    })
+  };
+  bfVersionsCache = { at: Date.now(), report };
   return ctx.json(200, { ...report, cached: false });
 }
 
@@ -216,6 +287,8 @@ export async function handle(ctx) {
       nodes = pickNodes(verifyNodes(ctx.serverConfig, 'trustAnchorRegistries'), input);
       const chain = JSON.stringify({ certs: certs.join('') });
       job = n => ({ method: 'POST', url: `${n.endpoint}/api/trustAnchor/chain`, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: chain });
+    } else if (op === 'bf-versions') {
+      if (Object.keys(input).some(k => k !== 'op')) reply(400, 'bf-versions takes no parameters');
     } else if (op === 'trusted-issuers') {
       nodes = verifyNodes(ctx.serverConfig, 'trustedIssuers');
       job = n => ({ method: 'GET', url: `${n.endpoint}/api/trusted-issuers`, headers: { Accept: 'application/json' } });
@@ -224,6 +297,7 @@ export async function handle(ctx) {
     limit(ctx, 'verify', 20, 600);
 
     if (op === 'health') return health(ctx);
+    if (op === 'bf-versions') return bfVersions(ctx);
     const answers = await fetchAll(ctx.fetch, Object.fromEntries(nodes.map(n => [n.id, { ...job(n), maxBytes: UPSTREAM_MAX_BYTES }])), UPSTREAM_TIMEOUT_MS);
     const results = nodes.map(n => resultOf(n, answers[n.id]));
     return ctx.json(200, { op, checkedAt: nowIso(), total: results.length, results });

@@ -76,7 +76,7 @@ export default function HowToView({ setCurrentView }) {
           <div>
             <h1 style={styles.title}>How-To & Guides</h1>
             <p style={styles.subtitle}>
-              Step-by-step architectural workflows and procedures for Gaia-X Danube compliance (v3 + v2), EV SSL certification (ES384), <code>did:web</code> publishing, and Data Spaces.
+              Step-by-step architectural workflows and procedures for Gaia-X compliance (a Danube v3 Compliance Dispatcher by default, or a GXDCH v2 (Loire) Clearing House), EV SSL certification (ES384), <code>did:web</code> publishing, and Data Spaces.
             </p>
           </div>
         </div>
@@ -265,7 +265,7 @@ export default function HowToView({ setCurrentView }) {
           <div style={styles.guideBody}>
             <div style={styles.stepCard}>
               <div style={styles.stepTitle}>
-                1. Required Web Server Path (Gaia-X Danube)
+                1. Required Web Server Path (W3C did:web)
               </div>
               <p style={styles.stepText}>
                 A credential set is published in its own folder <code>.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> of the certificate's domain (<code>.well-known/</code> also holds <code>acme-challenge/</code> for the SSL certificate).
@@ -289,7 +289,7 @@ export default function HowToView({ setCurrentView }) {
                 2. Mandatory HTTP Headers (CORS & HTTPS)
               </div>
               <p style={styles.stepText}>
-                Gaia-X Danube Clearing Houses (v3 & v2) and Basic Functions v3 verifiers require that <code>did.json</code> and your <code>.jwt</code> credentials are delivered over HTTPS with CORS enabled:
+                Gaia-X Clearing Houses (Danube v3 Compliance Dispatchers and GXDCH v2 engines), Basic Functions v3 nodes and browser-based verifiers read <code>did.json</code> and your <code>.jwt</code> credentials: deliver them over HTTPS with CORS enabled:
               </p>
               <ul style={{ fontSize: '0.82rem', lineHeight: '1.6', margin: '0.4rem 0 0.8rem 1.25rem', color: 'hsl(var(--color-text-secondary))' }}>
                 <li><strong>CORS:</strong> <code>Access-Control-Allow-Origin: *</code></li>
@@ -478,7 +478,7 @@ export default function HowToView({ setCurrentView }) {
               <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
                 <li><strong>Active Web3 Identity:</strong> An active Ethereum / EVM address connected (via MetaMask, Trezor, Passkey, or Keystore) with a little xDAI for gas, to interact with Gnosis Chain Smart Contracts.</li>
                 <li><strong>Legal EV SSL Certificate & did:web:</strong> An Extended Validation digital certificate with Gaia-X OID <code>2.23.140.1.1</code> anchored to the corporate domain, and its private key loaded to sign.</li>
-                <li><strong>Credentials Validated by an Official Clearing House:</strong> Verification by an accredited Gaia-X Digital Clearing House (one of those offered on the Credentials page), issuing the <code>gx:compliance</code> credential. The Governing Authority checks it itself (for example on the DID Verifier page) before approving the application; the governance page only verifies the adhesion credential&apos;s signature.</li>
+                <li><strong>Credentials Validated by an Official Clearing House:</strong> Verification by an accredited Gaia-X Digital Clearing House (one of those offered on the Credentials page), issuing the compliance credential (<code>compliance.jwt</code>: a <code>gx:ParticipantComplianceCredential</code> through a Danube v3 Compliance Dispatcher, or the type a GXDCH v2 (Loire) Clearing House issues, such as <code>gx:LabelCredential</code>). The Governing Authority checks it itself (for example on the DID Verifier page) before approving the application; the governance page only verifies the adhesion credential&apos;s signature.</li>
               </ul>
             </div>
 
@@ -547,7 +547,7 @@ export default function HowToView({ setCurrentView }) {
                   Gaia-X Ecosystem Discussion Note:
                 </strong>
                 <span>
-                  The <code>gx:DataSpaceGovernanceApproval</code> credential does not currently exist within the official Gaia-X Trust Framework ontology. We believe it should be formally discussed within Gaia-X working groups for incorporation (or identifying an equivalent standardized type). Remember that this must always be a Verifiable Credential cryptographically signed by the designated entity responsible for managing the data space.
+                  The <code>gx:DataSpaceGovernanceApproval</code> credential does not currently exist within the official Gaia-X ontology (2.5.0). We believe it should be formally discussed within Gaia-X working groups for incorporation (or identifying an equivalent standardized type). Remember that this must always be a Verifiable Credential cryptographically signed by the designated entity responsible for managing the data space.
                 </span>
               </div>
             </div>

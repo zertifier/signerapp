@@ -17,7 +17,7 @@ export const DATA_SPACE_LIST = Object.freeze([
   Object.freeze({
     id: 'empower-x',
     name: 'EMPOWER-X',
-    description: 'Data space for industrial efficiency monitoring and decarbonization in the Gaia-X Danube network.'
+    description: 'Data space for industrial efficiency monitoring and decarbonization in the Gaia-X ecosystem.'
   }),
   Object.freeze({
     id: 'regenag-x',

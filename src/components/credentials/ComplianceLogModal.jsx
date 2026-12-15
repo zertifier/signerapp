@@ -1,13 +1,18 @@
 import React, { useEffect, useRef } from 'react';
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 import ModalShell from './ModalShell';
+import ComplianceClassification from './ComplianceClassification';
+import { clearingHouseReleaseLabel, isDanubeDispatcher } from './clearingHouseGroups';
 
 // Josep's "GAIA-X COMPLIANCE ENGINE" log modal (b4290ec DidCredentialsView showLogsPopup, C20):
 // the coloured log lines of a Clearing House submission, a success or failure banner and
 // "Accept". Restored to show only lines the caller recorded from the real submission (request
 // sent, the Clearing House's HTTP answer, the checks of its compliance credential); the success
 // banner appears only when a compliance credential was received and checked (`issued`).
-// Presentational (P3a).
+// The header names the real route (a Danube v3 Compliance Dispatcher, or a GXDCH v2 (Loire)
+// engine), and once a credential is issued its classification under the acceptance rule is shown
+// (criteria 1-4, the signer, the Basic Functions v3 answers): "Gaia-X Danube v3 validated" only
+// when the core classified it so. Presentational (P3a).
 //
 // Props
 //   logs: [{ type: 'info'|'success'|'warn'|'error', text }]
@@ -18,8 +23,11 @@ import ModalShell from './ModalShell';
 //   isSubmitting                    the submission is running (no close, "Verifying...")
 //   issued                          a compliance credential was received and its checks passed
 //   chName                          the Clearing House's name
+//   clearingHouse                   the endpoints.json entry it was sent to (release, kind), if known
+//   assessment                      services/danube.js classification of the issued credential, or null
+//   isAssessing                     the Basic Functions v3 nodes are being asked
 //   onClose()
-export default function ComplianceLogModal({ logs = [], preflight = null, isSubmitting = false, issued = false, chName, onClose }) {
+export default function ComplianceLogModal({ logs = [], preflight = null, isSubmitting = false, issued = false, chName, clearingHouse = null, assessment = null, isAssessing = false, onClose }) {
   const logRef = useRef(null);
   const preflightLines = preflightLogLines(preflight);
   useEffect(() => {
@@ -27,6 +35,9 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
   }, [logs.length, preflightLines.length]);
 
   const failed = !isSubmitting && (!issued || logs.some(l => l.type === 'error'));
+  const name = chName || clearingHouse?.name;
+  const routeLabel = clearingHouse ? clearingHouseReleaseLabel(clearingHouse) : null;
+  const viaDispatcher = isDanubeDispatcher(clearingHouse);
   const footer = (
     <button
       type="button"
@@ -47,13 +58,13 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
       closeOnOverlay={false}
       hideClose={isSubmitting}
       contentStyle={{ width: '640px', maxWidth: '95%' }}
-      bodyStyle={{ padding: '1.25rem 1.5rem', backgroundColor: '#ffffff', borderBottom: '1px solid var(--border-color)', maxHeight: 'none' }}
+      bodyStyle={{ padding: '1.25rem 1.5rem', backgroundColor: '#ffffff', borderBottom: '1px solid var(--border-color)', maxHeight: '75vh', overflowY: 'auto' }}
       footer={footer}
     >
       <div ref={logRef} style={styles.log}>
         <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
-          <span style={{ color: '#6d28d9', fontWeight: '700' }}>GAIA-X COMPLIANCE LOGS (Danube v3 / v2)</span>
-          <span style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{chName || 'Clearing House'}</span>
+          <span data-route={clearingHouse?.release || ''} style={{ color: '#6d28d9', fontWeight: '700' }}>GAIA-X COMPLIANCE LOGS{routeLabel ? ` · ${routeLabel}` : ''}</span>
+          <span style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{name || 'Clearing House'}</span>
         </div>
         {preflightLines.map((log, idx) => (
           <div key={`pf-${idx}`} data-log={log.type} data-preflight="" style={{ color: COLORS[log.type] || COLORS.info, wordBreak: 'break-all', fontWeight: '600' }}>
@@ -72,15 +83,22 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
           <div style={styles.banner(false)}>
             <XCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
             <span>
-              {logs.length === 0 ? 'No compliance credential was issued.' : `Compliance verification failed by the Clearing House${chName ? `: ${chName}` : ''}. Please review the error details above.`}
+              {logs.length === 0 ? 'No compliance credential was issued.' : `Compliance verification failed by the Clearing House${name ? `: ${name}` : ''}. Please review the error details above.`}
             </span>
           </div>
         ) : (
           <div style={styles.banner(true)}>
             <CheckCircle2 size={20} style={{ color: '#10b981', flexShrink: 0 }} />
-            <span>Compliance credential issued by the Clearing House{chName ? `: ${chName}` : ''}, and its signature and bindings checked.</span>
+            <span>
+              {viaDispatcher
+                ? `Compliance credential returned by the Compliance Dispatcher${name ? ` ${name}` : ''} (signed by the accredited engine it forwarded to), and its signature and bindings checked.`
+                : `Compliance credential issued by the Clearing House${name ? `: ${name}` : ''}, and its signature and bindings checked.`}
+            </span>
           </div>
         )
+      )}
+      {!isSubmitting && issued && !failed && (
+        <ComplianceClassification assessment={assessment} isAssessing={isAssessing} />
       )}
     </ModalShell>
   );

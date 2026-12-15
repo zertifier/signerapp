@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  checkDist, dynamicBans, dynamicHostBans, FORBIDDEN_IN_BUNDLE, FORBIDDEN_IN_APP_CODE, ONCE_IN_APP_CODE, REQUIRED_IN_BUNDLE, STORAGE_KEYS
+  checkDist, dynamicBans, dynamicHostBans, dynamicPathBans, containsPathBan, FORBIDDEN_IN_BUNDLE, FORBIDDEN_IN_APP_CODE, ONCE_IN_APP_CODE, REQUIRED_IN_BUNDLE, STORAGE_KEYS
 } from '../scripts/check-dist.mjs';
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'signerapp-check-dist-'));
@@ -123,6 +123,49 @@ test('dynamic bans: the host names of banned origins are banned bare too (other 
   assert.ok(withAsset('"https://notary.example:8443"').some(p => p.includes('server configuration')), 'the other origin of an allowed host stays banned');
 });
 
+test('dynamic path bans: a server-only URL on an origin allowed only by endpoints.json is banned at origin + path level (no query)', () => {
+  const DISPATCHER = 'https://circularsolution.services/gxdch/compliance-dispatcher/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE';
+  const f = fixture({
+    serverConfig: { public: { site: 'https://empower-x.io/signerapp/api/x' }, private: {} },
+    configD: {
+      'verify.json': { private: { verify: {
+        basicFunctions: [{ endpoint: 'https://circularsolution.services/gxdch/basic-functions/v3/' }],
+        trustAnchorRegistries: [{ endpoint: 'https://circularsolution.services/gxdch/registry/v2?x=1' }],
+        parent: 'https://circularsolution.services/gxdch',
+        same: DISPATCHER,
+        bare: 'https://circularsolution.services',
+        other: 'https://bf.example/api'
+      } } }
+    },
+    endpoints: { notaries: [], clearingHouses: [{ id: 'dsp-circular-v3', kind: 'dispatcher', endpoint: DISPATCHER }] }
+  });
+  assert.deepEqual(dynamicPathBans(f.options.serverConfigDir, f.options.endpointsFile), [
+    'https://circularsolution.services/gxdch', 'https://circularsolution.services/gxdch/basic-functions/v3', 'https://circularsolution.services/gxdch/registry/v2'
+  ], 'no query or trailing slash; not the endpoint itself, a bare origin, an own origin or a banned origin');
+  const withAsset = (text) => run({ ...f, dist: fixture({ assets: { 'index-a.js': text } }).dist });
+  assert.deepEqual(withAsset(`fetch(${JSON.stringify(DISPATCHER)})`), [], 'the dispatcher endpoint may be bundled');
+  for (const text of [
+    '"https://circularsolution.services/gxdch/basic-functions/v3"',
+    '"https://circularsolution.services/gxdch/basic-functions/v3/api/jwt/compliance-verification"',
+    '"https://circularsolution.services/gxdch/registry/v2?x=1"',
+    '"https://circularsolution.services/gxdch"'
+  ]) {
+    assert.ok(withAsset(text).some(p => p.includes('server-only URL beside an endpoints.json endpoint')), text);
+  }
+  assert.ok(withAsset(`${JSON.stringify(DISPATCHER)};"https://circularsolution.services/gxdch/basic-functions/v3"`).length > 0, 'one allowed occurrence does not hide another');
+  assert.equal(containsPathBan(`a ${DISPATCHER} b`, 'https://circularsolution.services/gxdch', [DISPATCHER]), false);
+  assert.equal(containsPathBan('https://circularsolution.services/gxdch/x', 'https://circularsolution.services/gxdch', [DISPATCHER]), true);
+});
+
+test("the repository's server configuration bans Circular's and ADE's Basic Functions and registry URLs, not their dispatchers", () => {
+  const bans = dynamicPathBans();
+  for (const s of ['https://circularsolution.services/gxdch/basic-functions/v3', 'https://circularsolution.services/gxdch/registry/v2', 'https://aerospace-digital-exchange.eu/basic-functions/v3']) {
+    assert.ok(bans.includes(s), s);
+  }
+  const endpoints = JSON.parse(fs.readFileSync(new URL('../endpoints.json', import.meta.url), 'utf8'));
+  for (const ch of endpoints.clearingHouses) assert.ok(!bans.some(b => containsPathBan(ch.endpoint, b, [ch.endpoint])), ch.id);
+});
+
 test('without the server configuration the build fails (the dynamic bans cannot be checked)', () => {
   assert.ok(run(fixture({ serverConfig: null })).some(p => /server configuration not found/.test(p)));
 });
@@ -153,4 +196,11 @@ test("the repository's server configuration bans the Gnosis RPC and explorer hos
 
 test('the built dist/ passes the check', { skip: !fs.existsSync(new URL('../dist/index.html', import.meta.url)) && 'no dist/ (run npm run build)' }, () => {
   assert.deepEqual(checkDist(new URL('../dist', import.meta.url).pathname), []);
+});
+
+test('containsPathBan: a server-only URL is caught whatever the case of its host', () => {
+  const DSP = 'https://circularsolution.services/gxdch/compliance-dispatcher/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE';
+  const BAN = 'https://circularsolution.services/gxdch/basic-functions/v3';
+  assert.equal(containsPathBan('x https://CircularSolution.services/gxdch/basic-functions/v3 y', BAN, [DSP]), true);
+  assert.equal(containsPathBan(`x ${DSP.replace('circularsolution', 'CircularSolution')} y`, 'https://circularsolution.services/gxdch', [DSP]), false);
 });

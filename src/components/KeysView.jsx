@@ -1863,7 +1863,7 @@ export default function KeysView({ setCurrentView }) {
                     <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>ES256 · 256-bit</span>
                   </div>
                   <span style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
-                    Standard Gaia-X Danube PKCS#8 ECDSA P-256 curve
+                    Standard PKCS#8 ECDSA P-256 curve (ES256)
                   </span>
                 </button>
 
@@ -1878,7 +1878,7 @@ export default function KeysView({ setCurrentView }) {
                     <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>ES384 · 384-bit</span>
                   </div>
                   <span style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
-                    High-security Gaia-X Danube PKCS#8 ECDSA P-384 curve (ES384)
+                    High-security PKCS#8 ECDSA P-384 curve (ES384)
                   </span>
                 </button>
               </div>

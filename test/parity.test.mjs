@@ -9,6 +9,13 @@
 // do not fail the run. INT-B emptied PENDING_PACKAGES in wave 3: every row is strict now (a view
 // file that still says @restore-stub stays a todo unless PARITY_STRICT=1).
 //
+// Labels changed for accuracy on 2026-12-15 (Danube v3 is really used since then; every other
+// Gaia-X claim names the component and release it is about): his "Select Danube Clearing House (v3
+// Dispatcher & v2 GXDCH)" is "Select Gaia-X Clearing House" (its select groups the Danube v3
+// dispatchers and the GXDCH v2 (Loire) engines); the hosting guide headings name the W3C did:web
+// rule and the .well-known/danube/ folder instead of "(Gaia-X Danube)" / "(Danube)"; "DID Document
+// (did.json Danube)" is "DID Document (did.json)".
+//
 // Not in the lists (§11 and the decisions of §2): labels of removed or false features, e.g.
 // "Zero Private Keys" (Certificate), the sub-identifier folder selector (J12), the BIP-44
 // derivation path and the TPM address input (D2), "Generic" simulated IPFS upload and "Query Results
@@ -73,15 +80,15 @@ export const ROWS = [
   {
     view: 'DidCredentialsView', pkg: 'P3a', files: ['DidCredentialsView.jsx', 'credentials'],
     labels: ['Credentials Management', 'Check hosting', 'Gaia-X Terms & Conditions', 'Gaia-X Registration Notary Service',
-      'Select Danube Clearing House (v3 Dispatcher & v2 GXDCH)', 'Signed Gaia-X Credentials', 'Download (.zip)',
+      'Select Gaia-X Clearing House', 'Signed Gaia-X Credentials', 'Download (.zip)',
       'Where to host did.json?', 'View Logs', 'Cryptographic Signatures & Integrity Lab', 'Digital Fingerprint (SHA-256 Hashing)',
       'Restore Official', 'The Digital Signature', 'Integrity & Authenticity Verification', 'Close Lab', 'Copiar Header',
       'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Verification Report', 'Standard Report', 'Mathematical Step-by-Step',
       'Close Report', 'GAIA-X COMPLIANCE ENGINE', 'Web Hosting Publication Instructions',
-      '1. Where should the did.json file be hosted? (Gaia-X Danube)', '2. Server Directory Structure (Danube)',
+      '1. Where should the did.json file be hosted? (W3C did:web)', '2. Server Directory Structure (.well-known/danube/)',
       '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'Download ZIP Package',
       'Download did.json', 'Credential Details', 'Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags',
-      'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json Danube)', 'Copiar Template',
+      'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json)', 'Copiar Template',
       'Copiar JSON', 'Copiar Signatura', 'Descarregar .jwt', 'Copiar did.json']
   },
   {

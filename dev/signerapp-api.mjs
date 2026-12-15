@@ -161,9 +161,11 @@ export function isHttpsUrl(url, allowFragment = false) {
 }
 
 export class UpstreamError extends Error {
-  constructor(message, status = 502) {
+  /** timedOut: the request ran into its timeout (curl error 28 in PHP); only compliance answers it differently (504). */
+  constructor(message, status = 502, timedOut = false) {
     super(message);
     this.status = status;
+    this.timedOut = timedOut;
   }
 }
 
@@ -199,6 +201,7 @@ export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = 
   const ip = await vettedIp(target.hostname);
   const family = net.isIP(ip);
   const failed = () => new UpstreamError('upstream request failed');
+  const timedOut = () => new UpstreamError('upstream request failed', 502, true);
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -246,10 +249,18 @@ export async function fetchPinned({ method, url, maxBytes, timeoutMs, headers = 
       res.on('error', (err) => done(reject, err instanceof UpstreamError ? err : failed()));
       res.on('close', () => { if (!res.complete) done(reject, failed()); });
     });
-    const deadline = setTimeout(() => req.destroy(failed()), timeoutMs);
-    req.on('timeout', () => req.destroy(failed()));
+    const deadline = setTimeout(() => req.destroy(timedOut()), timeoutMs);
+    // PHP's CURLOPT_CONNECTTIMEOUT (min(5 s, timeout)): a host that cannot be reached is an ordinary
+    // failure (502), never "no answer in time"; only a request whose connection was made times out.
+    const connectLimit = setTimeout(() => req.destroy(failed()), Math.min(5000, timeoutMs));
+    req.on('socket', (socket) => {
+      const connected = () => clearTimeout(connectLimit);
+      if (!socket.connecting) connected();
+      else socket.once(target.protocol === 'https:' ? 'secureConnect' : 'connect', connected);
+    });
+    req.on('timeout', () => req.destroy(timedOut()));
     req.on('error', (err) => done(reject, err instanceof UpstreamError ? err : failed()));
-    req.on('close', () => clearTimeout(deadline));
+    req.on('close', () => { clearTimeout(deadline); clearTimeout(connectLimit); });
     if (body !== null) req.write(body);
     req.end();
   });
@@ -375,6 +386,49 @@ function readBody(req, limit) {
   });
 }
 
+// ---- compliance (website/signerapp-api/lib-compliance.php) ----------------------------------------
+
+/**
+ * Wait for one submission (COMPLIANCE_TIMEOUT in lib-compliance.php): a Danube v3 Compliance
+ * Dispatcher took 16 to 24 s on 2026-12-15, and a CDN cut one call at 30 s. curl 80 s < nginx 85 s
+ * < php-fpm 90 s < the page's 95 s (COMPLIANCE_TIMEOUT_MS in src/services/api.js).
+ */
+export const COMPLIANCE_TIMEOUT_MS = 80_000;
+const COMPLIANCE_KINDS = ['dispatcher', 'gxdch'];
+const COMPLIANCE_LEVELS = ['standard-compliance'];
+
+/**
+ * compliance_request() of lib-compliance.php: the upstream URL and headers for Clearing House entry
+ * `ch` of endpoints.json, or null when the entry is not usable. kind "dispatcher" (Danube v3
+ * Compliance Dispatcher): ?vcid=&complianceLevel=, Accept: application/vc+jwt. kind "gxdch" (GXDCH
+ * v2, Loire; the default): ?vcid= only, the level is in the path.
+ */
+export function complianceRequest(ch, vcid) {
+  const kind = ch?.kind ?? 'gxdch';
+  const endpoint = ch?.endpoint;
+  if (!COMPLIANCE_KINDS.includes(kind) || typeof endpoint !== 'string' || !isHttpsUrl(endpoint)) return null;
+  if (endpoint.includes('?') || endpoint.includes('#')) return null;
+  const query = { vcid };
+  let accept = 'application/vc+jwt, application/json;q=0.5';
+  if (kind === 'dispatcher') {
+    if (!COMPLIANCE_LEVELS.includes(ch.complianceLevel)) return null;
+    query.complianceLevel = ch.complianceLevel;
+    accept = 'application/vc+jwt';
+  }
+  // PHP's http_build_query(..., PHP_QUERY_RFC3986): %20 for a space, as encodeURIComponent.
+  const qs = Object.entries(query).map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`).join('&');
+  return { url: `${endpoint}?${qs}`, headers: { 'Content-Type': 'application/vp+jwt', Accept: accept } };
+}
+
+const complianceName = (ch) => [ch?.name, ch?.id].find(v => typeof v === 'string' && v !== '') ?? 'The Clearing House';
+// The timing of a Compliance Dispatcher is named only for dispatchers (compliance_timeout_message()).
+export const complianceTimeoutMessage = (ch) => `${complianceName(ch)} timed out: no answer within ${COMPLIANCE_TIMEOUT_MS / 1000} s. `
+  + ((ch?.kind ?? 'gxdch') === 'dispatcher'
+    ? 'Compliance Dispatchers usually answer in 15 to 30 s; try again, or choose another one.'
+    : 'Try again, or choose another Clearing House.');
+export const complianceGatewayTimeoutMessage = (ch) => `${complianceName(ch)} timed out: its gateway answered 504 before the compliance engine finished. `
+  + 'A retry often succeeds; or choose another one.';
+
 /**
  * Connect-style middleware for /signerapp/api/*.
  * @param {{ endpoints: { notaries: object[], clearingHouses: object[] }, fetch?: typeof fetchPinned }} options
@@ -452,12 +506,21 @@ export function createSignerappApi({ endpoints, fetch = fetchPinned, serverConfi
         if (type !== 'application/vp+jwt') return jsonError(res, 415, 'send the presentation as application/vp+jwt');
         const vp = (await readBody(req, 256 * 1024)).trim();
         if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(vp)) return jsonError(res, 400, 'body must be a compact JWT');
+        const request = complianceRequest(ch, vcid);
+        if (!request) {
+          console.error(`[signerapp-api] endpoints.json: Clearing House ${ch.id} is not a usable dispatcher or gxdch entry`);
+          return jsonError(res, 500, 'this Clearing House is not configured correctly');
+        }
         if (!allow('compliance', client, 10, 600_000)) return jsonError(res, 429, 'too many requests, try again in a few minutes', { 'Retry-After': '600' });
-        return relay(res, await fetch({
-          method: 'POST', url: `${ch.endpoint}?${new URLSearchParams({ vcid })}`, maxBytes: 256 * 1024, timeoutMs: 45_000,
-          headers: { 'Content-Type': 'application/vp+jwt', Accept: 'application/vc+jwt, application/json;q=0.5' },
-          body: vp
-        }));
+        let upstream;
+        try {
+          upstream = await fetch({ method: 'POST', url: request.url, maxBytes: 256 * 1024, timeoutMs: COMPLIANCE_TIMEOUT_MS, headers: request.headers, body: vp });
+        } catch (err) {
+          if (err instanceof UpstreamError && err.timedOut) return jsonError(res, 504, complianceTimeoutMessage(ch));
+          throw err;
+        }
+        if (upstream.status === 504) return jsonError(res, 504, complianceGatewayTimeoutMessage(ch));
+        return relay(res, upstream);
       }
 
       if (route === 'gas-request') {

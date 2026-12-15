@@ -1,12 +1,18 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Server } from 'lucide-react';
+import ComplianceClassification from '../credentials/ComplianceClassification';
+import { followAssessment, submissionCounter } from '../../services/danube';
+import { clearingHouseGroups, clearingHouseOptionLabel, clearingHouseReleaseLabel, clearingHouseRouteNote } from '../credentials/clearingHouseGroups';
 
 // Submitting a service offering to a Gaia-X Clearing House (D18, N-SO3), in the look of Josep's
 // FTP progress modal (b4 ServiceOfferingView.jsx:1741-1810): first the consent (what is sent, to
 // whom), then one log line per real step. Nothing is sent before the box is ticked and the button
-// pressed (I3). Owner: P9.
+// pressed (I3). Owner: P9. The select groups the Gaia-X Danube v3 Compliance Dispatchers
+// (recommended) and the GXDCH v2 (Loire) engines; once a credential is kept, its Danube v3 / GXDCH
+// v2 classification (the `assessment` promise of the submission) is shown when it comes, and only
+// for the compliance JWT of the latest submission (a late answer of an earlier one is dropped).
 //
-//   <ComplianceModal offering clearingHouses selectedCH onSubmit={(chId, consent, onLog) => Promise} onClose />
+//   <ComplianceModal offering clearingHouses selectedCH onSubmit={(chId, consent, onLog) => Promise<{ compliance, assessment? }>} onClose />
 
 export default function ComplianceModal({ offering, clearingHouses = [], selectedCH, onSubmit, onClose }) {
   const [chId, setChId] = useState(selectedCH || clearingHouses[0]?.id || '');
@@ -14,24 +20,51 @@ export default function ComplianceModal({ offering, clearingHouses = [], selecte
   const [running, setRunning] = useState(false);
   const [logs, setLogs] = useState([]);
   const [outcome, setOutcome] = useState(null); // 'ok' | 'error'
+  const [assessment, setAssessment] = useState(null);
+  const [isAssessing, setIsAssessing] = useState(false);
+  const [sentTo, setSentTo] = useState(null);
+  // The compliance JWT of the latest submission: its assessment is the only one shown.
+  const [resultJwt, setResultJwt] = useState(null);
+  const [submissions] = useState(submissionCounter);
 
   const ch = clearingHouses.find(c => c.id === chId);
   const slug = offering?.slug;
 
   const submit = async () => {
     if (!consent || !ch || running) return;
+    const id = submissions.start();
+    const isCurrent = () => submissions.isLatest(id);
     setRunning(true);
     setOutcome(null);
     setLogs([]);
-    const onLog = (text, type = 'info') => setLogs(prev => [...prev, { text, type }]);
+    setAssessment(null);
+    setIsAssessing(false);
+    setResultJwt(null);
+    setSentTo(ch);
+    const onLog = (text, type = 'info') => { if (isCurrent()) setLogs(prev => [...prev, { text, type }]); };
     try {
-      await onSubmit(ch.id, consent, onLog);
+      const result = await onSubmit(ch.id, consent, onLog);
+      if (!isCurrent()) return;
       setOutcome('ok');
+      const jwt = result?.compliance ?? null;
+      setResultJwt(jwt);
+      if (result?.assessment) {
+        setIsAssessing(true);
+        followAssessment(result.assessment, {
+          isCurrent,
+          matches: (a) => a.jwt === jwt,
+          onResult: (a) => {
+            setAssessment(a);
+            if (a) onLog(`[RELEASE] ${a.label}. ${a.detail}`, a.validated ? 'success' : 'info');
+          },
+          onSettled: () => setIsAssessing(false)
+        });
+      }
     } catch (err) {
       onLog(`[ERROR] ${err.message}`, 'error');
-      setOutcome('error');
+      if (isCurrent()) setOutcome('error');
     } finally {
-      setRunning(false);
+      if (isCurrent()) setRunning(false);
     }
   };
 
@@ -58,8 +91,13 @@ export default function ComplianceModal({ offering, clearingHouses = [], selecte
           <div>
             <label className="form-label" htmlFor="so-ch">Clearing House</label>
             <select id="so-ch" className="form-select" value={chId} onChange={(e) => setChId(e.target.value)} disabled={running}>
-              {clearingHouses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {clearingHouseGroups(clearingHouses).map(g => (
+                <optgroup key={g.id} label={g.label}>
+                  {g.actors.map(c => <option key={c.id} value={c.id}>{clearingHouseOptionLabel(c, { serviceOffering: true })}</option>)}
+                </optgroup>
+              ))}
             </select>
+            {ch && <p style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', margin: '0.4rem 0 0', lineHeight: 1.45 }}>{clearingHouseRouteNote(ch, { serviceOffering: true })}</p>}
           </div>
 
           <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.82rem', color: 'hsl(var(--color-text-primary))', cursor: 'pointer' }}>
@@ -72,9 +110,9 @@ export default function ComplianceModal({ offering, clearingHouses = [], selecte
               <div className="max-md:!flex-wrap max-md:gap-1" style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
                 <span style={{ color: '#06b6d4', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                   <Server size={14} style={{ animation: running ? 'spin 2s linear infinite' : 'none' }} />
-                  COMPLIANCE LOGS & PROGRESS
+                  COMPLIANCE LOGS & PROGRESS{sentTo ? ` · ${clearingHouseReleaseLabel(sentTo)}` : ''}
                 </span>
-                <span className="max-lg:!text-xs" style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{ch?.name}</span>
+                <span className="max-lg:!text-xs" style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{sentTo?.name ?? ch?.name}</span>
               </div>
               {logs.map((log, idx) => (
                 <div key={idx} style={{
@@ -87,6 +125,12 @@ export default function ComplianceModal({ offering, clearingHouses = [], selecte
                 </div>
               ))}
             </div>
+          )}
+          {outcome === 'ok' && (
+            <ComplianceClassification
+              assessment={assessment && resultJwt && assessment.jwt === resultJwt ? assessment : null}
+              isAssessing={isAssessing}
+            />
           )}
         </div>
 

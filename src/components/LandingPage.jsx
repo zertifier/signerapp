@@ -16,12 +16,12 @@ import { useApp } from '../context/AppContext';
 // His texts. Credential sets live at https://<domain>/.well-known/danube/<org>/<sub>/ (OD2, 2026-12-15).
 const translations = {
   en: {
-    statusPill: "Gaia-X Danube Architecture Compliant (v3 + v2)",
+    statusPill: "Gaia-X Danube v3 Compliance Dispatcher · Notary & Registry v2",
     trustPortalBtn: "Trust Anchor Portal",
     brandMotto: "by Zertifier",
     heroPrefix: "Your Gateway to",
     heroHighlight: "Sovereign Identity & Data Spaces",
-    heroSubtitle: "Transform enterprise EV-SSL certificates into sovereign W3C did:web identities, back up your keys encrypted on a smart contract, and issue verifiable credentials compliant with Gaia-X Danube, signed with your certificate's own key.",
+    heroSubtitle: "Transform enterprise EV-SSL certificates into sovereign W3C did:web identities, back up your keys encrypted on a smart contract, and issue Gaia-X verifiable credentials, signed with your certificate's own key, for compliance through a Gaia-X Danube v3 Compliance Dispatcher.",
     connectBtn: "Connect Identity",
     sectionTag: "WHAT DOES SIGNERAPP DO?",
     sectionTitle: "Three Pillars of Sovereign Trust & Interoperability",
@@ -45,10 +45,10 @@ const translations = {
     // Step 4
     card4Category: "STEP 4",
     card4Title: "4) Presentation & Compliance",
-    card4Desc: "Bundle credentials into a Verifiable Presentation (VP) and submit it to a Danube v3 Compliance Dispatcher or GXDCH v2 to obtain the compliance credential.",
+    card4Desc: "Bundle credentials into a Verifiable Presentation (VP) and submit it to a Gaia-X Danube v3 Compliance Dispatcher (the default) or a GXDCH v2 (Loire) Clearing House to obtain the compliance credential.",
 
-    framework1: "Gaia-X Trust Framework CD4.0.0",
-    framework2: "Danube Architecture (v3 + v2)",
+    framework1: "Gaia-X Compliance Document CD4.0.0",
+    framework2: "Danube v3 Dispatcher & Basic Functions · Notary & Registry v2",
     framework3: "W3C Verifiable Credentials & VP",
     framework4: "did:web",
     framework5: "Encrypted Key Backup on Gnosis",
@@ -58,12 +58,12 @@ const translations = {
     langToggle: "Català"
   },
   ca: {
-    statusPill: "Compliment Arquitectura Gaia-X Danube (v3 + v2)",
+    statusPill: "Compliance Dispatcher Gaia-X Danube v3 · Notari i Registre v2",
     trustPortalBtn: "Portal Trust Anchor",
     brandMotto: "per Zertifier",
     heroPrefix: "La teva porta d'accés a la",
     heroHighlight: "Identitat Sobirana i Espais de Dades",
-    heroSubtitle: "Transforma certificats corporatius EV-SSL en identitats sobiranes W3C did:web, fes una còpia xifrada de les teves claus en un smart contract i emet credencials verificables conformes amb Gaia-X Danube, signades amb la clau del teu certificat.",
+    heroSubtitle: "Transforma certificats corporatius EV-SSL en identitats sobiranes W3C did:web, fes una còpia xifrada de les teves claus en un smart contract i emet credencials verificables Gaia-X, signades amb la clau del teu certificat, per al compliance a través d'un Compliance Dispatcher Gaia-X Danube v3.",
     connectBtn: "Connectar Identitat",
     sectionTag: "QUÈ FA LA PLATAFORMA SIGNERAPP?",
     sectionTitle: "Els tres pilars de confiança sobirana i interoperabilitat",
@@ -87,10 +87,10 @@ const translations = {
     // Step 4
     card4Category: "PAS 4",
     card4Title: "4) Presentació i Compliance",
-    card4Desc: "Agrupar les credencials en una Presentació Verificable (VP) i enviar-la al Compliance Dispatcher v3 o GXDCH v2 per obtenir la credencial de compliance.",
+    card4Desc: "Agrupar les credencials en una Presentació Verificable (VP) i enviar-la a un Compliance Dispatcher Gaia-X Danube v3 (per defecte) o a un Clearing House GXDCH v2 (Loire) per obtenir la credencial de compliance.",
 
-    framework1: "Gaia-X Trust Framework CD4.0.0",
-    framework2: "Arquitectura Danube (v3 + v2)",
+    framework1: "Document de Compliance Gaia-X CD4.0.0",
+    framework2: "Dispatcher i Basic Functions Danube v3 · Notari i Registre v2",
     framework3: "Credencials Verificables W3C i VP",
     framework4: "did:web",
     framework5: "Còpia xifrada de claus a Gnosis",

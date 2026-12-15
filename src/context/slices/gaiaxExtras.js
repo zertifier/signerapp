@@ -5,7 +5,12 @@
 //   { web3Variants: { legalPerson?, termsAndConditions?, verifiablePresentation? },
 //     signWeb3Variants(): Promise<object>, isSigningWeb3, web3Error, checkWeb3Variant(name): Promise<checks[]>,
 //     preflight: { checks, ranAt, did } | null, runPreflight({ reuseRecent? }): Promise<object|null>, isRunningPreflight, preflightError,
-//     web3VariantsForSet(variants): object, submitPublishedPresentation({ clearingHouse, log, onVerified }): Promise<{ published, vpJwt, res }> }
+//     web3VariantsForSet(variants): object,
+//     submitPublishedPresentation({ clearingHouse, log, onVerified }): Promise<{ published, vpJwt, res, route, startAssessment }>,
+//     complianceAssessment: { jwt, release, validated, label, detail, checks, signer, basicFunctions, routeKnown, route, checkedAt, bfError } | null,
+//     isAssessingCompliance, assessCompliance(jwt, { route? }): Promise<assessment> }
+// complianceAssessment belongs to the compliance JWT in its `jwt` field: show it only while that is
+// the compliance credential shown (gaiax.complianceVC._jwt.jwt).
 // web3Variants holds only the variants that are copies of the set shown now (web3VariantMatches): a
 // variant of an earlier LegalPerson, Terms or presentation is never shown, zipped or persisted.
 // AppContext spreads these names into the context value: they never reuse a gaiax name.
@@ -18,13 +23,14 @@
 // status; none of them is a compliance verdict, only the Clearing House issues one (F2 removed).
 // On-chain registration of the published JWTs (C21) uses the chain slice's
 // registerCredentialOnChain directly from the view (this slice runs before the chain slice, §3.2).
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { accountsFor } from '../../wallet/evm.js';
 import { sha256Hex } from '../../services/crypto.js';
 import { canonicalJson, decodeJwt, fetchPublishedCredentialSet, locationFromDid, normalizeRegistrationValue } from '../../services/credentialSet.js';
 import { fetchPublicText, resolveDidDocument, submitToClearingHouse } from '../../services/api.js';
 import { verify, bfValid, trustAnchorValid, score } from '../../api/verify.js';
 import { checkVat } from '../../api/vat.js';
+import { assessComplianceJwt, assertSignerFitsRoute, routeOf } from '../../services/danube.js';
 import {
   verifyWeb3Variant, WEB3_DOMAIN, WEB3_NAMES,
   JWT_CLAIMS, web3CredentialFrom, web3VariantMatches, currentWeb3Variants
@@ -244,11 +250,17 @@ export async function preflightChecks(gaiax, deps = {}) {
  * The Clearing House submission (C20, §11.1 F1): reads and verifies the set published at
  * location.baseUrl, refuses when the published presentation is not the one shown here (`localVpJwt`,
  * if any), and POSTs exactly the published verifiablePresentation.jwt bytes. Nothing is signed here:
- * it takes no signer. Returns { published, vpJwt, res } (res: the relay's { status, text, contentType }).
- * deps: { fetchPublished(location), submit({ chId, vcid, vpJwt }), log(text, type), onVerified?() } (onVerified
- * runs once the published set verifies, before the POST).
+ * it takes no signer. Returns { published, vpJwt, res, route, startAssessment } (res: the relay's
+ * { status, text, contentType }).
+ * deps: { fetchPublished(location), submit({ chId, vcid, vpJwt, chName }), log(text, type), onVerified?(), assess?(jwt, { route }) }
+ * (onVerified runs once the published set verifies, before the POST). With `assess`, a 200/201 answer
+ * gets `startAssessment(jwt)`, which starts the Danube v3 / GXDCH v2 classification (Basic Functions
+ * v3 nodes asked through the relay) and returns its promise (it never rejects); null otherwise. The
+ * caller starts it only once the credential is accepted (checkComplianceCredential and
+ * assertSignerFitsRoute), so a rejected answer is never sent to the Basic Functions nodes.
+ * `route` is routeOf(clearingHouse, status) for classifyCompliance.
  */
-export async function submitPublishedPresentationWith({ location, clearingHouse, localVpJwt = null }, { fetchPublished, submit, log = () => {}, onVerified }) {
+export async function submitPublishedPresentationWith({ location, clearingHouse, localVpJwt = null }, { fetchPublished, submit, log = () => {}, onVerified, assess }) {
   if (!location || location.legacy) throw new Error('Only a set at https://<domain>/.well-known/danube/<org>/<sub>/ is submitted.');
   if (!clearingHouse) throw new Error('Select a Clearing House.');
   log(`Reading and verifying the set published at ${location.baseUrl}`);
@@ -264,10 +276,29 @@ export async function submitPublishedPresentationWith({ location, clearingHouse,
   }
   log('The published files verify' + (localVpJwt ? ' and are the ones shown here.' : '.'), 'success');
   if (onVerified) await onVerified(published);
-  log(`[HTTP] POST ${location.presentationUrl} (application/vp+jwt) to ${clearingHouse.name}: ${clearingHouse.endpoint}?vcid=${location.complianceVcId}`);
-  const res = await submit({ chId: clearingHouse.id, vcid: location.complianceVcId, vpJwt });
-  return { published, vpJwt, res };
+  log(`[HTTP] POST ${location.presentationUrl} (application/vp+jwt) to ${clearingHouse.name}: ${submissionUrlOf(clearingHouse, location.complianceVcId)}`);
+  const res = await submit({ chId: clearingHouse.id, vcid: location.complianceVcId, vpJwt, chName: clearingHouse.name });
+  const route = routeOf(clearingHouse, res?.status);
+  const ok = res && (res.status === 200 || res.status === 201);
+  const startAssessment = ok && assess
+    ? (jwt) => Promise.resolve().then(() => assess(jwt, { route })).catch(() => null)
+    : null;
+  return { published, vpJwt, res, route, startAssessment };
 }
+
+/** The URL a submission goes to, for the log (the relay builds the same one from endpoints.json). */
+export function submissionUrlOf(clearingHouse, vcid) {
+  const qs = new URLSearchParams({ vcid });
+  if (clearingHouse?.kind === 'dispatcher' && clearingHouse.complianceLevel) qs.set('complianceLevel', clearingHouse.complianceLevel);
+  return `${clearingHouse?.endpoint}?${qs}`;
+}
+
+/**
+ * The check of a Clearing House's answer against the entry it was sent to (assertSignerFitsRoute):
+ * a GXDCH v2 engine signs with its own did, a Danube v3 dispatcher returns the credential of an
+ * accredited compliance engine. Re-exported for the views.
+ */
+export { assertSignerFitsRoute };
 
 const locationOrNull = (did) => {
   try {
@@ -357,6 +388,27 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
     }
   }, [gaiax, preflight]);
 
+  // Danube v3 / GXDCH v2 classification of a compliance credential (services/danube.js): the Basic
+  // Functions v3 nodes are asked through the relay; an unreachable relay leaves criterion 3 unknown
+  // and never blocks keeping the credential. route: routeOf(clearingHouse, status) for a submission
+  // made here, null for a credential read from elsewhere (published, imported, chain).
+  // Only the latest call sets the shown assessment and ends isAssessingCompliance (an earlier call
+  // that answers late still resolves its own promise).
+  const [complianceAssessment, setComplianceAssessment] = useState(null);
+  const [isAssessingCompliance, setIsAssessingCompliance] = useState(false);
+  const assessCalls = useRef(0);
+  const assessCompliance = useCallback(async (jwt, { route = null } = {}) => {
+    const call = ++assessCalls.current;
+    setIsAssessingCompliance(true);
+    try {
+      const result = { ...(await assessComplianceJwt(jwt, { route, decode: decodeJwt, clearingHouses: gaiax?.clearingHouses })), route };
+      if (call === assessCalls.current) setComplianceAssessment(result);
+      return result;
+    } finally {
+      if (call === assessCalls.current) setIsAssessingCompliance(false);
+    }
+  }, [gaiax?.clearingHouses]);
+
   // C20: submits the published presentation of the set shown now (submitPublishedPresentationWith).
   const submitPublishedPresentation = useCallback(({ clearingHouse, log, onVerified } = {}) => {
     return submitPublishedPresentationWith(
@@ -367,13 +419,16 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
         }),
         submit: submitToClearingHouse,
         log,
-        onVerified
+        onVerified,
+        assess: assessCompliance
       }
     );
-  }, [gaiax]);
+  }, [gaiax, assessCompliance]);
 
   return useMemo(() => ({
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
-    preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation
-  }), [web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant, preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation]);
+    preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation,
+    complianceAssessment, isAssessingCompliance, assessCompliance
+  }), [web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant, preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation,
+    complianceAssessment, isAssessingCompliance, assessCompliance]);
 }

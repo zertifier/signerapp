@@ -44,6 +44,7 @@ import {
 } from '../../services/credentialSet';
 import { requestNotaryCredential, resolveDidDocument, fetchPublicText } from '../../services/api';
 import ENDPOINTS from '../../../endpoints.json';
+import { RELEASES, releaseLabelOf } from '../../services/danube.js';
 
 /**
  * D5: keeps the certificate's key (the SigningKeyCard Signer) in this browser's key vault, encrypted.
@@ -130,14 +131,18 @@ function removeLegacyStorage() {
 }
 
 // Display details for the notaries and Clearing Houses of endpoints.json (the backend only relays
-// to those). Their DID documents and keys are fetched live, never made up.
+// to those). Their DID documents and keys are fetched live, never made up. apiVersion says the
+// release honestly: a Danube v3 Compliance Dispatcher, or a GXDCH v2 (Loire) engine (releaseLabelOf);
+// credentialType is what each one was seen to issue (2026-12-15), or says that nothing was observed.
 const ENDPOINT_DETAILS = {
-  'ch-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany', apiVersion: 'GXDCH v2', credentialType: 'gx:LabelCredential', vatId: 'DE344775464' },
-  'ch-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany', apiVersion: 'GXDCH v2', credentialType: 'gx:ParticipantComplianceCredential' },
-  'ch-cispe-v2': { legalName: 'CISPE (Cloud Infrastructure Services Providers in Europe)', region: 'Belgium / France', apiVersion: 'GXDCH v2', credentialType: 'gx:ParticipantComplianceCredential' },
-  'notary-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany' },
-  'notary-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany' },
-  'notary-cispe-v2': { legalName: 'CISPE', region: 'Belgium / France' }
+  'dsp-circular-v3': { legalName: 'Circular Solution Services', credentialType: 'gx:ParticipantComplianceCredential (engine 2.16.0)' },
+  'dsp-ade-v3': { legalName: 'Aerospace Digital Exchange', credentialType: "the forwarded engine's credential (not tried yet)" },
+  'ch-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany', credentialType: 'gx:LabelCredential (engine 2.15.0)', vatId: 'DE344775464' },
+  'ch-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany', credentialType: 'not observed (unverified, 2026-12-15)' },
+  'ch-cispe-v2': { legalName: 'CISPE (Cloud Infrastructure Services Providers in Europe)', region: 'Belgium / France', credentialType: 'not observed (unverified, 2026-12-15)' },
+  'notary-deltadao-v2': { legalName: 'deltaDAO AG', region: 'Germany', apiVersion: 'Notary v2' },
+  'notary-tsystems-v2': { legalName: 'T-Systems International GmbH', region: 'Germany', apiVersion: 'Notary v2' },
+  'notary-cispe-v2': { legalName: 'CISPE', region: 'Belgium / France', apiVersion: 'Notary v2' }
 };
 const withDetails = (entry) => ({
   status: 'Active',
@@ -146,8 +151,20 @@ const withDetails = (entry) => ({
   ...entry,
   didUrl: didWebToDocumentUrl(entry.did)
 });
+const withClearingHouseDetails = (entry) => ({
+  ...withDetails(entry),
+  release: entry.release ?? RELEASES.LOIRE_V2,
+  kind: entry.kind ?? 'gxdch',
+  apiVersion: releaseLabelOf(entry)
+});
 const NOTARIES = ENDPOINTS.notaries.map(withDetails);
-const CLEARING_HOUSES = ENDPOINTS.clearingHouses.map(withDetails);
+const CLEARING_HOUSES = ENDPOINTS.clearingHouses.map(withClearingHouseDetails);
+// The Clearing House selected until the user picks another: the endpoints.json entry marked
+// "default" (the Danube v3 Circular Solution dispatcher), else the first Danube v3 one, else the first.
+export const DEFAULT_CLEARING_HOUSE_ID = (CLEARING_HOUSES.find(c => c.default === true)
+  ?? CLEARING_HOUSES.find(c => c.release === RELEASES.DANUBE_V3)
+  ?? CLEARING_HOUSES[0])?.id;
+export { CLEARING_HOUSES };
 
 // The signer's public key is the certificate's, with the alg that key signs with.
 const ALG_FOR_JWK = (jwk) => (jwk?.kty === 'EC' ? { 'P-256': 'ES256', 'P-384': 'ES384' }[jwk.crv] : jwk?.kty === 'RSA' ? 'PS256' : undefined);
@@ -330,7 +347,7 @@ export function useGaiaxSlice({ session, vault } = {}) {
   }, [vaultSigner, signingKey]);
 
   const [clearingHouses] = useState(CLEARING_HOUSES);
-  const [selectedCH, setSelectedCH] = useState(CLEARING_HOUSES[0]?.id);
+  const [selectedCH, setSelectedCH] = useState(DEFAULT_CLEARING_HOUSE_ID);
   const [notaries] = useState(NOTARIES);
   const [selectedNotary, setSelectedNotary] = useState(NOTARIES[0]?.id);
 

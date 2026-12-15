@@ -13,9 +13,14 @@ export const OFFICIAL_LOIRE_TERMS_HASH_384 = '1520041685d5768df32bc79075ae7f77a1
 export const ALT_LOIRE_TERMS_HASH = '4bd7554097444c960292b4726c2efa1373485e8a5565d94d41195214c5e0ceb3';
 export const EV_SSL_OID = '2.23.140.1.1';
 
-// Zertifier's published Danube set (FNMT EV-SSL 2026 · ES384), in the legacy layout
-// https://<domain>/credentials/<n>/: read and verified only, never signed again.
-export const ZERTIFIER_DANUBE_CREDENTIALS = {
+// Zertifier's published credential set in the current layout (OD2): the DID Verifier's default.
+export const ZERTIFIER_CREDENTIAL_SET_DID = 'did:web:zertifier.com:.well-known:danube:zertifier:main';
+
+// Zertifier's older published set (FNMT EV-SSL 2026 · ES384), in the legacy layout
+// https://<domain>/credentials/<n>/: read and verified only, never signed again. Its compliance.jwt
+// came from a GXDCH v2 (Loire) Clearing House; it is not a Danube v3 credential (renamed from
+// ZERTIFIER_DANUBE_CREDENTIALS on 2026-12-15).
+export const ZERTIFIER_LEGACY_CREDENTIALS = {
   did: 'did:web:zertifier.com:credentials:1',
   baseUrl: 'https://zertifier.com/credentials/1',
   didDocument: 'https://zertifier.com/credentials/1/did.json',
@@ -140,9 +145,10 @@ export function renderTermsAndConditionsCredential({ did, base_url, creation_dat
 
 // Template for VerifiablePresentation according to Gaia-X Trust Framework (Danube · v3 & v2 compatible)
 export const VERIFIABLE_PRESENTATION_TEMPLATE = {
+  // Only the VC Data Model 2.0 context: the W3C examples context is not for production presentations
+  // (sets signed before 2026-12-15 still carry it; they stay valid as published).
   "@context": [
-    "https://www.w3.org/ns/credentials/v2",
-    "https://www.w3.org/ns/credentials/examples/v2"
+    "https://www.w3.org/ns/credentials/v2"
   ],
   "type": "VerifiablePresentation",
   "holder": "{{did}}",
@@ -1778,7 +1784,7 @@ export function parseCertificate(pemOrDer) {
     }
 
     const evSslWarning = !isEvSsl 
-      ? "WARNING: This certificate DOES NOT contain the EV-SSL OID (2.23.140.1.1). Official Gaia-X Danube (v3 / v2) Clearing Houses will reject it for production (OID 2.23.140.1.1 required)." 
+      ? "WARNING: This certificate DOES NOT contain the EV-SSL OID (2.23.140.1.1) (a local check of the certificate). The Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate, so they are likely to reject it for production." 
       : null;
 
     return {

@@ -22,6 +22,12 @@
 //                          Each origin's host name is banned on its own too (as a bare name, so
 //                          wss://host, //host and 'https://' + 'host' are caught), unless it is a
 //                          host the bundle may name (OWN_ORIGINS, endpoints.json)
+//   dynamic path bans      a server-configuration URL whose origin is allowed only because
+//                          endpoints.json names it (a Danube dispatcher's origin, say, which also
+//                          hosts that operator's Basic Functions node and registry) is banned at
+//                          origin + path level (no query, no trailing slash): the bundle may name the
+//                          endpoints.json endpoint, never the server-only URLs beside it. An
+//                          occurrence that is the start of an endpoints.json endpoint is allowed
 //   REQUIRED_IN_BUNDLE     strings the bundle must hold (the relay paths, the pinned EMPOWER-X
 //                          agreement sha256): always checked since wave 3 (§4.6); only the fixture
 //                          tests of this checker turn it off (requireStrings: false)
@@ -107,6 +113,8 @@ export const REQUIRED_IN_BUNDLE = [
 const OWN_ORIGINS = ['https://empower-x.io', 'https://www.empower-x.io'];
 
 const URL_RE = /\bhttps?:\/\/[A-Za-z0-9.-]+(?::\d+)?/g;
+// The same with the path (no query or fragment; quotes, brackets and spaces end it).
+const URL_PATH_RE = /\bhttps?:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~%!$&*+,;=:@/-]*)?/g;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 
 function* strings(value) {
@@ -130,16 +138,84 @@ export function bannedStringsOf(doc) {
   return out;
 }
 
-/** Origins the bundle may contain although a config file names them (lowercase). */
-function allowedOrigins(endpointsFile) {
-  const allowed = new Set(OWN_ORIGINS);
+/** The endpoint URLs of endpoints.json, as origin + path (lowercase origin, no query, no trailing slash). */
+function endpointUrls(endpointsFile) {
+  const urls = [];
   if (endpointsFile && fs.existsSync(endpointsFile)) {
     const endpoints = JSON.parse(fs.readFileSync(endpointsFile, 'utf8'));
     for (const e of Object.values(endpoints).flat()) {
-      if (e && typeof e.endpoint === 'string') allowed.add(new URL(e.endpoint).origin.toLowerCase());
+      if (e && typeof e.endpoint === 'string') urls.push(originAndPath(e.endpoint));
     }
   }
+  return urls;
+}
+
+/** "https://Host/a/b/?q" → "https://host/a/b". */
+function originAndPath(url) {
+  const u = new URL(url);
+  return u.origin.toLowerCase() + u.pathname.replace(/\/+$/, '');
+}
+
+/** Origins the bundle may contain although a config file names them (lowercase). */
+function allowedOrigins(endpointsFile) {
+  const allowed = new Set(OWN_ORIGINS);
+  for (const e of endpointUrls(endpointsFile)) allowed.add(new URL(e).origin);
   return allowed;
+}
+
+/** The server configuration files of `dir` (server-config.json + config.d/*.json), parsed. */
+function serverConfigDocs(dir) {
+  const main = path.join(dir, 'server-config.json');
+  if (!fs.existsSync(main)) throw new Error(`server configuration not found at ${main}: dynamic bans cannot be checked`);
+  const files = [main];
+  const configD = path.join(dir, 'config.d');
+  if (fs.existsSync(configD)) {
+    files.push(...fs.readdirSync(configD).filter(f => f.endsWith('.json')).sort().map(f => path.join(configD, f)));
+  }
+  return files.map(file => JSON.parse(fs.readFileSync(file, 'utf8')));
+}
+
+/**
+ * The server configuration's URLs (origin + path, no query, no trailing slash) whose origin the
+ * bundle may name only because endpoints.json names it (not OWN_ORIGINS): Circular Solution's
+ * Basic Functions node and registry beside its Compliance Dispatcher, say. A URL with no path, or
+ * one that is itself an endpoints.json endpoint, is not banned (the origin allowance means it).
+ */
+export function dynamicPathBans(dir = DEFAULT_SERVER_CONFIG_DIR, endpointsFile = DEFAULT_ENDPOINTS_FILE) {
+  const endpoints = new Set(endpointUrls(endpointsFile));
+  const viaEndpoints = new Set([...endpoints].map(e => new URL(e).origin).filter(o => !OWN_ORIGINS.includes(o)));
+  const bans = new Set();
+  for (const doc of serverConfigDocs(dir)) {
+    for (const s of strings(doc)) {
+      for (const m of s.matchAll(URL_PATH_RE)) {
+        let url;
+        try {
+          url = originAndPath(m[0].replace(/[.,;:]+$/, ''));
+        } catch {
+          continue;
+        }
+        const origin = new URL(url).origin;
+        if (viaEndpoints.has(origin) && url !== origin && !endpoints.has(url)) bans.add(url);
+      }
+    }
+  }
+  return [...bans].sort();
+}
+
+/**
+ * Does `text` contain `ban` other than as the start of an endpoints.json endpoint (`allowed`)?
+ * "https://x/gxdch" is caught on its own, not inside "https://x/gxdch/compliance-dispatcher/v3/...".
+ */
+export function containsPathBan(text, ban, allowed = []) {
+  // Case-insensitive: a host written in another case (https://CircularSolution.services/...) is the
+  // same URL. Over-matching a path in another case only makes the check stricter.
+  const t = text.toLowerCase();
+  const b = ban.toLowerCase();
+  const covers = allowed.map(a => a.toLowerCase()).filter(a => a.startsWith(b) && a !== b);
+  for (let i = t.indexOf(b); i !== -1; i = t.indexOf(b, i + 1)) {
+    if (!covers.some(a => t.startsWith(a, i))) return true;
+  }
+  return false;
 }
 
 /**
@@ -168,16 +244,9 @@ export function namesHost(text, host) {
  * Throws when server-config.json is missing: without it the bans cannot be checked.
  */
 export function dynamicBans(dir = DEFAULT_SERVER_CONFIG_DIR, endpointsFile = DEFAULT_ENDPOINTS_FILE) {
-  const main = path.join(dir, 'server-config.json');
-  if (!fs.existsSync(main)) throw new Error(`server configuration not found at ${main}: dynamic bans cannot be checked`);
-  const files = [main];
-  const configD = path.join(dir, 'config.d');
-  if (fs.existsSync(configD)) {
-    files.push(...fs.readdirSync(configD).filter(f => f.endsWith('.json')).sort().map(f => path.join(configD, f)));
-  }
   const banned = new Set();
-  for (const file of files) {
-    for (const s of bannedStringsOf(JSON.parse(fs.readFileSync(file, 'utf8')))) banned.add(s);
+  for (const doc of serverConfigDocs(dir)) {
+    for (const s of bannedStringsOf(doc)) banned.add(s);
   }
   const allowed = allowedOrigins(endpointsFile);
   return [...banned].filter(s => !allowed.has(s)).sort();
@@ -215,9 +284,12 @@ export function checkDist(distDir, options = {}) {
   const problems = checkIndexHtml(indexHtml);
   let dynamic = [];
   let hosts = [];
+  let pathBans = [];
+  const allowedUrls = endpointUrls(endpointsFile);
   try {
     dynamic = dynamicBans(serverConfigDir, endpointsFile);
     hosts = dynamicHostBans(serverConfigDir, endpointsFile);
+    pathBans = dynamicPathBans(serverConfigDir, endpointsFile);
   } catch (err) {
     problems.push(err.message);
   }
@@ -239,6 +311,9 @@ export function checkDist(distDir, options = {}) {
     for (const s of FORBIDDEN_IN_BUNDLE) if (text.includes(s)) problems.push(`${file} contains "${s}"`);
     for (const s of dynamic) if (text.includes(s)) problems.push(`${file} contains "${s}" (named in the server configuration: relay it)`);
     for (const h of hosts) if (namesHost(text, h)) problems.push(`${file} names the host "${h}" (named in the server configuration: relay it)`);
+    for (const u of pathBans) {
+      if (containsPathBan(text, u, allowedUrls)) problems.push(`${file} contains "${u}" (a server-only URL beside an endpoints.json endpoint: relay it)`);
+    }
     for (const [key, scope] of STORAGE_KEYS) {
       if ((scope === 'bundle' || appCode) && usesStorageKey(text, key)) problems.push(`${file} uses the storage key "${key}"`);
     }

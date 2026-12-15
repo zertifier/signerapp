@@ -40,7 +40,7 @@ export default function VerificationReport({ report, jwt = null, publicJwk = nul
 
   const checks = (report.checks || []).map(c => ({ ...c, ok: typeof c.ok === 'boolean' ? c.ok : c.status === 'success' }));
   const success = checks.length > 0 && checks.every(c => c.ok) && math?.valid !== false;
-  const signerName = report.idKey === 'compliance' ? 'the Clearing House (GXDCH)'
+  const signerName = report.idKey === 'compliance' ? 'the Gaia-X compliance engine (GXDCH)'
     : report.idKey === 'notary' ? 'the Registration Notary' : 'the Participant';
   const isWeb3 = Boolean(web3Variant);
 

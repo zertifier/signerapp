@@ -115,8 +115,9 @@ test('without node every allowlisted node is asked (n/m: total = allowlist size,
         [$s, , $j] = post_json('verify', ['op' => 'bf-did', 'did' => 'did:web:zertifier.com']);
         eq(200, $s);
         eq('bf-did', $j['op']);
-        eq(3, $j['total']);
-        eq(['bf-lab-v3', 'bf-pfalzkom-v3', 'bf-circular-v3'], array_column($j['results'], 'id'));
+        eq(5, $j['total']);
+        eq(['bf-circular-v3', 'bf-cloudcarib-v3', 'bf-ade-v3', 'bf-pfalzkom-v3', 'bf-lab-v3'], array_column($j['results'], 'id'));
+        eq([true, true, true, true, false], array_column($j['results'], 'accredited'), 'each node carries its accredited flag');
         foreach ($j['results'] as $r) {
             eq('127.0.0.1', $r['upstream']);
             eq(0, $r['status']);
@@ -161,18 +162,56 @@ test('health: served from the 600 s cache, refreshed when stale, every notary/CH
     }
     eq(200, $s);
     eq(false, $j['cached']);
-    eq(14, $j['total'], '3 notaries + 3 Clearing Houses + 3 Basic Functions + 5 registries');
+    eq(18, $j['total'], '3 notaries + 5 Clearing Houses (2 Danube v3 dispatchers, 3 GXDCH v2) + 5 Basic Functions + 5 registries');
     $kinds = array_count_values(array_column($j['results'], 'kind'));
-    eq(['notary' => 3, 'clearingHouse' => 3, 'basicFunctions' => 3, 'registry' => 5], $kinds);
+    eq(['notary' => 3, 'clearingHouse' => 5, 'basicFunctions' => 5, 'registry' => 5], $kinds);
     foreach ($j['results'] as $r) {
         eq(false, $r['ok']);
         ok(!isset($r['data']) && !isset($r['text']), 'health carries no bodies');
+        eq($r['kind'] === 'basicFunctions', array_key_exists('version', $r), "{$r['id']}: version only for Basic Functions");
+        if ($r['kind'] === 'basicFunctions') {
+            eq(null, $r['version'], 'no answer, no version');
+        }
     }
     $cached = json_decode((string)file_get_contents($file), true);
     ok(is_int($cached['at']) && time() - $cached['at'] < 60, 'cache rewritten');
     [$s, , $j2] = post_json('verify', ['op' => 'health']);
     eq(true, $j2['cached']);
     eq($j['results'], $j2['results']);
+});
+
+test('bf-versions: no parameters (400 before the budget); served from its own 600 s cache, refreshed when stale; never a Clearing House, notary or registry', function () use ($api, $tmp) {
+    foreach ([['node' => 'bf-circular-v3'], ['did' => 'did:web:zertifier.com'], ['x' => null]] as $extra) {
+        [$s, , $j] = post_json('verify', ['op' => 'bf-versions'] + $extra);
+        eq(400, $s, json_encode($extra));
+        eq('bf-versions takes no parameters', $j['error'] ?? null);
+    }
+    $file = $tmp . '/signerapp-bf-versions.json';
+    $report = ['op' => 'bf-versions', 'checkedAt' => '2026-12-15T10:00:00Z', 'nodes' => [['id' => 'x', 'name' => 'X', 'accredited' => true, 'staging' => false, 'reachable' => true, 'version' => '1.5.0', 'versionRaw' => '1.5.0']]];
+    file_put_contents($file, json_encode(['at' => time() - 10, 'report' => $report]));
+    [$s, , $j] = post_json('verify', ['op' => 'bf-versions']);
+    eq(200, $s);
+    eq($report + ['cached' => true], $j, 'the cached report as written');
+
+    file_put_contents($file, json_encode(['at' => time() - 601, 'report' => $report]));
+    $restore = local_upstreams($api);
+    try {
+        [$s, , $j] = post_json('verify', ['op' => 'bf-versions']);
+    } finally {
+        $restore();
+    }
+    eq(200, $s);
+    eq(false, $j['cached']);
+    eq(['bf-circular-v3', 'bf-cloudcarib-v3', 'bf-ade-v3', 'bf-pfalzkom-v3', 'bf-lab-v3'], array_column($j['nodes'], 'id'), 'the five Basic Functions nodes only');
+    eq([true, true, true, true, false], array_column($j['nodes'], 'accredited'));
+    eq([false, false, false, false, true], array_column($j['nodes'], 'staging'), 'Gaia-X Lab is staging');
+    foreach ($j['nodes'] as $n) {
+        eq(['id', 'name', 'accredited', 'staging', 'reachable', 'version', 'versionRaw'], array_keys($n));
+        eq([false, null, null], [$n['reachable'], $n['version'], $n['versionRaw']], "{$n['id']}: no answer");
+    }
+    $cached = json_decode((string)file_get_contents($file), true);
+    ok(is_int($cached['at']) && time() - $cached['at'] < 60, 'cache rewritten');
+    ok(!file_exists($tmp . '/signerapp-health.json') || json_decode((string)file_get_contents($tmp . '/signerapp-health.json'), true)['report']['op'] === 'health', 'health keeps its own cache');
 });
 
 test('the relay helpers have one copy, in lib.php, without function_exists guards (I6, .cr/F3b.md)', function () use ($api) {
@@ -187,10 +226,10 @@ test('the relay helpers have one copy, in lib.php, without function_exists guard
     }
 });
 
-test('rate limit: 20 per visitor per 10 minutes, after the input checks (I6)', function () {
+test('rate limit: 20 per visitor per 10 minutes, after the input checks (I6); health and bf-versions share the bucket', function () {
     $answers = [];
     for ($i = 0; $i < 25; $i++) {
-        [$s, $h] = post_json('verify', ['op' => 'health']);
+        [$s, $h] = post_json('verify', ['op' => $i % 2 === 0 ? 'health' : 'bf-versions']);
         $answers[] = $s;
         if ($s === 429) {
             eq('600', $h['retry-after'] ?? null);

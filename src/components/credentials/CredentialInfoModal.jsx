@@ -4,17 +4,18 @@ import ModalShell from './ModalShell';
 
 // Josep's "Credential Details" modal (b4290ec DidCredentialsView getCredentialInfo + infoModalCred):
 // what each credential is for, what it contains and who signs it. Copy kept; corrected only where
-// it was false for this app: Danube (not Loire v2) rules, signer DIDs taken from the credential
+// it was false for this app: the rules the compliance credential states (gx:rulesVersion), signer DIDs taken from the credential
 // itself (no placeholder domain, no fixed notary or Clearing House DID), and the presentation
 // no longer claims to prove anything about private keys. Presentational (P3a).
 //
 // Props
 //   idKey: 'lp'|'tc'|'notary'|'vp'|'compliance'
 //   didWeb                       the set's did:web (own credentials)
-//   issuerDid                    the issuer of this credential, if known (notary, Clearing House)
+//   issuerDid                    the issuer of this credential, if known (notary, compliance engine)
+//   rulesVersion, engineVersion  the compliance credential's gx:rulesVersion / gx:engineVersion, if known
 //   onClose()
-export default function CredentialInfoModal({ idKey, didWeb, issuerDid, onClose }) {
-  const info = credentialInfo(idKey, { didWeb, issuerDid });
+export default function CredentialInfoModal({ idKey, didWeb, issuerDid, rulesVersion = null, engineVersion = null, onClose }) {
+  const info = credentialInfo(idKey, { didWeb, issuerDid, rulesVersion, engineVersion });
   if (!info) return null;
   return (
     <ModalShell
@@ -48,21 +49,27 @@ export default function CredentialInfoModal({ idKey, didWeb, issuerDid, onClose 
   );
 }
 
-function credentialInfo(idKey, { didWeb, issuerDid }) {
+/** 'CD4.0.0' → 'Gaia-X Compliance Document CD4.0.0'; the rules a compliance credential states it applied. */
+function rulesText(rulesVersion) {
+  if (!rulesVersion) return 'the Gaia-X compliance rules version the credential states (gx:rulesVersion)';
+  return /^CD/i.test(rulesVersion) ? `the Gaia-X Compliance Document ${rulesVersion}` : `the Gaia-X compliance rules ${rulesVersion}`;
+}
+
+function credentialInfo(idKey, { didWeb, issuerDid, rulesVersion, engineVersion }) {
   const own = didWeb || 'did:web:<your domain>:.well-known:danube:<org>:<folder> (load your certificate)';
   const registry = {
     compliance: {
       name: 'Gaia-X Compliance Verifiable Credential (GXDCH)',
-      purpose: 'It is the compliance credential of Gaia-X. It shows any member of the network that a Gaia-X Digital Clearing House checked your credentials against the rules of the Gaia-X Trust Framework (Danube).',
+      purpose: `It is the compliance credential of Gaia-X. It shows any member of the network that a Gaia-X compliance engine${engineVersion ? ` (version ${engineVersion})` : ''}, reached through a Gaia-X Digital Clearing House (a Danube v3 Compliance Dispatcher or a GXDCH v2 engine), checked your credentials against ${rulesText(rulesVersion)}.`,
       contents: [
         'Decentralized identifier (DID) of your company.',
         'The credentials it covers (their ids) and the integrity digest of each one.',
-        'The compliance rules and engine versions applied by the Clearing House.',
+        'The compliance rules and engine versions applied (gx:rulesVersion, gx:engineVersion).',
         'Validity period (validFrom / validUntil).',
-        'The Clearing House signature, verifiable with its public did.json.'
+        "The compliance engine's signature, verifiable with its public did.json."
       ],
-      signerTitle: 'The selected Gaia-X Digital Clearing House (GXDCH) node:',
-      signerDid: issuerDid || 'the Clearing House you submit to (its did:web)'
+      signerTitle: 'The Gaia-X compliance engine that checked it (a GXDCH v2 engine, or the accredited engine a Danube v3 dispatcher forwarded to):',
+      signerDid: issuerDid || 'the compliance engine that answers your submission (its did:web)'
     },
     lp: {
       name: 'LegalPerson Verifiable Credential (gx:LegalPerson)',

@@ -534,7 +534,7 @@ export default function CertificateManagementView({ setCurrentView }) {
 
               {!x509Cert.isEvSsl && (
                 <div style={styles.evWarningBox}>
-                  <strong>Danube Guide Warning:</strong> This certificate DOES NOT contain the EV-SSL OID (<code>2.23.140.1.1</code>). Official Gaia-X Danube (v3 / v2) Clearing Houses will reject it. Legal production requires an Extended Validation (EV-SSL) Secure Server certificate issued by an accredited CA.
+                  <strong>EV-SSL Warning:</strong> This certificate DOES NOT contain the EV-SSL OID (<code>2.23.140.1.1</code>). This is a local check of the certificate only. Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an Extended Validation (EV-SSL) Secure Server certificate issued by an accredited CA, so they are likely to reject it in production.
                 </div>
               )}
             </div>

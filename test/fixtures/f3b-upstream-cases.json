@@ -2,7 +2,7 @@
  "_comment": "Owner: F3b. Upstream answers and the relay answers they must give, run against PHP (test/php/f3b_upstream_test.php: real curl to a loopback php -S, test/php/f3b_upstream_router.php) and the dev mirror (test/f3b-upstream.test.mjs: the same answers from a stubbed fetch). 'upstream': the longest key that '<host><path>[?query]' ends with answers. Expected 'upstream' fields name the configured host (PHP: 127.0.0.1); checkedAt is checked for its format and left out. {\"$repeat\": [s, n]} is s repeated n times.",
  "cases": [
   {
-   "name": "verify bf-did: per node a JSON answer, a non-JSON answer as text, and a body cut short after the status line as an error (never a short answer, I10)",
+   "name": "verify bf-did: per node (Circular first, the five of config.d/verify.json, each with its 'accredited' flag) a JSON answer, a non-JSON answer as text, a missing route's 404, and a body cut short after the status line as an error (never a short answer, I10)",
    "route": "verify",
    "body": {
     "op": "bf-did",
@@ -27,39 +27,76 @@
      "body": "x",
      "repeat": 100,
      "mode": "cut"
+    },
+    "gxdch-nas-basic-functions.cloudcarib.com/api/did/did%3Aweb%3Azertifier.com/verification": {
+     "status": 200,
+     "json": {
+      "valid": false,
+      "errors": [
+       "Missing credential id or gx:digestSRI"
+      ]
+     }
     }
    },
    "expect": {
     "status": 200,
     "json": {
      "op": "bf-did",
-     "total": 3,
+     "total": 5,
      "results": [
       {
-       "id": "bf-lab-v3",
-       "name": "Gaia-X Lab",
-       "upstream": "basic-functions.lab.gaia-x.eu",
+       "id": "bf-circular-v3",
+       "name": "Circular Solution Services",
+       "upstream": "circularsolution.services",
+       "accredited": true,
+       "status": 0,
+       "ok": false,
+       "error": "upstream request failed"
+      },
+      {
+       "id": "bf-cloudcarib-v3",
+       "name": "CloudCarib",
+       "upstream": "gxdch-nas-basic-functions.cloudcarib.com",
+       "accredited": true,
        "status": 200,
        "ok": true,
        "data": {
-        "valid": true
+        "valid": false,
+        "errors": [
+         "Missing credential id or gx:digestSRI"
+        ]
+       }
+      },
+      {
+       "id": "bf-ade-v3",
+       "name": "Aerospace Digital Exchange",
+       "upstream": "aerospace-digital-exchange.eu",
+       "accredited": true,
+       "status": 404,
+       "ok": false,
+       "data": {
+        "error": "no such case"
        }
       },
       {
        "id": "bf-pfalzkom-v3",
        "name": "Pfalzkom",
        "upstream": "basic-functions.pfalzkom-gxdch.de",
+       "accredited": true,
        "status": 502,
        "ok": false,
        "text": "<html>bad gateway</html>"
       },
       {
-       "id": "bf-circular-v3",
-       "name": "Circular Solution Services",
-       "upstream": "circularsolution.services",
-       "status": 0,
-       "ok": false,
-       "error": "upstream request failed"
+       "id": "bf-lab-v3",
+       "name": "Gaia-X Lab",
+       "upstream": "basic-functions.lab.gaia-x.eu",
+       "accredited": false,
+       "status": 200,
+       "ok": true,
+       "data": {
+        "valid": true
+       }
       }
      ]
     }
@@ -89,6 +126,7 @@
        "id": "bf-lab-v3",
        "name": "Gaia-X Lab",
        "upstream": "basic-functions.lab.gaia-x.eu",
+       "accredited": false,
        "status": 200,
        "ok": true,
        "data": {
@@ -126,6 +164,7 @@
        "id": "bf-pfalzkom-v3",
        "name": "Pfalzkom",
        "upstream": "basic-functions.pfalzkom-gxdch.de",
+       "accredited": true,
        "status": 200,
        "ok": true,
        "data": null

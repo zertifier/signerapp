@@ -75,15 +75,15 @@ export default function HostingGuide({ didWeb, baseUrl, hasCompliance = false, z
       footer={footer}
     >
       <div>
-        <h4 style={styles.h4('#06b6d4')}>1. Where should the did.json file be hosted? (Gaia-X Danube)</h4>
+        <h4 style={styles.h4('#06b6d4')}>1. Where should the did.json file be hosted? (W3C did:web)</h4>
         <p style={styles.p}>
-          According to the <strong>Gaia-X Danube Trust Framework</strong> and the <strong>W3C did:web</strong> standard, a Clearing House resolves {didWeb ? <code style={{ overflowWrap: 'anywhere' }}>{didWeb}</code> : 'your did:web'} by fetching your public DID document from this exact address:
+          According to the <strong>W3C did:web</strong> method, a Clearing House or any verifier resolves {didWeb ? <code style={{ overflowWrap: 'anywhere' }}>{didWeb}</code> : 'your did:web'} by fetching your public DID document from this exact address:
         </p>
         <div style={styles.urlBox}>{didUrl}</div>
       </div>
 
       <div>
-        <h4 style={styles.h4()}>2. Server Directory Structure (Danube)</h4>
+        <h4 style={styles.h4()}>2. Server Directory Structure (.well-known/danube/)</h4>
         <p style={styles.p}>
           In your web hosting public root (where <code>public_html</code>, <code>www</code>, or <code>htdocs</code> is located), create the <code>.well-known/danube/&lt;org&gt;/&lt;main|index&gt;/</code> directory and place the files of the set inside. They replace the set published before in that folder; leave the rest of <code>.well-known</code> alone.
         </p>

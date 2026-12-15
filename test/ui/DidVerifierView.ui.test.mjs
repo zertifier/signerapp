@@ -9,9 +9,9 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import * as ui from './.out/entry.js';
 import { didWebToDocumentUrl } from '../../src/services/crypto.js';
-import { credentialSetFiles } from '../../src/services/credentialSet.js';
+import { credentialSetFiles, credentialDigestSRI, decodeJwt } from '../../src/services/credentialSet.js';
 import {
-  location, set, compliance, signCompliance, notaries, clearingHouses, testNotary, CH_DID, resolveDidDocument, LATER, cleanup
+  location, set, compliance, signCompliance, notaries, clearingHouses, testNotary, CH_DID, resolveDidDocument, LATER, cleanup, signWith, chCert
 } from '../f5-fixtures.mjs';
 
 const { components, renderWithApp, textOf } = ui;
@@ -39,9 +39,10 @@ function publishedFiles({ withCompliance = compliance } = {}) {
   return files;
 }
 
-const BF = [['bf-lab-v3', 'Lab'], ['bf-a-v3', 'Node A'], ['bf-b-v3', 'Node B']];
+// The relay sends "accredited" for Basic Functions nodes (config.d/verify.json): the Lab is staging.
+const BF = [['bf-lab-v3', 'Lab', { accredited: false }], ['bf-a-v3', 'Node A', { accredited: true }], ['bf-b-v3', 'Node B', { accredited: true }]];
 const REG = [['reg-1', 'Registry 1'], ['reg-2', 'Registry 2'], ['reg-3', 'Registry 3'], ['reg-4', 'Registry 4'], ['reg-5', 'Registry 5']];
-const nodes = (list, answer) => list.map(([id, name], i) => ({ id, name, upstream: `${id}.example.test`, ...answer(i) }));
+const nodes = (list, answer) => list.map(([id, name, extra], i) => ({ id, name, upstream: `${id}.example.test`, ...extra, ...answer(i) }));
 const relay = (op, total, results) => ({ status: 200, json: { op, checkedAt: '2026-12-11T14:00:00Z', total, results } });
 
 /** Every remote node agrees and the trusted-issuers list names the domain. */
@@ -50,6 +51,11 @@ const allRemoteGood = (op) => {
   if (op === 'resolve-trust-anchor') return relay(op, 5, nodes(REG, () => ({ status: 200, ok: true, data: { result: true } })));
   if (op === 'trusted-issuers') {
     return relay(op, 1, [{ id: 'ti', name: 'Trusted issuers', upstream: 'registry.example.test', status: 200, ok: true, data: { notaries: ['https://zertifier.com'], clearingHouses: [] } }]);
+  }
+  // The versions the Basic Functions roots report (op bf-versions: a GET of each root, no Clearing
+  // House; asked at most once per 10 minutes).
+  if (op === 'bf-versions') {
+    return { status: 200, json: { nodes: BF.map(([id, name, extra]) => ({ id, name, ...extra, staging: !extra.accredited, reachable: true, version: '1.5.0', versionRaw: '1.5.0' })) } };
   }
   return { status: 400, json: { error: 'unexpected op' } };
 };
@@ -60,6 +66,35 @@ let realFetch;
 const requests = [];
 const notaryDoc = await resolveDidDocument(testNotary.did);
 const chDoc = await resolveDidDocument(CH_DID);
+
+// Compliance credentials signed (with the throwaway CH key) as accredited Gaia-X compliance engines
+// of endpoints.json trustedComplianceIssuers; their did.json is served by the resolve stand-in.
+const CIRCULAR_ENGINE = 'did:web:circularsolution.services:gxdch:compliance:v2';
+const DELTADAO_ENGINE = 'did:web:www.delta-dao.com:compliance:v2';
+const engineDoc = (did) => ({ ...chDoc, id: did, verificationMethod: chDoc.verificationMethod.map(vm => ({ ...vm, id: `${did}#key`, controller: did })) });
+const ENGINE_DOCS = new Map([CIRCULAR_ENGINE, DELTADAO_ENGINE].map(did => [didWebToDocumentUrl(did), JSON.stringify(engineDoc(did))]));
+const covered = [set.legalPerson.jwt, set.termsAndConditions.jwt, set.legalRegistrationNumber.jwt];
+function signEngineCompliance(did, { type = 'gx:ParticipantComplianceCredential', subject = { 'gx:engineVersion': '2.16.0', 'gx:rulesVersion': 'CD4.0.0', 'gx:labelLevel': 'SC' } } = {}) {
+  return signWith(chCert.keyPem, { alg: 'ES256', typ: 'vc+jwt', cty: 'vc', iss: did, kid: `${did}#key` }, {
+    '@context': ['https://www.w3.org/ns/credentials/v2'],
+    type: ['VerifiableCredential', type],
+    id: location.complianceVcId,
+    issuer: did,
+    validFrom: '2026-12-11T13:00:00Z',
+    validUntil: '2027-03-11T12:00:00Z',
+    credentialSubject: {
+      'gx:compliantCredentials': covered.map(jwt => ({ id: decodeJwt(jwt).payload.id, digestSRI: credentialDigestSRI(jwt) })),
+      ...subject
+    }
+  });
+}
+/** Basic Functions answers for compliance.jwt: Circular (1.5.0) valid, ADE (1.4.0) with the digestSRI errors of a node < 1.5.0. */
+const danubeBf = (op) => (op === 'bf-vc'
+  ? relay(op, 2, [
+    { id: 'bf-circular-v3', name: 'Circular Solution Services', upstream: 'bf-circular.example.test', status: 200, ok: true, data: { valid: true, errors: [] } },
+    { id: 'bf-ade-v3', name: 'Aerospace Digital Exchange', upstream: 'bf-ade.example.test', status: 200, ok: true, data: { valid: false, errors: ['Missing credential id or gx:digestSRI'] } }
+  ])
+  : allRemoteGood(op));
 
 function respond(status, body, type = 'application/json') {
   return new Response(body, { status, headers: { 'content-type': type } });
@@ -75,6 +110,7 @@ before(() => {
       const target = new URL(u, 'https://app.example.test').searchParams.get('url');
       if (target === didWebToDocumentUrl(testNotary.did)) return respond(200, JSON.stringify(notaryDoc), 'text/plain');
       if (target === didWebToDocumentUrl(CH_DID)) return respond(200, JSON.stringify(chDoc), 'text/plain');
+      if (ENGINE_DOCS.has(target)) return respond(200, ENGINE_DOCS.get(target), 'text/plain');
       return state.files.has(target) ? respond(200, state.files.get(target), 'text/plain') : respond(404, 'not found', 'text/plain');
     }
     if (u === '/signerapp/api/verify') {
@@ -92,6 +128,7 @@ after(() => {
 beforeEach(() => {
   requests.length = 0;
   collectReport.forgetTrustedIssuers();
+  collectReport.forgetBasicFunctionsVersions();
 });
 
 const report = async (scenario) => {
@@ -103,14 +140,110 @@ const renderReport = (r) => textOf(renderWithApp(h(VerifierReport, { report: r, 
 test('first render: his hero, search bar and labels; nothing is asked before a click (J17)', () => {
   const html = renderWithApp(h(DidVerifierView), { didWeb: location.did, notaries, clearingHouses });
   const text = textOf(html);
-  for (const label of ['Gaia-X Danube · Basic Functions v3', 'DID Certification Verifier', 'Check in real time whether a did:web is certified by an official Gaia-X Clearing House.', 'Verify', 'Gaia-X Registry Sync', 'Sync Registries', 'VAT Number Check (VIES)', 'Check VAT']) {
+  for (const label of ['Basic Functions v3 (Danube) · Trust Anchor Registry v2 (Loire)', 'DID Certification Verifier',
+    'Check whether a did:web has a published credential set with a compliance credential from a Gaia-X Clearing House, and whether it is Danube v3 or GXDCH v2 (Loire), when that can be established.',
+    'Verify', 'Gaia-X Registry Sync', 'Sync Registries', 'VAT Number Check (VIES)', 'Check VAT']) {
     assert.ok(text.includes(label), label);
   }
+  assert.doesNotMatch(text, /in real time|Gaia-X Danube · Basic Functions/, 'no claim that a Clearing House is queried live');
   assert.match(html, new RegExp(`value="${location.did}"`), 'the loaded certificate DID is the default');
   assert.ok(!text.includes(CERTIFIED) && !text.includes(NOT_CERTIFIED), 'no verdict before Verify');
   assert.equal(requests.length, 0, 'no request on render');
   assert.doesNotMatch(html, /:docs:danube:/);
   assert.ok(!text.includes('Reads the files published for'), 'Josep 2026-12-14: no extra intro under his sentence');
+});
+
+test('without a loaded certificate the default DID is Zertifier\'s .well-known set, not the legacy credentials/1', () => {
+  const html = renderWithApp(h(DidVerifierView), { didWeb: null, notaries, clearingHouses });
+  assert.match(html, /value="did:web:zertifier\.com:\.well-known:danube:zertifier:main"/);
+  assert.doesNotMatch(html, /value="did:web:zertifier\.com:credentials:1"/);
+});
+
+test('Danube v3: a published ParticipantComplianceCredential (engine 2.16.0, CD4.0.0) of an accredited engine, valid at a BF >= 1.5.0 node', async () => {
+  const r = await report({ files: publishedFiles({ withCompliance: signEngineCompliance(CIRCULAR_ENGINE) }), verify: danubeBf });
+  assert.equal(r.release.release, 'danube-v3');
+  assert.equal(r.release.validated, false, 'a published credential is never "validated": its route is not known');
+  const text = renderReport(r);
+  assert.ok(text.includes(CERTIFIED), 'an accredited engine is accepted by the local check');
+  for (const label of ['Compliance engine', CIRCULAR_ENGINE, 'Gaia-X release', 'Danube v3 compliance credential', 'Route not provable from a published credential',
+    'Gaia-X release of compliance.jwt (Danube v3 or GXDCH v2 (Loire))', 'cannot be proven from the credential itself',
+    '1. Sent to a Danube v3 Compliance Dispatcher, which answered 201: unknown', '2. gx:ParticipantComplianceCredential, engine >= 2.16.0, rules CD4.0.0: met',
+    '3. Basic Functions v3 compliance-verification valid with 0 errors: met', 'Signer is an accredited Gaia-X compliance engine: met',
+    'Circular Solution Services · Basic Functions 1.5.0', 'Aerospace Digital Exchange · Basic Functions 1.4.0', 'The node runs Basic Functions < 1.5.0']) {
+    assert.ok(text.includes(label), label);
+  }
+  assert.ok(!text.includes('Gaia-X Danube v3 validated'));
+  const ops = requests.filter(q => q.url === '/signerapp/api/verify').map(q => JSON.parse(q.body));
+  assert.equal(ops.filter(o => o.op === 'bf-vc').length, 1, 'the compliance.jwt is sent to Basic Functions once');
+});
+
+test('Danube v3 node rows: accreditation and version per node; a < 1.5.0 node\'s digestSRI failure is explained, not a bare INVALID', async () => {
+  const r = await report({ files: publishedFiles({ withCompliance: signEngineCompliance(CIRCULAR_ENGINE) }), verify: danubeBf });
+  const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
+  const text = textOf(html);
+  assert.ok(text.includes('Compliance: TRUSTED'), 'Circular (accredited, 1.5.0)');
+  assert.ok(text.includes('Compliance: INVALID (node runs Basic Functions < 1.5.0)'), 'ADE (1.4.0)');
+  assert.ok(!text.includes('Compliance: INVALID (200)'));
+  assert.ok(text.includes('accredited · Basic Functions 1.4.0'));
+});
+
+test('a genuine accredited-engine compliance.jwt copied from another set is not classified (the local check decides)', async () => {
+  // Signed by an accredited engine, Danube v3 format, but for other credentials: the local check fails.
+  const copied = signEngineCompliance(CIRCULAR_ENGINE, { subject: {
+    'gx:compliantCredentials': [{ id: decodeJwt(jwts.legalPerson).payload.id, digestSRI: credentialDigestSRI(jwts.legalPerson) }],
+    'gx:engineVersion': '2.16.0', 'gx:rulesVersion': 'CD4.0.0', 'gx:labelLevel': 'SC'
+  } });
+  const r = await report({ files: publishedFiles({ withCompliance: copied }), verify: danubeBf });
+  assert.equal(r.compliance, null);
+  assert.equal(r.release.release, 'unknown');
+  assert.equal(r.release.label, 'Compliance release not established');
+  assert.match(r.release.detail, /did not pass the check in this browser/);
+  const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
+  const text = textOf(html);
+  assert.ok(text.includes(NOT_CERTIFIED));
+  assert.match(html, /data-release-badge="" style="[^"]*">Compliance release not established</);
+  assert.ok(!text.includes('Danube v3 compliance credential'), 'no Danube label for a DID without compliance');
+  assert.ok(!text.includes('GXDCH v2 (Loire) compliance'));
+});
+
+test('a valid answer of the staging Lab node alone never turns the Compliance or DID pills green', async () => {
+  const labOnly = (op) => ((op === 'bf-vc' || op === 'bf-did')
+    ? relay(op, 3, nodes(BF, i => (i === 0 ? { status: 200, ok: true, data: { valid: true } } : { status: 200, ok: true, data: { valid: false, errors: ['signature mismatch'] } })))
+    : allRemoteGood(op));
+  const r = await report({ files: publishedFiles(), verify: labOnly });
+  const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
+  for (const label of ['Compliance Trusted (0/2 accredited)', 'DID Valid (0/2 accredited)']) {
+    const pill = pillOf(html, label);
+    assert.doesNotMatch(pill, /rgba\(16, 185, 129/, `${label} not green`);
+    assert.match(pill, /rgba\(99, 102, 241, 0\.1\)/, `${label} information style`);
+  }
+  const text = textOf(html);
+  assert.ok(text.includes('Compliance: valid (information only: staging, not accredited)'));
+  assert.ok(text.includes('staging, not accredited · Basic Functions 1.5.0 (reported now)'));
+  assert.ok(!text.includes('Accredited Gaia-X Trusted Issuer'), 'the Lab alone does not make the trusted-issuer badge');
+});
+
+test('GXDCH v2 (Loire): a published gx:LabelCredential (engine 2.15.0) of an accredited v2 engine', async () => {
+  const loire = signEngineCompliance(DELTADAO_ENGINE, { type: 'gx:LabelCredential', subject: { 'gx:engineVersion': '2.15.0', 'gx:rulesVersion': 'CD25.03', 'gx:labelLevel': 'SC' } });
+  const r = await report({ files: publishedFiles({ withCompliance: loire }), verify: danubeBf });
+  assert.equal(r.release.release, 'loire-v2');
+  const text = renderReport(r);
+  for (const label of ['GXDCH v2 (Loire) compliance', '2. gx:ParticipantComplianceCredential, engine >= 2.16.0, rules CD4.0.0: not met', 'gx:engineVersion is 2.15.0']) {
+    assert.ok(text.includes(label), label);
+  }
+  assert.equal(r.release.label, 'GXDCH v2 (Loire) compliance');
+  assert.ok(!text.includes('Danube v3 validated'));
+  const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: false, onToggleMoreInfo() {} }));
+  assert.match(html, /data-release="loire-v2"/);
+  assert.match(html, /data-release="loire-v2"[\s\S]*?>GXDCH v2 \(Loire\) compliance</, 'the verdict card row shows the Loire label');
+});
+
+test('a compliance.jwt whose signer is not accredited is not classified as Danube v3', async () => {
+  const r = await report({ files: publishedFiles(), verify: danubeBf });
+  assert.equal(r.release.release, 'unknown');
+  const text = renderReport(r);
+  assert.ok(text.includes('Compliance release not established'));
+  assert.ok(text.includes('Signer is an accredited Gaia-X compliance engine: not met'));
 });
 
 test('certified locally: verdict, Clearing House, Compliance, Valid Until and his drawer sections', async () => {
@@ -123,12 +256,15 @@ test('certified locally: verdict, Clearing House, Compliance, Valid Until and hi
   assert.ok(text.includes(`Test CH · ${CH_DID}`));
   assert.ok(text.includes('11/03/2027'), 'valid until from the verified compliance.jwt');
   assert.ok(text.includes(`${location.didJsonUrl} (200)`), 'real hosting status');
-  assert.ok(text.includes('DID Valid (3/3)') && text.includes('Compliance Trusted (3/3)') && text.includes('Trust Anchors (5/5)'));
+  assert.ok(text.includes('DID Valid (2/2 accredited)') && text.includes('Compliance Trusted (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
   assert.ok(!text.includes('The verdict above is the check of the published files'), 'Josep 2026-12-14: no explanation under the counters');
   assert.equal(r.vatId, 'ESB05303755', 'VAT number from the published notary credential');
   // What the remote checks were given: the DID, the published compliance.jwt and cert.pem, nothing else.
   const ops = requests.filter(q => q.url === '/signerapp/api/verify').map(q => JSON.parse(q.body));
-  assert.deepEqual(ops.map(o => o.op).sort(), ['bf-did', 'bf-vc', 'resolve-trust-anchor', 'trusted-issuers']);
+  // bf-versions: the Basic Functions versions (a GET of each node's root, at most once per 10 minutes).
+  // Never op health, which also asks the Clearing Houses: no Clearing House is asked by Verify.
+  assert.deepEqual(ops.map(o => o.op).sort(), ['bf-did', 'bf-vc', 'bf-versions', 'resolve-trust-anchor', 'trusted-issuers']);
+  assert.deepEqual(ops.find(o => o.op === 'bf-versions'), { op: 'bf-versions' });
   assert.equal(ops.find(o => o.op === 'bf-did').did, location.did);
   assert.equal(ops.find(o => o.op === 'bf-vc').jwt, compliance);
   assert.match(ops.find(o => o.op === 'resolve-trust-anchor').certs, /^-----BEGIN CERTIFICATE-----/);
@@ -155,7 +291,7 @@ test('N-V1: every node valid and the domain on the trusted-issuers list still ne
   assert.ok(text.includes(NOT_CERTIFIED));
   assert.ok(!text.includes(CERTIFIED));
   assert.ok(text.includes('Accredited Gaia-X Trusted Issuer (notaries)'), 'shown, as information');
-  assert.ok(text.includes('DID Valid (3/3)') && text.includes('Trust Anchors (5/5)'));
+  assert.ok(text.includes('DID Valid (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
   assert.ok(text.includes('listed as notaries (information only)'));
   assert.ok(!text.includes('Certified Credentials'), 'no certified credentials without a verified compliance.jwt');
 });
@@ -190,7 +326,7 @@ test('a did:web that is not a credential set DID: no set read, BF and trusted is
   assert.ok(!text.includes(CERTIFIED));
   assert.ok(text.includes('Published credential set: Not a credential set DID'));
   assert.ok(text.includes('Accredited Gaia-X Trusted Issuer (notaries)'), 'his badge, as information');
-  assert.ok(text.includes('DID Valid (3/3)'));
+  assert.ok(text.includes('DID Valid (2/2 accredited)'));
   assert.ok(text.includes('Compliance verification not asked: not a credential set DID'));
   assert.ok(text.includes('Not asked: not a credential set DID'));
   assert.ok(text.includes(`${notaryDid} is not a credential set DID`));
@@ -208,10 +344,10 @@ test('his accredited-issuer rule: listed but every node rejects the DID shows no
 
 test('Compliance Trusted is green only when compliance.jwt verified here and the nodes agree', async () => {
   const good = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles(), verify: allRemoteGood }), showMoreInfo: false, onToggleMoreInfo() {} }));
-  assert.match(pillOf(good, 'Compliance Trusted (3/3)'), /rgba\(16, 185, 129, 0\.12\)/);
+  assert.match(pillOf(good, 'Compliance Trusted (2/2 accredited)'), /rgba\(16, 185, 129, 0\.12\)/);
   const other = signCompliance({ cover: [jwts.legalPerson] });
   const html = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles({ withCompliance: other }), verify: allRemoteGood }), showMoreInfo: false, onToggleMoreInfo() {} }));
-  const pill = pillOf(html, 'Compliance Trusted (3/3)');
+  const pill = pillOf(html, 'Compliance Trusted (2/2 accredited)');
   assert.doesNotMatch(pill, /rgba\(16, 185, 129/, 'not green for a compliance.jwt of other content');
   assert.match(pill, /rgba\(99, 102, 241, 0\.1\)/, 'his indigo information style');
 });
@@ -239,7 +375,9 @@ test('the trusted-issuers list is asked once per session; a failed answer is ask
   await report({ files: publishedFiles(), verify: allRemoteGood });
   await report({ files: publishedFiles(), verify: allRemoteGood });
   assert.equal(verifyOps().filter(op => op === 'trusted-issuers').length, 1);
-  assert.equal(verifyOps().length, 7, 'a second Verify costs three verify requests');
+  assert.equal(verifyOps().filter(op => op === 'bf-versions').length, 1, 'the Basic Functions versions are kept 10 minutes');
+  assert.equal(verifyOps().filter(op => op === 'health').length, 0, 'Verify never uses op health');
+  assert.equal(verifyOps().length, 8, 'a second Verify costs three verify requests');
   collectReport.forgetTrustedIssuers();
   requests.length = 0;
   await report({ files: publishedFiles(), verify: allRemoteDown });
@@ -249,17 +387,17 @@ test('the trusted-issuers list is asked once per session; a failed answer is ask
 
 test('the search bar says what Verify sends to remote nodes', () => {
   const text = textOf(renderWithApp(h(DidVerifierView), { didWeb: location.did, notaries, clearingHouses }));
-  assert.ok(text.includes('Verify also sends the DID, its published cert.pem and compliance.jwt to the Gaia-X Basic Functions nodes and Trust Anchor registries through the SignerApp server.'));
+  assert.ok(text.includes("Verify reads the published files and sends the DID, its published cert.pem and compliance.jwt to the Gaia-X Basic Functions v3 nodes and Trust Anchor registries v2 through the SignerApp server. It also reads each Basic Functions node's software version (a GET of its root) and a registry's trusted-issuers list. No Clearing House is asked: the compliance credential is the one already published."));
 });
 
-test('N-V3: n/m uses the allowlist size the relay reports, not the number of answers', async () => {
+test('N-V3: n/m of the Basic Functions pills counts the accredited nodes asked (unreachable ones too); Trust Anchors the allowlist size', async () => {
   const partial = (op) => {
     if (op === 'bf-did') return relay(op, 3, nodes(BF, i => (i === 0 ? { status: 200, ok: true, data: { valid: true } } : { status: 0, ok: false, error: 'timeout' })));
     if (op === 'resolve-trust-anchor') return relay(op, 5, nodes(REG, i => (i < 2 ? { status: 200, ok: true, data: true } : { status: 409, ok: false, data: { result: false } })));
     return allRemoteGood(op);
   };
   const text = renderReport(await report({ files: publishedFiles(), verify: partial }));
-  assert.ok(text.includes('DID Valid (1/3)'));
+  assert.ok(text.includes('DID Valid (0/2 accredited)'), 'the valid Lab answer is not counted; the two accredited nodes that timed out are');
   assert.ok(text.includes('Trust Anchors (2/5)'));
   assert.ok(text.includes('Trust Anchor Registries v2 (2/5)'));
   assert.ok(text.includes('DID: FAIL (err)') && text.includes('ERR (409)'));
@@ -278,7 +416,7 @@ test('registry sync: real health per group with n/m, cache noted, allowlists nev
   const text = textOf(renderWithApp(h(RegistrySyncPanel, { sync, isSyncing: false, onSync() {} })));
   assert.ok(text.includes('3/4 answering'));
   assert.ok(text.includes('from the server cache'));
-  assert.ok(text.includes('Notaries (1/1)') && text.includes('Clearing Houses (0/1)') && text.includes('Trust Anchor Registries v2 (1/1)'));
+  assert.ok(text.includes('Notaries v2 (1/1)') && text.includes('Clearing Houses (Danube v3 dispatchers and GXDCH v2) (0/1)') && text.includes('Trust Anchor Registries v2 (1/1)'));
   assert.ok(text.includes('DOWN (net)') && text.includes('UP (HTTP 405)'));
   assert.ok(textOf(renderWithApp(h(RegistrySyncPanel, { sync: { error: 'Too many requests' }, isSyncing: false, onSync() {} }))).includes('Registry sync failed: Too many requests'));
 });
@@ -299,4 +437,35 @@ test('VAT check: prefilled from the notary credential, answer with its source an
   assert.ok(failed.includes('VAT check failed: no VAT service answered'));
   const empty = renderWithApp(h(VatCheckPanel, { initialVat: null, vat: null, isCheckingVat: false, onCheckVat() {} }));
   assert.match(empty, /<button type="submit" disabled=""/, 'Check VAT disabled until both fields are filled');
+});
+
+test('C9: the Basic Functions pills count accredited nodes only, consistent with their colour', async () => {
+  // Lab (staging) and Node A valid, Node B invalid: 1 of the 2 accredited nodes.
+  const mixed = (op) => ((op === 'bf-vc' || op === 'bf-did')
+    ? relay(op, 3, nodes(BF, i => (i === 2 ? { status: 200, ok: true, data: { valid: false, errors: ['x'] } } : { status: 200, ok: true, data: { valid: true } })))
+    : allRemoteGood(op));
+  const html = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles(), verify: mixed }), showMoreInfo: false, onToggleMoreInfo() {} }));
+  const text = textOf(html);
+  assert.ok(text.includes('DID Valid (1/2 accredited)'));
+  assert.ok(text.includes('Compliance Trusted (1/2 accredited)'));
+  assert.ok(!text.includes('DID Valid (2/3)') && !text.includes('Compliance Trusted (2/3)'), 'the staging node is never in the count');
+  assert.match(pillOf(html, 'DID Valid (1/2 accredited)'), /rgba\(16, 185, 129, 0\.12\)/);
+});
+
+test('C10: each node row says where its Basic Functions version comes from (reported now, or observed 2026-12-15)', async () => {
+  // The relay reports no version for the nodes now (bf-versions: unreachable roots): the snapshot is used and says so.
+  const noLive = (op) => (op === 'bf-versions'
+    ? { status: 200, json: { nodes: [{ id: 'bf-circular-v3', name: 'Circular', accredited: true, staging: false, reachable: false, version: null, versionRaw: null }] } }
+    : danubeBf(op));
+  const old = await report({ files: publishedFiles({ withCompliance: signEngineCompliance(CIRCULAR_ENGINE) }), verify: noLive });
+  const oldHtml = renderWithApp(h(VerifierReport, { report: old, showMoreInfo: true, onToggleMoreInfo() {} }));
+  assert.match(oldHtml, /data-bf-meta="bf-ade-v3"[^>]*>accredited · Basic Functions 1\.4\.0 \(observed 2026-12-15\)</);
+  collectReport.forgetBasicFunctionsVersions();
+  const live = (op) => (op === 'bf-versions'
+    ? { status: 200, json: { nodes: [{ id: 'bf-ade-v3', name: 'ADE', accredited: true, staging: false, reachable: true, version: '1.5.0', versionRaw: 'v1.5.0+abc' }] } }
+    : danubeBf(op));
+  const now = await report({ files: publishedFiles({ withCompliance: signEngineCompliance(CIRCULAR_ENGINE) }), verify: live });
+  const nowHtml = renderWithApp(h(VerifierReport, { report: now, showMoreInfo: true, onToggleMoreInfo() {} }));
+  assert.match(nowHtml, /data-bf-meta="bf-ade-v3"[^>]*>accredited · Basic Functions 1\.5\.0 \(reported now\)</);
+  assert.match(nowHtml, /data-bf-meta="bf-circular-v3"[^>]*>accredited · Basic Functions 1\.5\.0 \(observed 2026-12-15\)</);
 });

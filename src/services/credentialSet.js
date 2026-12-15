@@ -30,6 +30,7 @@ import {
   samePublicKey,
   base64UrlToUint8Array
 } from './crypto.js';
+import { complianceSigner, TRUSTED_COMPLIANCE_ISSUERS } from './danube.js';
 
 export const CREDENTIAL_FILES = [
   'did.json',
@@ -561,12 +562,22 @@ export function credentialDigestSRI(jwt, alg = 'sha256') {
  * - complianceVcId: the id the compliance credential must have (default location.complianceVcId;
  *   a service offering's is <base>serviceOffering-<slug>.compliance.jwt).
  * - allowMissing: report expected ids that are not covered in `missing` instead of throwing.
- * Returns the Clearing House entry plus { covered: string[], missing: string[] }.
+ * - trustedComplianceIssuers: the accredited compliance engines whose signature is accepted besides
+ *   the listed Clearing Houses' (default: endpoints.json trustedComplianceIssuers).
+ * Returns the Clearing House entry (or, for an accredited engine that is not a listed Clearing House,
+ * { id: null, kind: 'compliance-engine', name, did, accredited: true }) plus { covered: string[],
+ * missing: string[], signer: { did, name, listedClearingHouse, accredited } }.
  */
-export function checkComplianceBinding({ header, payload }, { location, clearingHouses, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing = false }) {
+export function checkComplianceBinding({ header, payload }, { location, clearingHouses, trustedComplianceIssuers = TRUSTED_COMPLIANCE_ISSUERS, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing = false }) {
   const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
-  const ch = clearingHouses.find(c => c.did === header.iss);
-  if (!ch) fail(`issued by ${header.iss}, which is not a listed Clearing House`);
+  // The signer: a listed Clearing House's own did (GXDCH v2), or an accredited compliance engine
+  // (a Danube v3 dispatcher returns the credential of the engine it forwarded to). Anything else,
+  // e.g. the Gaia-X Lab staging engine, is refused, naming the signer.
+  const signer = complianceSigner(header.iss, { clearingHouses: clearingHouses || [], trustedComplianceIssuers });
+  if (!signer.accepted) fail(signer.reason);
+  const ch = signer.clearingHouse ?? {
+    id: null, kind: 'compliance-engine', name: signer.name, did: signer.did, accredited: true
+  };
   const issuer = typeof payload.issuer === 'object' ? payload.issuer?.id : payload.issuer;
   if (issuer !== header.iss) fail(`issuer ${issuer} differs from the header's ${header.iss}`);
   const wantedId = complianceVcId ?? location.complianceVcId;
@@ -629,22 +640,23 @@ export function checkComplianceBinding({ header, payload }, { location, clearing
     if (!SRI_HASHES[alg]) fail(`it has no usable digestSRI for ${id}`);
     if (credentialDigestSRI(jwt, alg) !== sri.toLowerCase()) fail(`its digestSRI for ${id} is not the digest of that credential`);
   }
-  return { ...ch, covered, missing };
+  return { ...ch, covered, missing, signer: { did: signer.did, name: signer.name, listedClearingHouse: Boolean(signer.clearingHouse), accredited: Boolean(signer.trustedIssuer) } };
 }
 
 /**
- * Accepts a compliance credential only if a listed Clearing House signed it for this very set:
+ * Accepts a compliance credential only if a listed Clearing House or an accredited compliance engine
+ * (trustedComplianceIssuers) signed it for this very set:
  * issuer and kid resolve to a key that verifies the signature, its id is the set's compliance.jwt,
  * it covers exactly the set's legal person, terms and registration number credentials with matching
  * digestSRI values, it was issued no earlier than the set's presentation and it has not expired.
  * @param {{ location, clearingHouses, resolveDidDocument, credentials: { legalPerson, termsAndConditions, legalRegistrationNumber, verifiablePresentation }, now? }} opts
  * @returns {Promise<{ jwt, header, payload, clearingHouse }>}
  */
-export async function checkComplianceCredential(jwt, { location, clearingHouses, resolveDidDocument, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing }) {
+export async function checkComplianceCredential(jwt, { location, clearingHouses, trustedComplianceIssuers, resolveDidDocument, credentials, now = new Date(), expectedVcIds, complianceVcId, allowMissing }) {
   const fail = (msg) => { throw new Error(`Compliance credential rejected: ${msg}`); };
   const decoded = decodeJwt(jwt);
   const { header } = decoded;
-  const clearingHouse = checkComplianceBinding(decoded, { location, clearingHouses, credentials, now, expectedVcIds, complianceVcId, allowMissing });
+  const clearingHouse = checkComplianceBinding(decoded, { location, clearingHouses, trustedComplianceIssuers, credentials, now, expectedVcIds, complianceVcId, allowMissing });
   const chDoc = await resolveDidDocument(header.iss);
   const vm = (chDoc?.verificationMethod || []).find(v => v.id === header.kid);
   if (!vm?.publicKeyJwk) fail(`${header.kid} is not in ${header.iss}'s did.json`);
@@ -1037,7 +1049,8 @@ export function buildServiceOfferingVp({ location: given, domain, sub, slug, pub
   const ends = [so.payload, own.legalPerson.payload, own.termsAndConditions.payload, lrnPayload].map(p => Date.parse(p.validUntil));
   if (!ends.every(Number.isFinite)) throw new Error('Every enveloped credential needs a validUntil');
   return {
-    '@context': ['https://www.w3.org/ns/credentials/v2', 'https://www.w3.org/ns/credentials/examples/v2'],
+    // Only the VC Data Model 2.0 context: the W3C examples context is not for production presentations.
+    '@context': ['https://www.w3.org/ns/credentials/v2'],
     type: 'VerifiablePresentation',
     id: `${location.baseUrl}${files.vp}`,
     holder: location.did,

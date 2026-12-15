@@ -4,9 +4,21 @@
 // did.json, cert.pem, every signature, the notary credential and compliance.jwt signed by an
 // allowlisted Clearing House for exactly these files (D22). The Basic Functions v3 nodes, the
 // Trust Anchor registries v2 and the trusted-issuers list are asked through /signerapp/api/verify
-// and shown as information with their n/m (m = allowlist size, N-V3); none of them, and no
+// and shown as information with their n/m (Basic Functions: accredited nodes only, m = the accredited
+// nodes asked; Trust Anchors: m = allowlist size, N-V3); none of them, and no
 // trusted-issuer membership, ever turns the verdict to Certified (N-V1, N-V2). Registry sync
 // (verify op=health) and the VAT check (/signerapp/api/vat) run only on click.
+// Danube v3 or GXDCH v2 (Loire), since 2026-12-15: the published compliance.jwt is classified by
+// services/danube.js classifyCompliance from its format, its signer and the Basic Functions v3
+// compliance-verification answers (the bf-vc request Verify already makes), with the nodes' live
+// Basic Functions versions (op bf-versions: a GET of each node's root only, no Clearing House; at
+// most once per 10 minutes). Only a compliance.jwt that
+// passed the check in this browser (signature, issuer, this set's id and digests) is classified, and
+// the very bytes that check read are the ones sent to Basic Functions. The route it was issued
+// through cannot be proven from a published credential, so it is at most a "Danube v3 compliance
+// credential", never "Danube v3 validated". Information only: it never changes the verdict. The
+// green state of the summary pills counts accredited Basic Functions nodes only; a staging node
+// (Gaia-X Lab) is information only.
 import React, { useState, useEffect } from 'react';
 import {
   ShieldCheck, Search, CheckCircle2, XCircle, RefreshCw, ExternalLink,
@@ -14,7 +26,9 @@ import {
   Landmark, Clock, Info, Server, Building2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZERTIFIER_DANUBE_CREDENTIALS } from '../services/crypto';
+import { ZERTIFIER_CREDENTIAL_SET_DID } from '../services/crypto';
+import { BASIC_FUNCTIONS_NODES, LABELS, RELEASES, VERSION_SOURCES, basicFunctionsVersions, classifyCompliance, summariseBasicFunctions } from '../services/danube';
+import ComplianceClassification from './credentials/ComplianceClassification';
 import { credentialFileUrl, decodeJwt, fetchPublishedCredentialSet, locationFromDid } from '../services/credentialSet';
 import { resolvePublic, resolveDidDocument } from '../services/api';
 import { verify, bfValid, trustAnchorValid, score } from '../api/verify';
@@ -63,6 +77,7 @@ function recordingFetch(files) {
 async function verifyPublishedDid(did, { notaries, clearingHouses, fetchText, now }) {
   const checks = [];
   let compliance = null;
+  let complianceError = null;
   let location;
   try {
     location = locationFromDid(did);
@@ -70,7 +85,7 @@ async function verifyPublishedDid(did, { notaries, clearingHouses, fetchText, no
     // Any other did:web (a notary, a Clearing House, did:web:<host>:v2...): there is no set to read,
     // so it cannot be certified here; the remote checks below still run for it, as information.
     checks.push({ name: 'Published credential set', ok: false, detail: err.message });
-    return { location: null, checks, compliance };
+    return { location: null, checks, compliance, complianceError };
   }
   try {
     const set = await fetchPublishedCredentialSet(location, { fetchText, resolveDidDocument, notaries, clearingHouses, now });
@@ -80,7 +95,7 @@ async function verifyPublishedDid(did, { notaries, clearingHouses, fetchText, no
     checks.push({ name: 'legalRegistrationNumber.jwt', ok: true, detail: `Issued by ${notaries.find(n => n.did === notary)?.name || notary}; verified with its live did.json, for this set` });
     // compliance.jwt is checked against this very set (issuer, signature, ids, digests, issued after the presentation).
     if (set.complianceInfo) {
-      compliance = { payload: set.complianceInfo.payload, clearingHouse: set.complianceInfo.clearingHouse };
+      compliance = { jwt: set.complianceInfo.jwt, header: set.complianceInfo.header, payload: set.complianceInfo.payload, clearingHouse: set.complianceInfo.clearingHouse };
       const cs = compliance.payload.credentialSubject || {};
       checks.push({
         name: 'compliance.jwt',
@@ -88,12 +103,14 @@ async function verifyPublishedDid(did, { notaries, clearingHouses, fetchText, no
         detail: `Signed by ${compliance.clearingHouse.name} for exactly these credentials (digests match); label ${cs['gx:labelLevel'] || 'n/a'}, rules ${cs['gx:rulesVersion'] || 'n/a'}; valid until ${compliance.payload.validUntil}`
       });
     } else {
-      checks.push({ name: 'compliance.jwt', ok: false, detail: set.complianceError || 'not published' });
+      complianceError = set.complianceError || 'not published';
+      checks.push({ name: 'compliance.jwt', ok: false, detail: complianceError });
     }
   } catch (err) {
+    complianceError = err.message;
     checks.push({ name: 'Published credential set', ok: false, detail: err.message });
   }
-  return { location, checks, compliance };
+  return { location, checks, compliance, complianceError };
 }
 
 /** A relay answer, or {error, status} when the relay did not answer; never throws. */
@@ -142,19 +159,27 @@ export async function collectReport(did, { notaries, clearingHouses, now = new D
   const notASet = 'not a credential set DID, so no cert.pem or compliance.jwt was read';
   const certUrl = location ? credentialFileUrl(location, 'cert.pem') : null;
   const certPem = location ? await optional(certUrl) : null;
-  const complianceJwt = location ? await optional(location.complianceVcId) : null;
-  const [bfDid, bfVc, trustAnchor, trustedIssuers] = await Promise.all([
+  // The compliance.jwt the local check accepted (so Basic Functions and the classification see the
+  // same bytes); else the published file as it is, for the Basic Functions answers (information only).
+  const complianceJwt = local.compliance?.jwt ?? (location ? await optional(location.complianceVcId) : null);
+  const askBfVc = Boolean(complianceJwt && JWT_RE.test(complianceJwt));
+  const [bfDid, bfVc, trustAnchor, trustedIssuers, bfVersions] = await Promise.all([
     settle(verify('bf-did', { did })),
-    complianceJwt && JWT_RE.test(complianceJwt)
+    askBfVc
       ? settle(verify('bf-vc', { jwt: complianceJwt }))
       : Promise.resolve({ skipped: location ? `compliance.jwt not found at ${location.complianceVcId}` : notASet }),
     certPem && certPem.includes('-----BEGIN CERTIFICATE-----')
       ? settle(verify('resolve-trust-anchor', { certs: certPem }))
       : Promise.resolve({ skipped: location ? `cert.pem not found at ${certUrl}` : notASet }),
-    trustedIssuersList()
+    trustedIssuersList(),
+    askBfVc ? basicFunctionsVersions() : Promise.resolve({})
   ]);
   const fileOf = (url) => ({ url, status: files[url]?.status ?? null, error: files[url]?.error ?? null });
   return {
+    release: local.compliance
+      ? releaseOf(local.compliance.jwt, bfVc, clearingHouses, bfVersions)
+      : askBfVc ? notEstablished(local.complianceError, bfVc, bfVersions) : null,
+    bfVersions,
     did,
     location,
     checks: local.checks,
@@ -166,8 +191,54 @@ export async function collectReport(did, { notaries, clearingHouses, now = new D
     remote: { bfDid, bfVc, trustAnchor, trustedIssuers }
   };
 }
+/**
+ * The Danube v3 / GXDCH v2 (Loire) classification of the published compliance.jwt (route unknown:
+ * it was read, not submitted here), or null when none was read. Uses the bf-vc answers Verify got.
+ */
+function releaseOf(complianceJwt, bfVc, clearingHouses, liveVersions) {
+  if (!complianceJwt || !JWT_RE.test(complianceJwt)) return null;
+  let decoded;
+  try {
+    decoded = decodeJwt(complianceJwt);
+  } catch {
+    return null;
+  }
+  return {
+    ...classifyCompliance(decoded, {
+      route: null,
+      bfResults: answered(bfVc) ? bfVc.results : null,
+      bfError: bfVc?.error || null,
+      liveVersions,
+      clearingHouses
+    }),
+    checkedAt: answered(bfVc) ? (bfVc.checkedAt ?? null) : null
+  };
+}
+
+/**
+ * A published compliance.jwt that did not pass the check in this browser (wrong set, signature,
+ * issuer...) is not classified at all: whatever Basic Functions says about it, it is no compliance
+ * credential for this DID.
+ */
+function notEstablished(complianceError, bfVc, liveVersions) {
+  return {
+    release: RELEASES.UNKNOWN,
+    validated: false,
+    label: LABELS.unknown,
+    detail: `compliance.jwt did not pass the check in this browser (${complianceError || 'not verified'}), so no Gaia-X release is given for this DID (neither Danube v3 nor GXDCH v2 (Loire)).`,
+    checks: [],
+    signer: null,
+    basicFunctions: answered(bfVc) ? summariseBasicFunctions(bfVc.results, { liveVersions }) : [],
+    routeKnown: false,
+    routeKind: null,
+    checkedAt: answered(bfVc) ? (bfVc.checkedAt ?? null) : null
+  };
+}
+
 /** For the tests: forget the session's trusted-issuers answer. */
 collectReport.forgetTrustedIssuers = () => { trustedIssuersOnce = null; };
+/** For the tests: forget the Basic Functions versions (op bf-versions, kept 10 minutes). */
+collectReport.forgetBasicFunctionsVersions = () => basicFunctionsVersions.forget();
 
 /** His trusted-issuers match (b4 vite.config.js runDidCertificationCheck): role lists naming the DID's host/path. */
 function trustedIssuerRoles(data, did) {
@@ -188,6 +259,15 @@ function trustedIssuerRoles(data, did) {
 /** n/m of a relay answer, m = the allowlist size the relay reported (N-V3); '—' when it did not answer. */
 const scoreOf = (r, pass) => (answered(r) ? score(r.results, r.total, pass) : '—');
 const passing = (r, pass) => answered(r) && r.results.some(pass);
+/** Is a Basic Functions node accredited: the relay's flag (config.d/verify.json), else the 2026-12-15 snapshot. */
+const accreditedNode = (r) => (typeof r?.accredited === 'boolean' ? r.accredited : BASIC_FUNCTIONS_NODES[r?.id]?.accredited === true);
+/** A valid answer that counts for the green pills: an accredited node's. */
+const accreditedValid = (r) => accreditedNode(r) && bfValid(r);
+/**
+ * n/m of a Basic Functions answer over the accredited nodes only, as the pill's colour: n = accredited
+ * nodes that answered valid, m = accredited nodes asked (a staging node, e.g. Gaia-X Lab, is not counted).
+ */
+const accreditedScoreOf = (r) => (answered(r) ? `${score(r.results.filter(accreditedNode), r.results.filter(accreditedNode).length, bfValid)} accredited` : '—');
 const dateOf = (v) => (v ? new Date(v).toLocaleDateString('en-GB') : '—');
 
 const pillStyle = (good) => ({
@@ -246,6 +326,42 @@ function HostingPath({ label, file }) {
 }
 
 /**
+ * "accredited · Basic Functions 1.5.0 (reported now)" (or staging, not accredited / version unknown)
+ * of one node row; the version is the one the node's root reports now (op bf-versions), else the
+ * 2026-12-15 snapshot, and says which.
+ */
+function nodeMetaText(node, summary, liveVersions) {
+  const acc = accreditedNode(node);
+  const staging = summary?.staging ?? BASIC_FUNCTIONS_NODES[node.id]?.staging === true;
+  const live = typeof liveVersions?.[node.id] === 'string' ? liveVersions[node.id] : null;
+  const snapshot = BASIC_FUNCTIONS_NODES[node.id]?.version ?? null;
+  const version = summary?.version ?? live ?? snapshot;
+  const source = summary?.versionSource ?? (live ? VERSION_SOURCES.live : snapshot ? VERSION_SOURCES.snapshot : null);
+  return `${acc ? 'accredited' : staging ? 'staging, not accredited' : 'not accredited'} · ${version ? `Basic Functions ${version}${source ? ` (${source})` : ''}` : 'version unknown'}`;
+}
+
+/**
+ * One node's compliance-verification answer: TRUSTED (accredited and valid), valid as information
+ * only (staging, not accredited), INVALID explained when the node runs Basic Functions < 1.5.0
+ * (digestSRI), else INVALID with its HTTP status.
+ */
+function ComplianceNodeBadge({ node, summary }) {
+  const valid = bfValid(node);
+  const acc = accreditedNode(node);
+  let text;
+  if (valid && acc) text = 'Compliance: TRUSTED';
+  else if (valid) text = `Compliance: valid (information only: ${summary?.staging || BASIC_FUNCTIONS_NODES[node.id]?.staging ? 'staging, not accredited' : 'not accredited'})`;
+  else if (summary?.digestExplained) text = `Compliance: INVALID (node runs Basic Functions < 1.5.0)`;
+  else text = `Compliance: INVALID (${node.status || 'err'})`;
+  const style = valid && acc ? {} : valid ? { background: 'rgba(99, 102, 241, 0.1)', color: '#4338ca' } : summary?.digestExplained ? { background: 'rgba(245, 158, 11, 0.12)', color: '#b45309' } : failBadge;
+  return (
+    <span className={`badge ${valid && acc ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.7rem', ...style }}>
+      {text}
+    </span>
+  );
+}
+
+/**
  * The verdict card and the "More information" drawer for one report. The verdict is the local
  * check only; every remote figure is information (D22, N-V1, N-V2).
  */
@@ -256,14 +372,24 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
   const tiResult = answered(trustedIssuers) ? trustedIssuers.results[0] : null;
   const tiRoles = tiResult?.ok ? trustedIssuerRoles(tiResult.data, report.did) : [];
   // His badge rule (b4 vite.config.js: trustedIssuerMatch && validDidNodes.length > 0); information only.
-  const accredited = tiRoles.length > 0 && passing(bfDid, bfValid);
-  // Green only when compliance.jwt verified here for this set and the nodes accept it too (N-V2).
-  const complianceGood = Boolean(report.compliance) && passing(bfVc, bfValid);
+  const accredited = tiRoles.length > 0 && passing(bfDid, accreditedValid);
+  // Green only when compliance.jwt verified here for this set and an accredited node accepts it too
+  // (N-V2); a valid answer of a staging node only (Gaia-X Lab) is information (indigo).
+  const complianceGood = Boolean(report.compliance) && passing(bfVc, accreditedValid);
   const complianceInfo = !complianceGood && passing(bfVc, bfValid);
+  const didGood = passing(bfDid, accreditedValid);
+  const didInfo = !didGood && passing(bfDid, bfValid);
+  // Every node's compliance answer with its version and accreditation (services/danube.js).
+  const bfSummary = Object.fromEntries((report.release?.basicFunctions?.length
+    ? report.release.basicFunctions
+    : answered(bfVc) ? summariseBasicFunctions(bfVc.results, { liveVersions: report.bfVersions }) : []).map(n => [n.id, n]));
   const compliance = report.compliance;
+  const release = report.release ?? null;
   const cs = compliance?.payload?.credentialSubject || {};
   const compliantCredentials = Array.isArray(cs['gx:compliantCredentials']) ? cs['gx:compliantCredentials'] : [];
-  const bfNodes = answered(bfDid) ? bfDid.results : answered(bfVc) ? bfVc.results : [];
+  // Every node either op answered for (the DID and the compliance.jwt may be asked of the same list).
+  const bfNodes = [...(answered(bfDid) ? bfDid.results : []), ...(answered(bfVc) ? bfVc.results : [])]
+    .filter((n, i, all) => all.findIndex(m => m.id === n.id) === i);
   const bfTotal = answered(bfDid) ? bfDid.total : answered(bfVc) ? bfVc.total : null;
   const bfVcOf = (id) => (answered(bfVc) ? bfVc.results.find(r => r.id === id) : null);
 
@@ -340,7 +466,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             <div style={factRowStyle}>
               <div style={factLabelStyle}>
                 <Landmark size={14} style={{ color: '#0284c7' }} />
-                <span className="max-lg:!text-xs">Clearing House</span>
+                <span className="max-lg:!text-xs">{compliance.clearingHouse?.kind === 'compliance-engine' ? 'Compliance engine' : 'Clearing House'}</span>
               </div>
               <code style={{ fontSize: '0.8rem', fontWeight: '700', color: '#0369a1', wordBreak: 'break-all' }}>
                 {compliance.clearingHouse?.name ? `${compliance.clearingHouse.name} · ` : ''}{compliance.payload.issuer}
@@ -379,6 +505,24 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           </div>
         )}
 
+        {/* Danube v3 or GXDCH v2 (Loire): the classification of the published compliance.jwt (information only) */}
+        {release && (
+          <div style={factRowStyle} data-release={release.release}>
+            <div style={factLabelStyle}>
+              <Info size={14} style={{ color: '#6366f1' }} />
+              <span className="max-lg:!text-xs">Gaia-X release</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem', maxWidth: '100%' }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: '800', color: release.release === 'danube-v3' ? '#047857' : release.release === 'loire-v2' ? '#1d4ed8' : '#b45309' }}>
+                {release.label}
+              </span>
+              <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600', textAlign: 'right' }}>
+                Route not provable from a published credential · see More information
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Compact 3-Check Summary Strip (remote answers, information only) */}
         <div style={{
           display: 'flex',
@@ -387,14 +531,14 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
           paddingTop: '0.75rem',
           borderTop: '1px solid rgba(148, 163, 184, 0.18)'
         }}>
-          <span className="max-lg:!text-xs" style={pillStyle(passing(bfDid, bfValid))}>
-            {passing(bfDid, bfValid) ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
-            DID Valid ({scoreOf(bfDid, bfValid)})
+          <span className="max-lg:!text-xs" style={didInfo ? infoPillStyle : pillStyle(didGood)}>
+            {didGood ? <CheckCircle2 size={12} /> : didInfo ? <Info size={12} /> : <XCircle size={12} />}
+            DID Valid ({accreditedScoreOf(bfDid)})
           </span>
 
           <span className="max-lg:!text-xs" style={complianceInfo ? infoPillStyle : pillStyle(complianceGood)}>
             {complianceGood ? <CheckCircle2 size={12} /> : complianceInfo ? <Info size={12} /> : <XCircle size={12} />}
-            Compliance Trusted ({scoreOf(bfVc, bfValid)})
+            Compliance Trusted ({accreditedScoreOf(bfVc)})
           </span>
 
           <span className="max-lg:!text-xs" style={infoPillStyle}>
@@ -467,6 +611,14 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
             </div>
           </div>
 
+          {/* Danube v3 or GXDCH v2 (Loire): criteria and every Basic Functions v3 node's answer */}
+          {release && (
+            <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Gaia-X release of compliance.jwt (Danube v3 or GXDCH v2 (Loire))</h3>
+              <ComplianceClassification assessment={release} publishedOnly={release.checks.length > 0} />
+            </div>
+          )}
+
           {/* Exact Hosting Paths */}
           <div className="glass-panel max-sm:!p-4" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
             <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700' }}>Verified Hosting Paths</h3>
@@ -523,6 +675,12 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                     <div className="max-lg:min-w-0">
                       <div style={{ fontWeight: '700', fontSize: '0.84rem' }}>{node.name}</div>
                       <code className="max-lg:!text-xs max-lg:break-all" style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>{node.upstream}</code>
+                      <div data-bf-meta={node.id} style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
+                        {nodeMetaText(node, bfSummary[node.id], report.bfVersions)}
+                      </div>
+                      {vcNode && bfSummary[node.id]?.explanation && (
+                        <div style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-secondary))', maxWidth: '34rem' }}>{bfSummary[node.id].explanation}</div>
+                      )}
                     </div>
                     <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
                       {didNode && (
@@ -530,11 +688,7 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
                           DID: {bfValid(didNode) ? 'VALID' : `FAIL (${didNode.status || 'err'})`}
                         </span>
                       )}
-                      {vcNode && (
-                        <span className={`badge ${bfValid(vcNode) ? 'badge-success' : ''} max-lg:!text-xs`} style={{ fontSize: '0.7rem', ...(!bfValid(vcNode) ? failBadge : {}) }}>
-                          Compliance: {bfValid(vcNode) ? 'TRUSTED' : `INVALID (${vcNode.status || 'err'})`}
-                        </span>
-                      )}
+                      {vcNode && <ComplianceNodeBadge node={vcNode} summary={bfSummary[node.id]} />}
                     </div>
                   </div>
                 );
@@ -610,8 +764,8 @@ export function VerifierReport({ report, showMoreInfo, onToggleMoreInfo }) {
 }
 
 const KIND_LABELS = [
-  ['notary', 'Notaries'],
-  ['clearingHouse', 'Clearing Houses'],
+  ['notary', 'Notaries v2'],
+  ['clearingHouse', 'Clearing Houses (Danube v3 dispatchers and GXDCH v2)'],
   ['basicFunctions', 'Basic Functions v3'],
   ['registry', 'Trust Anchor Registries v2']
 ];
@@ -754,7 +908,7 @@ export function VatCheckPanel({ initialVat, vat, isCheckingVat, onCheckVat }) {
 export default function DidVerifierView() {
   const { didWeb, notaries, clearingHouses } = useApp();
 
-  const [inputDid, setInputDid] = useState(didWeb || ZERTIFIER_DANUBE_CREDENTIALS.did);
+  const [inputDid, setInputDid] = useState(didWeb || ZERTIFIER_CREDENTIAL_SET_DID);
   const [isChecking, setIsChecking] = useState(false);
   const [report, setReport] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
@@ -863,7 +1017,7 @@ export default function DidVerifierView() {
           marginBottom: '0.75rem'
         }}>
           <ShieldCheck size={13} />
-          <span className="max-lg:!text-xs">Gaia-X Danube · Basic Functions v3</span>
+          <span className="max-lg:!text-xs">Basic Functions v3 (Danube) · Trust Anchor Registry v2 (Loire)</span>
         </div>
         <h1 className="max-sm:!text-[1.5rem] max-sm:!leading-tight" style={{
           fontSize: '1.9rem',
@@ -879,7 +1033,7 @@ export default function DidVerifierView() {
           fontSize: '0.92rem',
           margin: 0
         }}>
-          Check in real time whether a <code>did:web</code> is certified by an official Gaia-X Clearing House.
+          Check whether a <code>did:web</code> has a published credential set with a compliance credential from a Gaia-X Clearing House, and whether it is Danube v3 or GXDCH v2 (Loire), when that can be established.
         </p>
       </div>
 
@@ -965,7 +1119,7 @@ export default function DidVerifierView() {
         )}
 
         <div className="max-lg:!text-xs" style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))', textAlign: 'center' }}>
-          Verify also sends the DID, its published cert.pem and compliance.jwt to the Gaia-X Basic Functions nodes and Trust Anchor registries through the SignerApp server.
+          Verify reads the published files and sends the DID, its published cert.pem and compliance.jwt to the Gaia-X Basic Functions v3 nodes and Trust Anchor registries v2 through the SignerApp server. It also reads each Basic Functions node's software version (a GET of its root) and a registry's trusted-issuers list. No Clearing House is asked: the compliance credential is the one already published.
         </div>
       </form>
 

@@ -1,4 +1,5 @@
-// Client for POST /signerapp/api/verify: Basic Functions, Trust Anchor, trusted issuers, health (D22).
+// Client for POST /signerapp/api/verify: Basic Functions, Trust Anchor, trusted issuers, health,
+// Basic Functions versions (D22).
 // Owner: F3b. Same-origin requests to /signerapp/api/* only (I5); the relay picks the upstreams from
 // its own allowlist (website/signerapp-api/config.d/verify.json), the page names nodes by id.
 //
@@ -11,7 +12,7 @@
 import { apiFetch, retryAfterMs } from '../services/rateLimit.js';
 
 export const API_BASE = '/signerapp/api';
-export const VERIFY_OPS = ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health'];
+export const VERIFY_OPS = ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health', 'bf-versions'];
 
 /** A relay answer other than 200: the relay's own message and HTTP status. */
 export class RelayError extends Error {
@@ -63,7 +64,7 @@ export async function relayPost(name, { json, text, headers = {} } = {}) {
 
 /**
  * One verify op. `body` holds the op's fields: bf-did {did}, bf-vc/bf-vp {jwt},
- * resolve-trust-anchor {certs: PEM chain}, trusted-issuers {}, health {}; plus an optional
+ * resolve-trust-anchor {certs: PEM chain}, trusted-issuers {}, health {}, bf-versions {}; plus an optional
  * `node` id to ask one node only (otherwise every node of the op's allowlist is asked).
  *
  * Returns {status, upstream, data} as in §3.6, and the full per-node list:
@@ -73,6 +74,9 @@ export async function relayPost(name, { json, text, headers = {} } = {}) {
  *  - several nodes: `status` 200 (the relay's), `upstream` their hosts, `data` null.
  * `results` = [{id, name, upstream, status, ok, data?, text?, error?, kind? (health)}],
  * `total` = the allowlist size (the m of n/m, N-V3), `checkedAt`, `cached` (health only).
+ * bf-versions (a GET of each Basic Functions node's root, nothing else; cached 600 s by the relay)
+ * answers `nodes` = [{id, name, accredited, staging, reachable, version ('1.5.0' | null), versionRaw}]
+ * instead of `results`: it is passed through as `nodes`.
  *
  * @returns {Promise<{status:number, upstream:string, data:any, error?:string, results:object[], total:number, checkedAt:string, cached?:boolean}>}
  */
@@ -91,6 +95,7 @@ export async function verify(op, body = {}) {
   };
   if (single?.error) out.error = single.error;
   if (typeof answer.cached === 'boolean') out.cached = answer.cached;
+  if (Array.isArray(answer.nodes)) out.nodes = answer.nodes;
   return out;
 }
 

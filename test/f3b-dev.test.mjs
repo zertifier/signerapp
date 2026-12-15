@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import { createSignerappApi, loadServerConfig, UpstreamError } from '../dev/signerapp-api.mjs';
-import { resetHealthCache, pemCertificates, fetchAll } from '../dev/api/verify.mjs';
+import { resetHealthCache, resetBfVersionsCache, pemCertificates, fetchAll, bfVersionOf, bfVersion } from '../dev/api/verify.mjs';
 import { didWebDocumentUrl } from '../dev/api/mydid.mjs';
 
 const endpoints = JSON.parse(fs.readFileSync(new URL('../endpoints.json', import.meta.url), 'utf8'));
@@ -50,6 +50,7 @@ beforeEach(async () => {
   calls = [];
   responder = () => ({ status: 200, type: 'application/json', body: Buffer.from('{}') });
   resetHealthCache();
+  resetBfVersionsCache();
   base = await start(config);
   baseMydid = await start(withMydid);
 });
@@ -67,7 +68,7 @@ async function post(route, body, { headers = {}, at = base } = {}) {
 
 const json = (status, value, extra = {}) => ({ status, type: 'application/json', body: Buffer.from(JSON.stringify(value)), ...extra });
 
-test('verify bf-did asks every Basic Functions node at its own URL; per-node status, data or error', async () => {
+test('verify bf-did asks every Basic Functions node at its own URL, Circular first; per-node status, data or error, and accredited', async () => {
   responder = (req) => {
     if (req.url.includes('pfalzkom')) return json(500, { message: 'down' });
     if (req.url.includes('circularsolution')) throw new UpstreamError('upstream request failed');
@@ -76,16 +77,20 @@ test('verify bf-did asks every Basic Functions node at its own URL; per-node sta
   const r = await post('verify', { op: 'bf-did', did: 'did:web:zertifier.com' });
   assert.equal(r.status, 200);
   assert.equal(r.json.op, 'bf-did');
-  assert.equal(r.json.total, 3);
+  assert.equal(r.json.total, 5);
   assert.deepEqual(calls.map(c => [c.method, c.url]), [
-    ['GET', 'https://basic-functions.lab.gaia-x.eu/v3/api/did/did%3Aweb%3Azertifier.com/verification'],
+    ['GET', 'https://circularsolution.services/gxdch/basic-functions/v3/api/did/did%3Aweb%3Azertifier.com/verification'],
+    ['GET', 'https://gxdch-nas-basic-functions.cloudcarib.com/api/did/did%3Aweb%3Azertifier.com/verification'],
+    ['GET', 'https://aerospace-digital-exchange.eu/basic-functions/v3/api/did/did%3Aweb%3Azertifier.com/verification'],
     ['GET', 'https://basic-functions.pfalzkom-gxdch.de/v3/api/did/did%3Aweb%3Azertifier.com/verification'],
-    ['GET', 'https://circularsolution.services/gxdch/basic-functions/v3/api/did/did%3Aweb%3Azertifier.com/verification']
+    ['GET', 'https://basic-functions.lab.gaia-x.eu/v3/api/did/did%3Aweb%3Azertifier.com/verification']
   ]);
-  const [lab, pfalz, circ] = r.json.results;
-  assert.deepEqual(lab, { id: 'bf-lab-v3', name: 'Gaia-X Lab', upstream: 'basic-functions.lab.gaia-x.eu', status: 200, ok: true, data: { valid: true } });
-  assert.deepEqual(pfalz, { id: 'bf-pfalzkom-v3', name: 'Pfalzkom', upstream: 'basic-functions.pfalzkom-gxdch.de', status: 500, ok: false, data: { message: 'down' } });
-  assert.deepEqual(circ, { id: 'bf-circular-v3', name: 'Circular Solution Services', upstream: 'circularsolution.services', status: 0, ok: false, error: 'upstream request failed' });
+  const [circ, carib, ade, pfalz, lab] = r.json.results;
+  assert.deepEqual(circ, { id: 'bf-circular-v3', name: 'Circular Solution Services', upstream: 'circularsolution.services', accredited: true, status: 0, ok: false, error: 'upstream request failed' });
+  assert.deepEqual(carib, { id: 'bf-cloudcarib-v3', name: 'CloudCarib', upstream: 'gxdch-nas-basic-functions.cloudcarib.com', accredited: true, status: 200, ok: true, data: { valid: true } });
+  assert.deepEqual(ade, { id: 'bf-ade-v3', name: 'Aerospace Digital Exchange', upstream: 'aerospace-digital-exchange.eu', accredited: true, status: 200, ok: true, data: { valid: true } });
+  assert.deepEqual(pfalz, { id: 'bf-pfalzkom-v3', name: 'Pfalzkom', upstream: 'basic-functions.pfalzkom-gxdch.de', accredited: true, status: 500, ok: false, data: { message: 'down' } });
+  assert.deepEqual(lab, { id: 'bf-lab-v3', name: 'Gaia-X Lab', upstream: 'basic-functions.lab.gaia-x.eu', accredited: false, status: 200, ok: true, data: { valid: true } });
   assert.match(r.json.checkedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
 });
 
@@ -124,22 +129,130 @@ test('verify trusted-issuers asks the one configured registry', async () => {
   assert.equal(r.json.results[0].upstream, 'registry.lab.gaia-x.eu');
 });
 
-test('verify health: HEAD to every notary, Clearing House, Basic Functions node and registry; cached for 600 s', async () => {
-  responder = (req) => (req.url.includes('telekom') ? json(503, {}) : json(404, {}));
+test('verify health: HEAD to every notary, Clearing House and registry, GET of every Basic Functions root (its version); cached for 600 s', async () => {
+  responder = (req) => {
+    if (req.url.includes('telekom')) return json(503, {});
+    if (req.url === 'https://circularsolution.services/gxdch/basic-functions/v3/') return json(200, { software: 'gx-basic-functions', version: '1.5.0' });
+    if (req.url === 'https://gxdch-nas-basic-functions.cloudcarib.com/') return json(200, { software: 'gx-basic-functions', version: '1.4.0' });
+    if (req.url === 'https://aerospace-digital-exchange.eu/basic-functions/v3/') return json(200, { software: 'something-else', version: '9.9.9' });
+    return json(404, {});
+  };
   let r = await post('verify', { op: 'health' });
   assert.equal(r.status, 200);
   assert.equal(r.json.cached, false);
-  assert.equal(r.json.total, endpoints.notaries.length + endpoints.clearingHouses.length + 3 + 5);
-  assert.ok(calls.every(c => c.method === 'HEAD'));
+  assert.equal(r.json.total, endpoints.notaries.length + endpoints.clearingHouses.length + 5 + 5);
+  const bfCalls = calls.filter(c => c.method === 'GET');
+  assert.deepEqual(bfCalls.map(c => c.url), [
+    'https://circularsolution.services/gxdch/basic-functions/v3/', 'https://gxdch-nas-basic-functions.cloudcarib.com/',
+    'https://aerospace-digital-exchange.eu/basic-functions/v3/', 'https://basic-functions.pfalzkom-gxdch.de/v3/', 'https://basic-functions.lab.gaia-x.eu/v3/'
+  ]);
+  assert.ok(bfCalls.every(c => c.maxBytes === 8192 && c.truncate === true));
+  assert.equal(calls.filter(c => c.method === 'HEAD').length, r.json.total - 5);
   assert.deepEqual(new Set(r.json.results.map(x => x.kind)), new Set(['notary', 'clearingHouse', 'basicFunctions', 'registry']));
   for (const x of r.json.results) {
     assert.equal(x.ok, x.status < 500, `${x.id}: reachable means an answer below 500`);
-    assert.ok(!('data' in x));
+    assert.ok(!('data' in x) && !('text' in x));
+    assert.equal('version' in x, x.kind === 'basicFunctions', `${x.id}: version only for Basic Functions`);
   }
+  assert.deepEqual(r.json.results.filter(x => x.kind === 'basicFunctions').map(x => [x.id, x.accredited, x.version]), [
+    ['bf-circular-v3', true, '1.5.0'], ['bf-cloudcarib-v3', true, '1.4.0'], ['bf-ade-v3', true, null], ['bf-pfalzkom-v3', true, null], ['bf-lab-v3', false, null]
+  ]);
   const n = calls.length;
   r = await post('verify', { op: 'health' });
   assert.equal(r.json.cached, true);
   assert.equal(calls.length, n, 'no new upstream request while cached');
+});
+
+// The Basic Functions version grammar shared by health and bf-versions (verify.php BF_VERSION_RE).
+const BF_ROOTS = {
+  'https://circularsolution.services/gxdch/basic-functions/v3/': { software: 'gx-basic-functions', version: '1.5.0' },
+  'https://gxdch-nas-basic-functions.cloudcarib.com/': { software: 'gx-basic-functions', version: 'v1.4.0+build.7' },
+  'https://aerospace-digital-exchange.eu/basic-functions/v3/': { software: 'gx-basic-functions', version: '1.5.0-rc.2' },
+  'https://basic-functions.pfalzkom-gxdch.de/v3/': { software: 'gx-basic-functions', version: 'latest' }
+};
+
+test('Basic Functions version grammar: v-prefix and +build dropped, pre-release kept, 2 to 4 parts; anything else null', () => {
+  const cases = {
+    '1.5.0': '1.5.0', 'v1.5.0': '1.5.0', '1.5': '1.5', '1.5.0.1': '1.5.0.1', '1.5.0-rc.2': '1.5.0-rc.2',
+    '1.5.0+abc.1': '1.5.0', 'v2.0.0-beta-1+sha.0a1b': '2.0.0-beta-1',
+    '1': null, '1.2.3.4.5': null, 'V1.5.0': null, ' 1.5.0': null, '1.5.0\n': null, 'latest': null, '12345.0.0': null,
+    [`1.5.0-${'a'.repeat(33)}`]: null, '1.5.0+': null, '1.5.0-': null, '': null
+  };
+  for (const [raw, want] of Object.entries(cases)) assert.equal(bfVersionOf(raw), want, JSON.stringify(raw));
+  assert.equal(bfVersionOf(null), null);
+  assert.equal(bfVersion(Buffer.from(JSON.stringify({ software: 'gx-basic-functions', version: 'v1.4.0+x' }))), '1.4.0');
+  assert.equal(bfVersion(Buffer.from(JSON.stringify({ software: 'other', version: '1.5.0' }))), null, 'only a gx-basic-functions root');
+  assert.equal(bfVersion(Buffer.from('not json')), null);
+});
+
+test('verify health parses Basic Functions versions with the bf-versions grammar', async () => {
+  responder = (req) => (BF_ROOTS[req.url] ? json(200, BF_ROOTS[req.url]) : json(404, {}));
+  const r = await post('verify', { op: 'health' });
+  assert.deepEqual(r.json.results.filter(x => x.kind === 'basicFunctions').map(x => [x.id, x.version]), [
+    ['bf-circular-v3', '1.5.0'], ['bf-cloudcarib-v3', '1.4.0'], ['bf-ade-v3', '1.5.0-rc.2'], ['bf-pfalzkom-v3', null], ['bf-lab-v3', null]
+  ]);
+});
+
+test('verify bf-versions: GETs only each Basic Functions root (no Clearing House, notary or registry), {nodes} with flags and versions; cached for 600 s', async () => {
+  responder = (req) => {
+    if (req.url === 'https://basic-functions.lab.gaia-x.eu/v3/') throw new Error('connect ECONNREFUSED');
+    return BF_ROOTS[req.url] ? json(200, BF_ROOTS[req.url]) : json(404, {});
+  };
+  let r = await post('verify', { op: 'bf-versions' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls.map(c => [c.method, c.url]), [
+    ['GET', 'https://circularsolution.services/gxdch/basic-functions/v3/'], ['GET', 'https://gxdch-nas-basic-functions.cloudcarib.com/'],
+    ['GET', 'https://aerospace-digital-exchange.eu/basic-functions/v3/'], ['GET', 'https://basic-functions.pfalzkom-gxdch.de/v3/'],
+    ['GET', 'https://basic-functions.lab.gaia-x.eu/v3/']
+  ]);
+  assert.ok(calls.every(c => c.maxBytes === 8192 && c.truncate === true && c.body === null));
+  assert.deepEqual(Object.keys(r.json).sort(), ['cached', 'checkedAt', 'nodes', 'op']);
+  assert.equal(r.json.op, 'bf-versions');
+  assert.equal(r.json.cached, false);
+  assert.match(r.json.checkedAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.deepEqual(r.json.nodes, [
+    { id: 'bf-circular-v3', name: 'Circular Solution Services', accredited: true, staging: false, reachable: true, version: '1.5.0', versionRaw: '1.5.0' },
+    { id: 'bf-cloudcarib-v3', name: 'CloudCarib', accredited: true, staging: false, reachable: true, version: '1.4.0', versionRaw: 'v1.4.0+build.7' },
+    { id: 'bf-ade-v3', name: 'Aerospace Digital Exchange', accredited: true, staging: false, reachable: true, version: '1.5.0-rc.2', versionRaw: '1.5.0-rc.2' },
+    { id: 'bf-pfalzkom-v3', name: 'Pfalzkom', accredited: true, staging: false, reachable: true, version: null, versionRaw: 'latest' },
+    { id: 'bf-lab-v3', name: 'Gaia-X Lab', accredited: false, staging: true, reachable: false, version: null, versionRaw: null }
+  ]);
+  assert.ok(!JSON.stringify(r.json).includes('https://'), 'no node URL leaves the server');
+  const n = calls.length;
+  r = await post('verify', { op: 'bf-versions' });
+  assert.equal(r.json.cached, true);
+  assert.equal(r.json.nodes.length, 5);
+  assert.equal(calls.length, n, 'no new upstream request while cached');
+  // Its cache is its own: health still asks every upstream.
+  await post('verify', { op: 'health' });
+  assert.ok(calls.length > n);
+});
+
+test('verify bf-versions: a 5xx root is unreachable, a root of other software has no version; stale cache refreshed', async () => {
+  resetBfVersionsCache({ at: Date.now() - 600_001, report: { op: 'bf-versions', checkedAt: 'x', nodes: [] } });
+  responder = (req) => (req.url.includes('cloudcarib') ? json(502, {}) : json(200, { software: 'other', version: '1.5.0' }));
+  const r = await post('verify', { op: 'bf-versions' });
+  assert.equal(r.json.cached, false);
+  assert.deepEqual(r.json.nodes.map(x => [x.id, x.reachable, x.version, x.versionRaw]), [
+    ['bf-circular-v3', true, null, null], ['bf-cloudcarib-v3', false, null, null], ['bf-ade-v3', true, null, null],
+    ['bf-pfalzkom-v3', true, null, null], ['bf-lab-v3', true, null, null]
+  ]);
+});
+
+test('verify bf-versions takes no parameters (400 before any upstream or budget) and shares the verify rate-limit bucket', async () => {
+  for (const extra of [{ node: 'bf-circular-v3' }, { did: 'did:web:zertifier.com' }, { x: null }]) {
+    const r = await post('verify', { op: 'bf-versions', ...extra });
+    assert.equal(r.status, 400, JSON.stringify(extra));
+    assert.equal(r.json.error, 'bf-versions takes no parameters');
+  }
+  assert.equal(calls.length, 0);
+  resetHealthCache({ at: Date.now(), report: { op: 'health', checkedAt: 'x', total: 0, results: [] } });
+  resetBfVersionsCache({ at: Date.now(), report: { op: 'bf-versions', checkedAt: 'x', nodes: [] } });
+  for (let i = 0; i < 10; i++) assert.equal((await post('verify', { op: 'health' })).status, 200);
+  for (let i = 0; i < 10; i++) assert.equal((await post('verify', { op: 'bf-versions' })).status, 200);
+  const r = await post('verify', { op: 'bf-versions' });
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get('retry-after'), '600');
 });
 
 test('verify: 20 per visitor per 10 minutes; bad input is refused before it counts', async () => {

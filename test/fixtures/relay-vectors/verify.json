@@ -326,6 +326,27 @@
           "error": "certs must be a PEM certificate chain"
         }
       }
+    },
+    {
+      "name": "verify: bf-versions with a parameter is 400",
+      "method": "POST",
+      "path": "/signerapp/api/verify",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "op": "bf-versions",
+        "node": "bf-circular-v3"
+      },
+      "expect": {
+        "status": 400,
+        "jsonKeys": [
+          "error"
+        ],
+        "json": {
+          "error": "bf-versions takes no parameters"
+        }
+      }
     }
   ]
 }

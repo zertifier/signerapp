@@ -4,7 +4,7 @@ import {
   KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZERTIFIER_DANUBE_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, normalizeCredentialSub, parseLeafCertificate } from '../services/crypto';
+import { ZERTIFIER_LEGACY_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, normalizeCredentialSub, parseLeafCertificate } from '../services/crypto';
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
@@ -25,6 +25,7 @@ import { resolvePublic, resolveDidDocument } from '../services/api';
 import { hostedFileStatus, mapWithConcurrency, MAX_CONCURRENT_REQUESTS } from '../services/rateLimit';
 import { celebrate } from '../services/confetti';
 import { verify } from '../api/verify';
+import { assertSignerFitsRoute, followAssessment, needsReclassification, submissionCounter, LABELS as RELEASE_LABELS } from '../services/danube';
 import PublishModal from './common/PublishModal';
 import DomainSelector from './credentials/DomainSelector';
 import HostedFilesRow from './credentials/HostedFilesRow';
@@ -36,6 +37,7 @@ import CredentialsToolbar from './credentials/CredentialsToolbar';
 import CredentialCard from './credentials/CredentialCard';
 import ComplianceCardPlaceholder from './credentials/ComplianceCardPlaceholder';
 import ComplianceLogModal from './credentials/ComplianceLogModal';
+import ComplianceClassification from './credentials/ComplianceClassification';
 import CredentialInfoModal from './credentials/CredentialInfoModal';
 import TemplateModal from './credentials/TemplateModal';
 import JwtViewer from './credentials/JwtViewer';
@@ -144,6 +146,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     walletAddress,
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
     preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation: submitPublished,
+    complianceAssessment, isAssessingCompliance, assessCompliance,
     registeredCredentials, registerCredentialOnChain, deleteCredentialOnChain,
     slices
   } = app;
@@ -233,15 +236,15 @@ export default function DidCredentialsView({ setCurrentView }) {
   // Loads Zertifier's legacy set (https://zertifier.com/credentials/1/) to look at and verify only:
   // it is never exported, submitted or signed again. Its published certificate replaces the loaded one.
   const handleLoadLegacySet = async () => {
-    const legacyDomain = locationFromBaseUrl(ZERTIFIER_DANUBE_CREDENTIALS.baseUrl).domain;
+    const legacyDomain = locationFromBaseUrl(ZERTIFIER_LEGACY_CREDENTIALS.baseUrl).domain;
     if (x509Cert?.content && !certDomains?.includes(legacyDomain)
       && !window.confirm(`The legacy set's certificate (${legacyDomain}) replaces the loaded one, and the loaded key is not used with it. Continue?`)) {
       return;
     }
     setIsLoadingPublished(true);
     try {
-      await loadPublishedCredentialSet(ZERTIFIER_DANUBE_CREDENTIALS.baseUrl);
-      showTempStatus(`Loaded and verified the legacy set published at ${ZERTIFIER_DANUBE_CREDENTIALS.baseUrl}/ (read-only)`);
+      await loadPublishedCredentialSet(ZERTIFIER_LEGACY_CREDENTIALS.baseUrl);
+      showTempStatus(`Loaded and verified the legacy set published at ${ZERTIFIER_LEGACY_CREDENTIALS.baseUrl}/ (read-only)`);
     } catch (err) {
       showTempStatus(`Could not load the legacy set: ${err.message}`);
     } finally {
@@ -476,6 +479,13 @@ export default function DidCredentialsView({ setCurrentView }) {
   const [complianceError, setComplianceError] = useState(null);
   const [submissionIssued, setSubmissionIssued] = useState(false);
   const [submissionPreflight, setSubmissionPreflight] = useState(null);
+  // The Clearing House entry the last submission went to (the log modal names its real route) and the
+  // compliance JWT it issued (its Danube v3 / GXDCH v2 classification is shown only for that JWT).
+  const [submissionCH, setSubmissionCH] = useState(null);
+  const [submissionJwt, setSubmissionJwt] = useState(null);
+  // Which submission is the latest: the [RELEASE] lines of an earlier one's classification that
+  // arrive late are not appended to a newer submission's log.
+  const [submissions] = useState(submissionCounter);
 
   // Submits exactly the presentation published at <baseUrl>verifiablePresentation.jwt, after checking
   // the whole published set, and only if it is the presentation shown here (if one is shown).
@@ -483,11 +493,15 @@ export default function DidCredentialsView({ setCurrentView }) {
   const submitPublishedPresentation = async () => {
     const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
     if (!currentCH || !location || location.legacy) return;
+    const submissionId = submissions.start();
+    const isCurrent = () => submissions.isLatest(submissionId);
     setIsSubmittingCH(true);
     setComplianceError(null);
     setSubmissionIssued(false);
     setSubmissionLogs([]);
     setSubmissionPreflight(null);
+    setSubmissionCH(currentCH);
+    setSubmissionJwt(null);
     setShowLogsPopup(true);
     const addLog = (text, type = 'info') => setSubmissionLogs(prev => [...prev, { text, type }]);
 
@@ -498,7 +512,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       if (pre) setSubmissionPreflight(pre);
       // Reads and verifies the published set and POSTs its verifiablePresentation.jwt bytes unchanged
       // (gaiaxExtras.submitPublishedPresentationWith: no signer is involved, §11.1 F1).
-      const { published, res } = await submitPublished({
+      const { published, res, startAssessment } = await submitPublished({
         clearingHouse: currentCH,
         log: addLog,
         // No presentation shown here: show the published set once it verifies, before it is sent.
@@ -514,13 +528,36 @@ export default function DidCredentialsView({ setCurrentView }) {
       }
       addLog(`[HTTP ${res.status}] ${currentCH.name} answered (${res.contentType || 'no content type'}).`, 'success');
       const issued = await checkComplianceCredential(body, { location, clearingHouses, resolveDidDocument, credentials: published.jwts });
-      if (issued.header.iss !== currentCH.did) throw new Error(`The answer is signed by ${issued.header.iss}, not by ${currentCH.did}.`);
+      // GXDCH v2: signed by the Clearing House itself; Danube v3 dispatcher: by the accredited engine it forwarded to.
+      assertSignerFitsRoute(currentCH, issued.header.iss);
       const types = [].concat(issued.payload.type).join(', ');
       addLog(`[COMPLIANCE VC] ${types}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering this set's three credentials. Valid until ${issued.payload.validUntil}.`, 'success');
       addLog(`Download the ZIP again (it now includes compliance.jwt) and publish compliance.jwt in ${location.baseUrl}`, 'info');
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
+      setSubmissionJwt(issued.jwt);
       setSubmissionIssued(true);
       celebrate({ particleCount: 120 });
+      // The Danube v3 / GXDCH v2 classification (Basic Functions v3 asked through the relay) starts
+      // only now that the credential is accepted; it is kept whatever the classification says. Its
+      // result is logged when it comes.
+      const assessment = startAssessment ? startAssessment(issued.jwt) : null;
+      if (assessment) {
+        addLog('[RELEASE] Asking the Basic Functions v3 nodes (compliance-verification) to classify the credential: Danube v3 or GXDCH v2 (Loire)...', 'info');
+        followAssessment(assessment, {
+          isCurrent,
+          matches: (a) => a.jwt === issued.jwt,
+          onResult: (a) => {
+            if (!a) {
+              addLog('[RELEASE] The classification could not be made.', 'warn');
+              return;
+            }
+            for (const c of a.checks || []) {
+              addLog(`[RELEASE] ${c.ok === true ? 'OK' : c.ok === false ? 'NOT MET' : 'UNKNOWN'} ${c.name}: ${c.detail}`, c.ok === true ? 'success' : c.ok === false ? 'warn' : 'info');
+            }
+            addLog(`[RELEASE] ${a.label}. ${a.detail}`, a.validated ? 'success' : 'info');
+          }
+        });
+      }
     } catch (err) {
       addLog(`[ERROR] ${err.message}`, 'error');
       setComplianceError({ chName: currentCH.name, status: 0, message: err.message });
@@ -797,7 +834,7 @@ export default function DidCredentialsView({ setCurrentView }) {
             type="button"
             onClick={handleLoadLegacySet}
             disabled={isLoadingPublished}
-            title={`Loads and verifies the older set at ${ZERTIFIER_DANUBE_CREDENTIALS.baseUrl}/ (DID ${ZERTIFIER_DANUBE_CREDENTIALS.did}) to look at only: it is not exported, submitted or signed`}
+            title={`Loads and verifies the older set at ${ZERTIFIER_LEGACY_CREDENTIALS.baseUrl}/ (DID ${ZERTIFIER_LEGACY_CREDENTIALS.did}) to look at only: it is not exported, submitted or signed`}
             style={styles.miniBtn}
           >
             <Download size={11} />
@@ -952,7 +989,7 @@ export default function DidCredentialsView({ setCurrentView }) {
             {x509Cert && !x509Cert.isEvSsl && (
               <div style={styles.warnBox}>
                 <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1): Gaia-X Clearing Houses will reject the submission.</span>
+                <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1). This is a local check of the certificate only: the Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate, so they are likely to reject the submission.</span>
               </div>
             )}
             {complianceVC && (
@@ -963,6 +1000,47 @@ export default function DidCredentialsView({ setCurrentView }) {
                 </span>
               </div>
             )}
+            {complianceVC && (() => {
+              // Danube v3 or GXDCH v2 (Loire): the classification of the compliance credential shown here
+              // (services/danube.js). One submitted from this page knows its route; one loaded from the
+              // published set, the chain or an import does not, so it can only be classified on click.
+              const shownJwt = jwtOf(complianceVC);
+              const assessment = complianceAssessment?.jwt === shownJwt ? complianceAssessment : null;
+              return (
+                <div style={{ marginTop: '0.5rem' }}>
+                  {!assessment && !isAssessingCompliance && assessCompliance && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => assessCompliance(shownJwt, { route: null }).catch(() => {})}
+                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem' }}
+                      title="Sends this compliance.jwt to the Basic Functions v3 nodes (compliance-verification) through the SignerApp server"
+                    >
+                      Classify: {RELEASE_LABELS.danubeCredential} or {RELEASE_LABELS.loireCompliance}
+                    </button>
+                  )}
+                  <ComplianceClassification
+                    assessment={assessment}
+                    isAssessing={isAssessingCompliance && !assessment}
+                    publishedOnly={Boolean(assessment) && !assessment.routeKnown}
+                  />
+                  {/* The nodes could not be asked, or none could settle criterion 3: ask again, keeping the route that is known. */}
+                  {assessment && needsReclassification(assessment) && assessCompliance && (
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      data-classify-again=""
+                      disabled={isAssessingCompliance}
+                      onClick={() => assessCompliance(shownJwt, { route: assessment.route ?? null }).catch(() => {})}
+                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', marginTop: '0.5rem', opacity: isAssessingCompliance ? 0.6 : 1 }}
+                      title="Asks the Basic Functions v3 nodes (compliance-verification) again through the SignerApp server"
+                    >
+                      {isAssessingCompliance ? 'Classifying…' : 'Classify again'}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </ClearingHouseCard>
 
           {/* Credentials Visualization */}
@@ -1116,7 +1194,10 @@ export default function DidCredentialsView({ setCurrentView }) {
           preflight={submissionPreflight}
           isSubmitting={isSubmittingCH}
           issued={submissionIssued}
-          chName={currentCH?.name}
+          chName={submissionCH?.name ?? currentCH?.name}
+          clearingHouse={submissionCH ?? currentCH ?? null}
+          assessment={submissionJwt && complianceAssessment?.jwt === submissionJwt ? complianceAssessment : null}
+          isAssessing={Boolean(submissionJwt) && isAssessingCompliance}
           onClose={() => setShowLogsPopup(false)}
         />
       )}
@@ -1141,6 +1222,8 @@ export default function DidCredentialsView({ setCurrentView }) {
           idKey={infoKey}
           didWeb={didWeb}
           issuerDid={{ notary: notaryVC?._jwt?.header?.iss, compliance: complianceVC?._jwt?.header?.iss }[infoKey] ?? null}
+          rulesVersion={infoKey === 'compliance' ? (complianceVC?.credentialSubject?.['gx:rulesVersion'] ?? null) : null}
+          engineVersion={infoKey === 'compliance' ? (complianceVC?.credentialSubject?.['gx:engineVersion'] ?? null) : null}
           onClose={() => setInfoKey(null)}
         />
       )}

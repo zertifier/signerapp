@@ -372,7 +372,7 @@ export default function DataSpaceAdhesionView({ initialSpaceId, initialTab, setC
           </div>
 
           <span className="max-lg:!text-[0.75rem]" style={{ fontSize: '0.74rem', fontWeight: '700', color: 'hsl(var(--color-text-muted))', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-            <Globe size={13} style={{ color: '#06b6d4' }} /> Gaia-X Loire Architecture v24.06+
+            <Globe size={13} style={{ color: '#06b6d4' }} /> Gaia-X data space
           </span>
         </div>
 

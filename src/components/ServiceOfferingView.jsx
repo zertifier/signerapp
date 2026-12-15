@@ -401,11 +401,11 @@ export default function ServiceOfferingView() {
               textTransform: 'uppercase',
               letterSpacing: '0.05em'
             }}>
-              GAIA-X DANUBE 2.5.0
+              Gaia-X ontology 2.5.0
             </span>
           </div>
           <p style={{ color: 'hsl(var(--color-text-secondary))', fontSize: '0.9rem', marginTop: '0.35rem' }}>
-            Publishing, sovereign data governance (ODRL/REGO), and federated monetization of Services and Datasets compliant with the Gaia-X Danube specification.
+            Publishing, sovereign data governance (ODRL/REGO), and federated monetization of Services and Datasets described with the Gaia-X ontology 2.5.0 (gx:ServiceOffering).
           </p>
         </div>
       </div>
@@ -420,7 +420,7 @@ export default function ServiceOfferingView() {
         </div>
 
         <p style={{ fontSize: '0.88rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.6', margin: 0 }}>
-          Within the <strong>Gaia-X Danube</strong> ecosystem, the <strong>Service Offering</strong> is the module where any accredited organization (with its EV SSL certificate and <code>did:web</code> identity) publishes its digital assets catalog: <strong>APIs, industrial datasets, algorithm services, or infrastructure</strong>. The objective is not to upload raw data files directly, but to publish <strong>verifiable Self-Descriptions</strong> that enable sovereign, interoperable data sharing:
+          Within the <strong>Gaia-X</strong> ecosystem, the <strong>Service Offering</strong> is the module where any accredited organization (with its EV SSL certificate and <code>did:web</code> identity) publishes its digital assets catalog: <strong>APIs, industrial datasets, algorithm services, or infrastructure</strong>. The objective is not to upload raw data files directly, but to publish <strong>verifiable Self-Descriptions</strong> that enable sovereign, interoperable data sharing:
         </p>
 
         {/* 4 Feature Pillars Grid */}
@@ -432,7 +432,7 @@ export default function ServiceOfferingView() {
               <span style={{ fontWeight: '800', fontSize: '0.88rem' }}>1. Gaia-X Self-Descriptions</span>
             </div>
             <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.5', margin: 0 }}>
-              Generation of W3C Verifiable Credentials (<strong>gx:ServiceOffering</strong>, Danube 2.5.0, signed as VC-JWT) describing the service, its technical connection endpoint and the standard it follows, its terms and conditions (by hash) and the provider&apos;s jurisdiction.
+              Generation of W3C Verifiable Credentials (<strong>gx:ServiceOffering</strong>, Gaia-X ontology 2.5.0, signed as VC-JWT) describing the service, its technical connection endpoint and the standard it follows, its terms and conditions (by hash) and the provider&apos;s jurisdiction.
             </p>
           </div>
 
@@ -1585,8 +1585,9 @@ export default function ServiceOfferingView() {
             selectedCH={selectedCH}
             onClose={() => setComplianceSlug(null)}
             onSubmit={async (chId, consent, onLog) => {
-              await submitServiceOfferingCompliance(complianceSlug, { chId, consent, onLog });
+              const result = await submitServiceOfferingCompliance(complianceSlug, { chId, consent, onLog });
               celebrate({ particleCount: 90 });
+              return result;
             }}
           />
         )}

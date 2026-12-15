@@ -158,7 +158,7 @@ test('compliance: the VP goes to the CH with the SO compliance id; the answer is
   assert.equal(result.compliance, good);
   assert.equal(result.payload.id, complianceId);
   assert.ok(result.payload.credentialSubject['gx:compliantCredentials'].some(c => c.id === vcId), 'the binding covers the SO id');
-  assert.deepEqual(sent[0], { chId: 'ch-test', vcid: complianceId, vpJwt: entry.vp });
+  assert.deepEqual(sent[0], { chId: 'ch-test', vcid: complianceId, vpJwt: entry.vp, chName: 'Test CH' });
   assert.ok(logs.some(([type, t]) => type === 'success' && t.includes(CH_DID)));
 
   // The same Clearing House answer without the offering: refused (fail closed).

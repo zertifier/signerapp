@@ -97,17 +97,27 @@ test('api.js only calls /signerapp/api/{notary,resolve,compliance}; nginx routes
   assert.match(DOCKERFILE, /COPY website\/signerapp-api\/server-config\.json \/src\/website\/signerapp-api\/\nCOPY website\/signerapp-api\/config\.d \/src\/website\/signerapp-api\/config\.d\nRUN npm run build/);
 });
 
-test('nginx never waits longer than the PHP pool lets a request run: publish 55 s, pool 60 s', () => {
+test('nginx never waits longer than the PHP pool lets a request run: publish 55 s, compliance 85 s, pool 90 s', () => {
   const pool = (name) => {
     const block = DOCKERFILE.slice(DOCKERFILE.indexOf(`'[${name}]'`));
     return block.slice(0, block.indexOf('\n    > '));
   };
   const terminate = Number(/'request_terminate_timeout = (\d+)s'/.exec(pool('signerapp'))?.[1]);
-  assert.equal(terminate, 60, 'signerapp pool: request_terminate_timeout');
+  assert.equal(terminate, 90, 'signerapp pool: request_terminate_timeout');
   const locations = nginxApiLocations();
   // publish.php must finish (curl timeouts included) before nginx gives up, and nginx before the pool kills it.
   assert.equal(locations.publish.readTimeout, '55');
   assert.ok(Number(locations.publish.readTimeout) < terminate);
+  // compliance.php: curl 80 s (lib-compliance.php) < nginx 85 s < pool 90 s < the page's 95 s (api.js).
+  const curl = Number(/const COMPLIANCE_TIMEOUT = (\d+);/.exec(read('../../website/signerapp-api/lib-compliance.php'))?.[1]);
+  const page = Number(/COMPLIANCE_TIMEOUT_MS = ([\d_]+)/.exec(read('../src/services/api.js'))?.[1].replace(/_/g, ''));
+  assert.equal(locations.compliance.readTimeout, '85');
+  assert.ok(curl === 80 && curl < Number(locations.compliance.readTimeout), `compliance curl ${curl}s`);
+  assert.ok(Number(locations.compliance.readTimeout) < terminate && terminate * 1000 < page, `page waits ${page} ms`);
+  // Every other route keeps its earlier limit: only compliance needed more.
+  for (const [route, loc] of Object.entries(locations)) {
+    if (route !== 'compliance') assert.ok(Number(loc.readTimeout) <= 60, `${route}: fastcgi_read_timeout ${loc.readTimeout}s`);
+  }
   for (const [route, loc] of Object.entries(locations)) {
     if (loc.pool === '127.0.0.1:9001') assert.ok(Number(loc.readTimeout) <= terminate, `${route}: fastcgi_read_timeout ${loc.readTimeout}s > ${terminate}s`);
   }

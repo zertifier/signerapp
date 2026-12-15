@@ -131,7 +131,7 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   // His structure, kept.
   for (const s of [
     'Step 1 · Certificate Authority (CA)', 'Step 2 · Receive .cer Chain File', 'Step 3 · Generate fullchain.pem',
-    '1. Required Web Server Path (Gaia-X Danube)', '2. Mandatory HTTP Headers (CORS & HTTPS)', 'Nginx Configuration Example',
+    '1. Required Web Server Path (W3C did:web)', '2. Mandatory HTTP Headers (CORS & HTTPS)', 'Nginx Configuration Example',
     '1. Vault Encryption Key & AES-256-GCM Protection', '2. Three Methods to Sourcing & Managing Your Private Key',
     'Recovered from Smart Contract', 'Keystore File on Hard Drive (.vault.json)',
     'Step 1 · Mandatory Prerequisites', 'Step 2 · Contract Digitization', 'Step 3 · Initial Governance Phase',

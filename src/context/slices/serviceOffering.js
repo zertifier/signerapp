@@ -29,7 +29,8 @@
 // Returned shape (his names from b4 plus the new actions):
 //   { serviceOfferings, saveServiceOffering(form, { editingSlug? }), addServiceOffering(form),
 //     updateServiceOffering(slug, patch), deleteServiceOffering(slug), signServiceOffering(slug),
-//     submitServiceOfferingCompliance(slug, { chId, consent, onLog? }),
+//     submitServiceOfferingCompliance(slug, { chId, consent, onLog? }) -> { compliance, payload, clearingHouse, route,
+//       assessment: Promise<classifyCompliance + { jwt, checkedAt, bfError, route } | null> } (the caller shows it, for `compliance` only),
 //     checkServiceOfferingListing(slug, did), spaceStatus(space), spaceCheck(space), registryConfigured,
 //     wellKnownFiles(), extraFiles, exportServiceOfferings(), importServiceOfferings(text),
 //     newDraft(), slugFor(name), draftProblems(offering), seedPolicyTemplate(name),
@@ -51,6 +52,7 @@ import {
 } from '../../services/credentialSet';
 import { buildDidWeb } from '../../services/crypto';
 import { fetchPublicText, resolveDidDocument, submitToClearingHouse } from '../../services/api';
+import { assessComplianceJwt, assertSignerFitsRoute, routeOf } from '../../services/danube';
 import { probe, ddoMatching, DDO_DID_RE } from '../../api/probe';
 import { findPrivateMaterial } from '../../persistence/publicStore';
 
@@ -103,7 +105,7 @@ export function newDraft() {
     tcHash: '',
     tcFileName: '',
     policyId: id ? `urn:uuid:${id}` : '',
-    policyTitle: 'LOIRE Telemetry Terms of Use',
+    policyTitle: 'Telemetry Terms of Use',
     policyTemplate: '',
     policyProfile: '',
     targetDataset: id ? `urn:uuid:dataset:${id}` : '',
@@ -527,11 +529,16 @@ export async function signOffering({ offering, gaiax, now = Date.now() }) {
  * vcid = <base>serviceOffering-<slug>.compliance.jwt, after checking that the set it envelopes is
  * the one published in the set's folder (location.baseUrl). The answer is kept only if it is a compliance
  * credential of that Clearing House covering the set and this offering (checkComplianceCredential
- * with expectedVcIds, fail closed). `onLog(text, type)` gets one line per real step.
+ * with expectedVcIds, fail closed; a Danube v3 dispatcher's answer must be signed by an accredited
+ * compliance engine, assertSignerFitsRoute). `onLog(text, type)` gets one line per real step.
+ * Once the credential is accepted, the Danube v3 / GXDCH v2 classification starts (`assess`, Basic
+ * Functions v3 through the relay) without being waited for: `assessment` is its promise, which never
+ * rejects (an unreachable node leaves criterion 3 unknown and the credential is kept all the same).
  */
 export async function submitOfferingCompliance({
   slug, entry, location, chId, consent, clearingHouses, notaries,
-  onLog = () => {}, fetchText = fetchPublicText, resolve = resolveDidDocument, submit = submitToClearingHouse, now = new Date()
+  onLog = () => {}, fetchText = fetchPublicText, resolve = resolveDidDocument, submit = submitToClearingHouse, now = new Date(),
+  assess = (jwt, opts) => assessComplianceJwt(jwt, { ...opts, decode: decodeJwt, clearingHouses })
 }) {
   if (consent !== true) throw new Error('Tick the consent box first: the presentation is sent to a third party.');
   if (!entry?.vc || !entry?.vp) throw new Error('Sign the service offering first.');
@@ -566,8 +573,10 @@ export async function submitOfferingCompliance({
     onLog(`${files.vc} is not published yet (${err.message}); its presentation carries it in full.`, 'warn');
   }
 
-  onLog(`[HTTP] POST ${files.vp} (application/vp+jwt) to ${ch.name}: ${ch.endpoint || ch.id}?vcid=${ids.compliance}`);
-  const res = await submit({ chId: ch.id, vcid: ids.compliance, vpJwt: entry.vp });
+  const qs = new URLSearchParams({ vcid: ids.compliance });
+  if (ch.kind === 'dispatcher' && ch.complianceLevel) qs.set('complianceLevel', ch.complianceLevel);
+  onLog(`[HTTP] POST ${files.vp} (application/vp+jwt) to ${ch.name}: ${ch.endpoint || ch.id}?${qs}`);
+  const res = await submit({ chId: ch.id, vcid: ids.compliance, vpJwt: entry.vp, chName: ch.name });
   const body = String(res.text || '').trim();
   if (res.status !== 200 && res.status !== 201) {
     onLog(`[HTTP ${res.status}] ${ch.name} answered:`, 'warn');
@@ -593,9 +602,13 @@ export async function submitOfferingCompliance({
     expectedVcIds: [ids.vc],
     complianceVcId: ids.compliance
   });
-  if (issued.header.iss !== ch.did) throw new Error(`The answer is signed by ${issued.header.iss}, not by ${ch.did}.`);
+  assertSignerFitsRoute(ch, issued.header.iss);
   onLog(`[COMPLIANCE VC] ${[].concat(issued.payload.type).join(', ')}, signed by ${issued.header.iss} (signature verified), id ${issued.payload.id}, covering the set and ${files.vc}. Valid until ${issued.payload.validUntil}.`, 'success');
-  return { compliance: issued.jwt, payload: issued.payload, clearingHouse: ch };
+  const route = routeOf(ch, res.status);
+  const assessment = assess
+    ? Promise.resolve().then(() => assess(issued.jwt, { route })).then(a => (a ? { ...a, route } : null)).catch(() => null)
+    : null;
+  return { compliance: issued.jwt, payload: issued.payload, clearingHouse: ch, route, assessment };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1070,6 +1083,8 @@ export function useServiceOfferingSlice({ gaiax, chain, persist: persistProp, se
     change((base) => (base.signed[slug]?.vp === entry.vp
       ? { signed: { ...base.signed, [slug]: { ...base.signed[slug], compliance: result.compliance } } }
       : {}));
+    // The Danube v3 / GXDCH v2 classification is not kept here: `result.assessment` goes to the caller
+    // (ComplianceModal), which shows it only for this submission's compliance JWT.
     return result;
   }, [findDraft, current, location, gaiax, change]);
 

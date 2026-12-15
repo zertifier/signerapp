@@ -187,7 +187,107 @@ test('C9 NotaryCard / ClearingHouseCard: his titles; health is "Not checked" unt
   has(notary, ['Gaia-X Registration Notary Service', 'Notary One', 'Not checked', 'Check status']);
   assert.doesNotMatch(notary, /\bActive\b|Production/);
   const ch = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: actors, selectedCH: 'n1', health: { n1: { ok: false, status: 503 } } })));
-  has(ch, ['Select Danube Clearing House (v3 Dispatcher & v2 GXDCH)', 'Unreachable · HTTP 503']);
+  has(ch, ['Select Gaia-X Clearing House', 'Unreachable · HTTP 503']);
+});
+
+// ---------------------------------------------------------------- Danube v3 / GXDCH v2 (Loire), 2026-12-15
+
+const DISPATCHERS_AND_V2 = [
+  { id: 'dsp-a', name: 'Dispatcher A', release: 'danube-v3', kind: 'dispatcher', default: true, engineDid: 'did:web:a.example:compliance:v2', endpoint: 'https://a.example/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE', did: 'did:web:a.example:v3', apiVersion: 'Danube v3 · Compliance Dispatcher' },
+  { id: 'dsp-b', name: 'Dispatcher B', release: 'danube-v3', kind: 'dispatcher', endpoint: 'https://b.example/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE', did: 'did:web:b.example:v3', apiVersion: 'Danube v3 · Compliance Dispatcher' },
+  { id: 'ch-c', name: 'Engine C', release: 'loire-v2', kind: 'gxdch', endpoint: 'https://c.example/v2/api/credential-offers/standard-compliance', did: 'did:web:c.example:v2', apiVersion: 'GXDCH v2 (Loire)' }
+];
+
+test('ClearingHouseCard: two groups (Danube v3 dispatchers recommended, then GXDCH v2 (Loire)), never one mixed "v3 & v2" claim', () => {
+  const html = render(h(C('ClearingHouseCard'), { clearingHouses: DISPATCHERS_AND_V2, selectedCH: 'dsp-a' }));
+  const groups = [...html.matchAll(/<optgroup label="([^"]*)">([\s\S]*?)<\/optgroup>/g)].map(m => ({ label: m[1], options: [...m[2].matchAll(/value="([^"]*)"/g)].map(o => o[1]) }));
+  assert.deepEqual(groups, [
+    { label: 'Gaia-X Danube v3 · Compliance Dispatcher (recommended)', options: ['dsp-a', 'dsp-b'] },
+    { label: 'GXDCH v2 (Loire)', options: ['ch-c'] }
+  ]);
+  const text = textOf(html);
+  has(text, ['Select Gaia-X Clearing House', 'Dispatcher A (default, tested)', 'Dispatcher B (untested)', 'Engine C', 'Danube v3 · Compliance Dispatcher',
+    "returns that engine's credential unchanged"]);
+  assert.doesNotMatch(text, /v3 Dispatcher & v2|Danube v3 \/ v2|v3 \+ v2/);
+  const v2 = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: DISPATCHERS_AND_V2, selectedCH: 'ch-c' })));
+  has(v2, ['GXDCH v2 (Loire)', 'shown as GXDCH v2 (Loire) compliance, never as Danube v3']);
+});
+
+const assessmentOf = (release, extra = {}) => ({
+  release,
+  validated: release === 'danube-v3',
+  label: { 'danube-v3': 'Gaia-X Danube v3 validated', 'loire-v2': 'GXDCH v2 (Loire) compliance', unknown: 'Compliance release not established' }[release],
+  detail: 'detail text',
+  routeKnown: true,
+  routeKind: release === 'loire-v2' ? 'gxdch' : 'dispatcher',
+  checkedAt: '2026-12-15T10:00:00Z',
+  checks: [
+    { id: 'route', name: 'route', ok: release === 'danube-v3', detail: release === 'danube-v3' ? 'Dispatcher A answered HTTP 201.' : 'Engine C is a GXDCH v2 (Loire) endpoint.' },
+    { id: 'credential', name: 'format', ok: true, detail: 'gx:ParticipantComplianceCredential, engine 2.16.0, rules CD4.0.0, label level SC.' },
+    { id: 'basic-functions', name: 'bf', ok: true, detail: 'valid with no errors at Node One (1.5.0).' },
+    { id: 'signer', name: 'signer', ok: true, detail: 'Circular compliance engine: did:web:a.example:compliance:v2.' }
+  ],
+  basicFunctions: [
+    { id: 'bf-one', name: 'Node One', accredited: true, staging: false, version: '1.5.0', versionSource: 'observed 2026-12-15', status: 200, reachable: true, valid: true, errors: [], counts: true, explanation: null },
+    { id: 'bf-two', name: 'Node Two', accredited: true, staging: false, version: '1.4.0', versionSource: 'observed 2026-12-15', status: 200, reachable: true, valid: false,
+      errors: ['Missing credential id or gx:digestSRI'], counts: false, explanation: 'The node runs Basic Functions < 1.5.0 (1.4.0): it predates the credential format.' }
+  ],
+  ...extra
+});
+
+test('ComplianceLogModal: the header names the real route; "Gaia-X Danube v3 validated" only for a danube-v3 classification', () => {
+  const M = C('ComplianceLogModal');
+  const logs = [{ type: 'success', text: 'compliance.jwt received' }];
+  const danube = render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[0], assessment: assessmentOf('danube-v3') }));
+  const dText = textOf(danube);
+  has(dText, ['GAIA-X COMPLIANCE LOGS · Danube v3 · Compliance Dispatcher', 'Dispatcher A', 'Gaia-X Danube v3 validated',
+    '1. Sent to a Danube v3 Compliance Dispatcher, which answered 201: met', 'Dispatcher A answered HTTP 201.',
+    '2. gx:ParticipantComplianceCredential, engine >= 2.16.0, rules CD4.0.0: met', 'engine 2.16.0, rules CD4.0.0',
+    '3. Basic Functions v3 compliance-verification valid with 0 errors: met', 'Signer is an accredited Gaia-X compliance engine: met',
+    'did:web:a.example:compliance:v2', '4. Not from a /v2 endpoint: met',
+    'Node One · Basic Functions 1.5.0', 'Node Two · Basic Functions 1.4.0', 'Missing credential id or gx:digestSRI', 'The node runs Basic Functions < 1.5.0',
+    'signed by the accredited engine it forwarded to']);
+  assert.match(danube, /data-release-badge="" style="[^"]*">Gaia-X Danube v3 validated</);
+  assert.doesNotMatch(dText, /Danube v3 \/ v2/);
+
+  const loire = textOf(render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[2], assessment: assessmentOf('loire-v2') })));
+  has(loire, ['GAIA-X COMPLIANCE LOGS · GXDCH v2 (Loire)', 'GXDCH v2 (Loire) compliance', '4. Not from a /v2 endpoint: not met']);
+  assert.doesNotMatch(loire, /Danube v3 validated/);
+
+  const unknown = textOf(render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[0], assessment: assessmentOf('unknown', { checks: [{ id: 'basic-functions', name: 'bf', ok: null, detail: 'The Basic Functions nodes could not be asked (relay down).' }] }) })));
+  has(unknown, ['Compliance release not established', '3. Basic Functions v3 compliance-verification valid with 0 errors: unknown', 'relay down']);
+  assert.doesNotMatch(unknown, /Danube v3 validated/);
+
+  const running = textOf(render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[0], isAssessing: true })));
+  has(running, ['Asking the Basic Functions v3 nodes']);
+  const failed = textOf(render(h(M, { logs: [{ type: 'error', text: 'x' }], clearingHouse: DISPATCHERS_AND_V2[0], assessment: assessmentOf('danube-v3') })));
+  assert.doesNotMatch(failed, /Danube v3 validated/, 'no classification without an issued credential');
+});
+
+test('ComplianceClassification: a published credential says its route cannot be proven', () => {
+  const text = textOf(render(h(C('ComplianceClassification'), {
+    assessment: assessmentOf('danube-v3', { label: 'Danube v3 compliance credential', validated: false, routeKnown: false, routeKind: null }),
+    publishedOnly: true
+  })));
+  // Criterion 4 cannot be evaluated for a published credential: unknown, never a green check or a red X.
+  has(text, ['Danube v3 compliance credential', 'cannot be proven from the credential itself', '4. Not from a /v2 endpoint: unknown', 'The route cannot be proven from a published credential']);
+  const loire = textOf(render(h(C('ComplianceClassification'), {
+    assessment: assessmentOf('loire-v2', { routeKnown: false, routeKind: null }), publishedOnly: true
+  })));
+  has(loire, ['GXDCH v2 (Loire) compliance', '4. Not from a /v2 endpoint: unknown']);
+  assert.doesNotMatch(loire, /Issued through a GXDCH v2 \(Loire\) endpoint/);
+  // A dispatcher route whose credential is not in the Danube v3 format: criterion 4 is met (the route), the badge is not Loire.
+  const viaDsp = textOf(render(h(C('ComplianceClassification'), {
+    assessment: assessmentOf('unknown', { label: 'Danube v3 dispatcher, credential not in the Danube v3 format', routeKind: 'dispatcher' })
+  })));
+  has(viaDsp, ['Danube v3 dispatcher, credential not in the Danube v3 format', '4. Not from a /v2 endpoint: met', 'Sent to a /v3 Compliance Dispatcher.']);
+  assert.doesNotMatch(text, /Danube v3 validated/);
+});
+
+test('CredentialInfoModal: the compliance credential names the rules it states (gx:rulesVersion), not "Trust Framework (Danube)"', () => {
+  const text = textOf(render(h(C('CredentialInfoModal'), { idKey: 'compliance', issuerDid: 'did:web:a.example:compliance:v2', rulesVersion: 'CD4.0.0', engineVersion: '2.16.0' })));
+  has(text, ['Gaia-X Compliance Document CD4.0.0', 'version 2.16.0', 'did:web:a.example:compliance:v2']);
+  assert.doesNotMatch(text, /Trust Framework \(Danube\)/);
 });
 
 test('C16 DidInspector: first render is the real lookup of the actor did.json (no invented document)', () => {
@@ -234,7 +334,7 @@ test('CredentialInfoModal: Credential Details with the signer DID from the crede
 test('TemplateModal: his Catalan tabs and buttons; the JWT tab never invents a signature', () => {
   const T = C('TemplateModal');
   const text = textOf(render(h(T, { didWeb: 'did:web:acme.example:.well-known:danube:acme:main', baseUrl: 'https://acme.example/.well-known/danube/acme/main/', companyName: 'ACME SL', countryCode: 'ES' })));
-  has(text, ['Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags', 'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json Danube)', 'Copiar Template', 'Tancar']);
+  has(text, ['Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags', 'Vista Prèvia Reemplaçada', 'Guia de Tags', 'Format JWT (3 parts)', 'DID Document (did.json)', 'Copiar Template', 'Tancar']);
   assert.doesNotMatch(text, /zertifier/i);
 });
 
@@ -301,7 +401,7 @@ test('C15 CryptoLabModal: his steps and buttons; it signs with its own throwaway
 
 test('C17 HostingGuide: his five sections for the /.well-known/ layout, Download ZIP Package and Clear', () => {
   const text = textOf(render(h(C('HostingGuide'), { didWeb: 'did:web:acme.example:.well-known:danube:acme:main', baseUrl: 'https://acme.example/.well-known/danube/acme/main/', onDownloadZip() {}, onClear() {} })));
-  has(text, ['Web Hosting Publication Instructions', '1. Where should the did.json file be hosted? (Gaia-X Danube)', '2. Server Directory Structure (Danube)', '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'https://acme.example/.well-known/danube/acme/main/did.json', 'location ^~ /.well-known/danube/ {', 'Apache (.htaccess inside .well-known/danube/)', 'curl -I https://acme.example/.well-known/danube/acme/main/did.json', 'Download ZIP Package', 'Clear']);
+  has(text, ['Web Hosting Publication Instructions', '1. Where should the did.json file be hosted? (W3C did:web)', '2. Server Directory Structure (.well-known/danube/)', '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'https://acme.example/.well-known/danube/acme/main/did.json', 'location ^~ /.well-known/danube/ {', 'Apache (.htaccess inside .well-known/danube/)', 'curl -I https://acme.example/.well-known/danube/acme/main/did.json', 'Download ZIP Package', 'Clear']);
   // The nginx block serves only the set's own file names; anything else under danube/ is a 404.
   has(text, [String.raw`location ~ "^/\.well-known/danube/[a-z0-9_-]+/[a-z0-9_-]+/(did\.json|cert\.pem|[A-Za-z0-9_-][A-Za-z0-9._-]*\.jwt)$" {`, 'return 404;']);
   assert.doesNotMatch(text, /docs\/danube/);
@@ -317,7 +417,8 @@ test('CredentialsToolbar: Signed Gaia-X Credentials, n/5 Ready, Download (.zip),
 test('C20 ComplianceLogModal: real lines only; success banner only when a compliance credential was issued', () => {
   const M = C('ComplianceLogModal');
   const failed = textOf(render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], chName: 'CH One' })));
-  has(failed, ['GAIA-X COMPLIANCE ENGINE', 'GAIA-X COMPLIANCE LOGS (Danube v3 / v2)', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
+  has(failed, ['GAIA-X COMPLIANCE ENGINE', 'GAIA-X COMPLIANCE LOGS', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
+  assert.doesNotMatch(failed, /Danube v3 \/ v2/);
   assert.doesNotMatch(failed, /Conformant|Approved/);
   assert.match(textOf(render(h(M, { logs: [], issued: false }))), /No compliance credential was issued/);
   assert.match(textOf(render(h(M, { logs: [{ type: 'success', text: 'compliance.jwt received' }], issued: true }))), /Compliance credential issued/);
@@ -436,4 +537,21 @@ test('C20/C19 ComplianceLogModal: the real pre-flight results are printed as log
   assert.doesNotMatch(text, /Conformant|Approved/);
   assert.ok(text.indexOf('[PRE-FLIGHT] OK') < text.indexOf('HTTP 409 from the Clearing House'), 'pre-flight lines come first');
   assert.match(textOf(render(h(M, { logs: [], preflight, issued: false }))), /No compliance credential was issued/);
+});
+
+test('C14: a published credential names the third outcome, "not established"', () => {
+  const text = textOf(render(h(C('ComplianceClassification'), {
+    assessment: assessmentOf('unknown', { routeKnown: false, routeKind: null }), publishedOnly: true
+  })));
+  has(text, ['as a Danube v3 compliance credential or as GXDCH v2 (Loire) compliance, or as not established when criterion 3 or the signer cannot be confirmed']);
+});
+
+test('C6: the dispatcher panel claims an accredited engine only where one was seen', () => {
+  const seen = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: DISPATCHERS_AND_V2, selectedCH: 'dsp-a' })));
+  assert.doesNotMatch(seen, /forwards the presentation to an accredited/);
+  has(seen, ['forwards the presentation to a Loire compliance engine', 'Seen on 2026-12-15 forwarding to its accredited engine did:web:a.example:compliance:v2',
+    'The app rejects a credential signed by an engine that is not accredited']);
+  const unseen = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: DISPATCHERS_AND_V2, selectedCH: 'dsp-b' })));
+  has(unseen, ['Not tried yet']);
+  assert.doesNotMatch(unseen, /Seen on 2026-12-15/);
 });

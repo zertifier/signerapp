@@ -78,7 +78,7 @@ function GasRequestForm({ onClose, address }) {
 - Wallet actual per rebre el gas: ${wallet || '(Sense especificar)'}
 - Email de contacte: ${email || '(Sense especificar)'}
 - Quantitat de gas sol·licitada: ${amount} xDAI
-- Motiu / Notes: ${notes || 'Sol·licitud per a proves de credencials Gaia-X Loire'}
+- Motiu / Notes: ${notes || 'Sol·licitud per a proves de credencials Gaia-X'}
 - Data i hora: ${new Date().toLocaleString()}
 - Xarxa: Gnosis Chain Mainnet (Chain ID 100)`;
   };
@@ -87,7 +87,7 @@ function GasRequestForm({ onClose, address }) {
   const buildReason = () => [
     `DID: ${did || '(Sense especificar)'}`,
     `Quantitat: ${amount} xDAI (Gnosis Chain, Chain ID 100)`,
-    `Motiu / Notes: ${notes || 'Sol·licitud per a proves de credencials Gaia-X Loire'}`
+    `Motiu / Notes: ${notes || 'Sol·licitud per a proves de credencials Gaia-X'}`
   ].join('\n');
 
   const mailtoHref = (address) => {
@@ -500,7 +500,7 @@ function GasRequestForm({ onClose, address }) {
                 value={notes}
                 maxLength={700}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex: Proves de signatura de credencial LegalPerson i registre a Gaia-X Loire v2..."
+                placeholder="Ex: Proves de signatura de credencial LegalPerson i registre a Gaia-X..."
                 style={{ fontSize: '0.82rem', resize: 'vertical' }}
               />
             </div>

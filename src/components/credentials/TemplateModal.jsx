@@ -71,7 +71,7 @@ export default function TemplateModal({
     ['populated', '⚡ Vista Prèvia Reemplaçada'],
     ['tags', 'ℹ️ Guia de Tags'],
     ['jwt', '🔏 Format JWT (3 parts)'],
-    ['diddoc', '🌐 DID Document (did.json Danube)']
+    ['diddoc', '🌐 DID Document (did.json)']
   ];
   const tagRows = [
     ['{did}', 'Identificador descentralitzat (DID) del subjecte i emissor', didWeb || 'carregueu el certificat'],
@@ -85,7 +85,7 @@ export default function TemplateModal({
   return (
     <ModalShell
       title="Template de la Credencial LegalPerson (gx:LegalPerson)"
-      subtitle="W3C Verifiable Credentials Data Model v2 • Gaia-X Danube Trust Framework (2.5.0#)"
+      subtitle="W3C Verifiable Credentials Data Model v2 • Gaia-X ontology 2.5.0"
       icon={<FileCode size={20} style={{ color: '#0284c7' }} />}
       headerIconBox
       onClose={onClose}
@@ -215,7 +215,7 @@ export default function TemplateModal({
         <div style={styles.col}>
           <div style={styles.row}>
             <span style={styles.lead}>
-              Document did.json (Gaia-X Danube) amb la clau pública del vostre certificat (X509-JWK, cadena x5c), publicat a {baseUrl ? `${baseUrl}did.json` : 'https://<domini>/.well-known/danube/<org>/<carpeta>/did.json'}:
+              Document did.json (W3C did:web) amb la clau pública del vostre certificat (X509-JWK, cadena x5c), publicat a {baseUrl ? `${baseUrl}did.json` : 'https://<domini>/.well-known/danube/<org>/<carpeta>/did.json'}:
             </span>
             {didDocString && (
               <button type="button" onClick={() => copy(didDocString, '✓ did.json copiat al porta-retalls!')} className="btn-secondary" style={styles.smallBtn}>

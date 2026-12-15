@@ -11,16 +11,20 @@ import { didWebToDocumentUrl } from '../../services/crypto';
 //
 // Props
 //   kind: 'notary'|'ch', title, icon, endpointLabel
-//   actors: [{id, name, endpoint, did, didUrl?, legalName?, region?, apiVersion?, credentialType?}]
+//   actors: [{id, name, endpoint, did, didUrl?, legalName?, region?, apiVersion?, credentialType?, kind?, engineDid?, tested?}]
 //   selectedId, onSelect(id)
 //   health: { [id]: {ok, status, error?, upstream?} } | null    results of op=health
 //   healthCheckedAt: string|null, healthCached?: boolean
 //   isCheckingHealth, onCheckHealth()
 //   onInspect(actor)             opens <DidInspector actor=… />
+//   groups?: [{ id, label, actors }]  the select's <optgroup>s (Clearing Houses: Danube v3 dispatchers
+//                                and GXDCH v2 (Loire) engines); without it, one flat list of `actors`
+//   optionLabel?(actor)          the text of an option (default: its name)
+//   note?(actor)                 a sentence under the card about the selected actor
 //   children                     rendered under the card (e.g. the submit button)
 export default function ActorPanel({
   kind = 'notary', title, icon, endpointLabel,
-  actors = [], selectedId, onSelect,
+  actors = [], selectedId, onSelect, groups = null, optionLabel, note,
   health = null, healthCheckedAt = null, healthCached = false, isCheckingHealth = false, onCheckHealth,
   onInspect, children
 }) {
@@ -52,12 +56,17 @@ export default function ActorPanel({
           style={{ cursor: 'pointer' }}
           aria-label={title}
         >
-          {actors.map(a => (
-            <option key={a.id} value={a.id}>
-              {a.name}{health?.[a.id] ? ` (${health[a.id].ok ? 'Reachable' : 'Unreachable'})` : ''}
-            </option>
-          ))}
+          {groups
+            ? groups.map(g => (
+              <optgroup key={g.id || g.label} label={g.label}>
+                {g.actors.map(a => <ActorOption key={a.id} actor={a} health={health} optionLabel={optionLabel} />)}
+              </optgroup>
+            ))
+            : actors.map(a => <ActorOption key={a.id} actor={a} health={health} optionLabel={optionLabel} />)}
         </select>
+        {current && note && note(current) && (
+          <p data-actor-note="" style={{ ...styles.meta, margin: 0, lineHeight: 1.45 }}>{note(current)}</p>
+        )}
 
         {current && (
           <div
@@ -104,8 +113,19 @@ export default function ActorPanel({
                   <code style={{ color: '#06b6d4', wordBreak: 'break-all' }}>{current.endpoint}</code>
                 </div>
                 <div style={styles.meta}>
-                  <strong>W3C did:web:</strong> <code style={{ color: kind === 'notary' ? '#10b981' : '#a78bfa', wordBreak: 'break-all' }}>{current.did}</code>
+                  <strong>{current.kind === 'dispatcher' ? 'Dispatcher did:web:' : 'W3C did:web:'}</strong> <code style={{ color: kind === 'notary' ? '#10b981' : '#a78bfa', wordBreak: 'break-all' }}>{current.did}</code>
                 </div>
+                {current.kind === 'dispatcher' && (
+                  <div style={styles.meta}>
+                    <strong>Credential signed by:</strong>{' '}
+                    {current.engineDid
+                      ? <>the Loire compliance engine it forwards to, whose credential it returns unchanged: seen on 2026-12-15 forwarding to its accredited engine <code style={{ color: '#a78bfa', wordBreak: 'break-all' }}>{current.engineDid}</code>. The app rejects a credential from an engine that is not accredited.</>
+                      : 'the Loire compliance engine it forwards to, whose credential it returns unchanged. Not tried yet: which engine it forwards to has not been seen. The app rejects a credential from an engine that is not accredited.'}
+                  </div>
+                )}
+                {current.tested && (
+                  <div style={styles.meta}><strong>Tested:</strong> <span>{current.tested}</span></div>
+                )}
                 {didUrl && (
                   <div style={styles.meta}>
                     <strong>Resolved did.json URL:</strong>{' '}
@@ -137,6 +157,14 @@ export default function ActorPanel({
         {children}
       </div>
     </div>
+  );
+}
+
+function ActorOption({ actor, health, optionLabel }) {
+  return (
+    <option value={actor.id}>
+      {optionLabel ? optionLabel(actor) : actor.name}{health?.[actor.id] ? ` (${health[actor.id].ok ? 'Reachable' : 'Unreachable'})` : ''}
+    </option>
   );
 }
 

@@ -75,7 +75,7 @@ test('landing page: his hero, 4 step cards, frameworks row, footer and Connect I
   const text = textOf(renderWithApp(h(LandingPage, { connectWallet: () => {} })));
   for (const s of ['Your Gateway to', 'Sovereign Identity & Data Spaces', 'Connect Identity',
     '1) Identity & Keys', '2) Corporate Data & DID', '3) Signature & Credentials', '4) Presentation & Compliance',
-    'Gaia-X Trust Framework CD4.0.0', 'Encrypted Key Backup on Gnosis', '© 2026 SignerApp Platform by Zertifier']) {
+    'Gaia-X Compliance Document CD4.0.0', 'Encrypted Key Backup on Gnosis', '© 2026 SignerApp Platform by Zertifier']) {
     assert.ok(text.includes(s), s);
   }
   assert.doesNotMatch(text, /Continue without a wallet/i);

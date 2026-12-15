@@ -6,14 +6,20 @@
  * "upstream"). The dev twin of these rules is answerFor() in test/f3b-upstream.test.mjs.
  *
  * Answer fields: status, headers, body | json, repeat (body repeated n times), echo (answer a JSON
- * description of the request), multipartCert (400 unless the body is a multipart "file" holding
+ * description of the request), echoRequest (the same with the request URI and Accept header too;
+ * compliance_test.php only, so the dev twin has no copy), multipartCert (400 unless the body is a multipart "file" holding
  * certificates and no private key), mode "cut" (announce the full length, send 16 bytes, drop the
  * connection) or "stall" (send the status line, headers and 16 bytes, then wait 4 s).
+ * A top-level "_log" (a file path; compliance_test.php only) appends "<METHOD> <URI>" per request.
  */
 
 declare(strict_types=1);
 
 $spec = json_decode((string)file_get_contents((string)getenv('F3B_UPSTREAM_SPEC')), true) ?: [];
+if (is_string($spec['_log'] ?? null)) {
+    file_put_contents($spec['_log'], ($_SERVER['REQUEST_METHOD'] ?? '') . ' ' . ($_SERVER['REQUEST_URI'] ?? '/') . "\n", FILE_APPEND | LOCK_EX);
+}
+unset($spec['_log']);
 $target = ($_SERVER['HTTP_HOST'] ?? '') . ($_SERVER['REQUEST_URI'] ?? '/');
 $pick = null;
 foreach ($spec as $key => $answer) {
@@ -37,6 +43,15 @@ if (!empty($a['echo'])) {
         'body' => $raw,
     ], JSON_UNESCAPED_SLASHES);
 }
+if (!empty($a['echoRequest'])) {
+    $body = json_encode([
+        'method' => $_SERVER['REQUEST_METHOD'],
+        'uri' => $_SERVER['REQUEST_URI'] ?? null,
+        'contentType' => $_SERVER['CONTENT_TYPE'] ?? null,
+        'accept' => $_SERVER['HTTP_ACCEPT'] ?? null,
+        'body' => $raw,
+    ], JSON_UNESCAPED_SLASHES);
+}
 if (!empty($a['multipartCert'])) {
     $ok = preg_match('#^multipart/form-data; boundary=(\S+)$#', (string)($_SERVER['CONTENT_TYPE'] ?? ''), $m) === 1
         && str_contains($raw, "--{$m[1]}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"certificate.pem\"\r\n")
@@ -49,7 +64,7 @@ if (!empty($a['multipartCert'])) {
 
 header_remove('X-Powered-By');
 $headers = array_change_key_case($a['headers'] ?? [], CASE_LOWER);
-header('Content-Type: ' . ($headers['content-type'] ?? (isset($a['json']) || !empty($a['echo']) ? 'application/json' : 'text/plain; charset=utf-8')));
+header('Content-Type: ' . ($headers['content-type'] ?? (isset($a['json']) || !empty($a['echo']) || !empty($a['echoRequest']) ? 'application/json' : 'text/plain; charset=utf-8')));
 unset($headers['content-type']);
 foreach ($headers as $k => $v) {
     header("$k: $v", false);

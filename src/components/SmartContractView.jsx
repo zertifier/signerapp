@@ -239,7 +239,7 @@ const ONTOLOGIES = [
     no: 5,
     name: 'Compliance Label Certificate',
     type: 'gx:LabelCredential',
-    desc: 'The final certificate signed by the Clearing House (deltaDAO GXDCH) verifying that all self-descriptions comply with the Trust Framework rules.',
+    desc: 'The compliance credential a GXDCH v2 (Loire) Clearing House such as deltaDAO signs, stating that the self-descriptions comply with the rules version it names (gx:rulesVersion). Through a Gaia-X Danube v3 Compliance Dispatcher the compliance credential is a gx:ParticipantComplianceCredential instead.',
     hash: '0x7cd78a460aa66383a2e280530e19cdd62f353c2756cab1690ba5209029300058'
   },
   {

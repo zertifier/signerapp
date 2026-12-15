@@ -70,7 +70,7 @@ test('his catalog renders in full (no "Coming soon", no hidden prototype) with h
   }
   assert.doesNotMatch(text, /coming soon/i);
   assert.doesNotMatch(text, /simulat/i);
-  assert.ok(text.includes('GAIA-X DANUBE 2.5.0'));
+  assert.ok(text.includes('Gaia-X ontology 2.5.0'));
 });
 
 test('J26: banner while the registry is not configured; approval badges from the registry once it is', () => {
@@ -158,6 +158,32 @@ test('ComplianceModal: consent first, the submit button is disabled until ticked
   assert.ok(text.includes('serviceOffering-weather-api.vp.jwt'));
   assert.ok(text.includes('I agree to send this presentation'));
   assert.match(html, /<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Submit to Clearing House/s);
+});
+
+test('ComplianceModal: Danube v3 dispatchers (recommended) and GXDCH v2 (Loire) engines in two groups, with the route of the selected one', () => {
+  const chs = [
+    { id: 'dsp', name: 'Dispatcher', release: 'danube-v3', kind: 'dispatcher', default: true, engineDid: 'did:web:e.example.test:v2', did: 'did:web:d.example.test:v3' },
+    { id: 'v2', name: 'V2 Engine', release: 'loire-v2', kind: 'gxdch', did: 'did:web:v2.example.test:v2' }
+  ];
+  const html = renderWithApp(h(ComplianceModal, { offering: baseOffering, clearingHouses: chs, selectedCH: 'dsp', onSubmit: async () => {}, onClose() {} }));
+  assert.match(html, /<optgroup label="Gaia-X Danube v3 · Compliance Dispatcher \(recommended\)"><option value="dsp"[^>]*>Dispatcher \(default, tested with participants only\)<\/option><\/optgroup><optgroup label="GXDCH v2 \(Loire\)"><option value="v2"[^>]*>V2 Engine<\/option><\/optgroup>/);
+  assert.ok(textOf(html).includes("returns that engine's credential unchanged"));
+  const v2 = textOf(renderWithApp(h(ComplianceModal, { offering: baseOffering, clearingHouses: chs, selectedCH: 'v2', onSubmit: async () => {}, onClose() {} })));
+  assert.ok(v2.includes('shown as GXDCH v2 (Loire) compliance, never as Danube v3'));
+});
+
+test('ComplianceModal: a service offering never sees a dispatcher called just "tested"; no claim about engines it was not seen using', () => {
+  const chs = [
+    { id: 'dsp', name: 'Dispatcher', release: 'danube-v3', kind: 'dispatcher', default: true, engineDid: 'did:web:e.example.test:v2', did: 'did:web:d.example.test:v3' },
+    { id: 'dsp2', name: 'Other Dispatcher', release: 'danube-v3', kind: 'dispatcher', did: 'did:web:o.example.test:v3' }
+  ];
+  const html = renderWithApp(h(ComplianceModal, { offering: baseOffering, clearingHouses: chs, selectedCH: 'dsp2', onSubmit: async () => {}, onClose() {} }));
+  assert.doesNotMatch(html, />[^<]*\(default, tested\)</);
+  assert.match(html, /<option value="dsp2"[^>]*>Other Dispatcher \(untested\)<\/option>/);
+  const text = textOf(html);
+  assert.ok(text.includes('forwards the presentation to a Loire compliance engine'));
+  assert.ok(text.includes('Not tried yet'));
+  assert.ok(!text.includes('forwards the presentation to an accredited'));
 });
 
 test('ProofPanel: decodes the JWS, shows the signature and never claims a check before it ran', () => {

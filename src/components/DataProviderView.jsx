@@ -931,7 +931,7 @@ export default function DataProviderView({ initialSection = 'architecture' }) {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
           {[
             { label: 'ODRL 2.2 Specification', url: 'https://www.w3.org/TR/odrl-model/' },
-            { label: 'Gaia-X Trust Framework', url: 'https://docs.gaia-x.eu/policy-rules-committee/trust-framework/22.10/' },
+            { label: 'Gaia-X Compliance Document 4.0.0', url: 'https://docs.gaia-x.eu/policy-rules-committee/compliance-document/4.0.0/' },
             { label: 'Ocean Protocol Docs', url: 'https://docs.oceanprotocol.com' },
             { label: 'DID Core W3C', url: 'https://www.w3.org/TR/did-core/' },
             { label: 'Verifiable Credentials W3C', url: 'https://www.w3.org/TR/vc-data-model/' },

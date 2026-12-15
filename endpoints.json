@@ -1,4 +1,5 @@
 {
+  "_comment": "Single list of the notaries, Clearing Houses and accredited compliance signers for the app, the dev middleware and the PHP relay. clearingHouses holds two kinds, told apart by 'kind' and 'release': 'dispatcher' = a Gaia-X Danube v3 Compliance Dispatcher (gx-compliance-dispatcher; POST <endpoint>?vcid=<urlenc>&complianceLevel=<complianceLevel> with Content-Type application/vp+jwt and Accept application/vc+jwt; it forwards to a Loire gx-compliance engine and returns that engine's credential unchanged, so the credential's header.iss is the engine's DID, never the dispatcher's 'did'), and 'gxdch' = a GXDCH v2 (Loire) compliance engine (POST <endpoint>?vcid=<urlenc>, the compliance level is in the path). Notaries stay /v2: no v3 notary exists. Not offered (checked 2026-12-15): the CloudCarib dispatcher (gxdch-nas-dispatcher) answered 201 but with a credential signed by the Gaia-X Lab staging engine (did:web:compliance.lab.gaia-x.eu:v2), which every Basic Functions node rejects ('The certificate chain does not lead to a trust anchor of the Gaia-X registry'); the Pfalzkom dispatcher (compliance-dispatcher.pfalzkom-gxdch.de/v3) did not answer. The Gaia-X Lab dispatcher is staging, not accredited.",
   "notaries": [
     {
       "id": "notary-deltadao-v2",
@@ -24,22 +25,76 @@
   ],
   "clearingHouses": [
     {
+      "id": "dsp-circular-v3",
+      "name": "Circular Solution Services · Compliance Dispatcher v3",
+      "release": "danube-v3",
+      "kind": "dispatcher",
+      "base": "https://circularsolution.services/gxdch/compliance-dispatcher/v3",
+      "endpoint": "https://circularsolution.services/gxdch/compliance-dispatcher/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE",
+      "did": "did:web:circularsolution.services:gxdch:compliance-dispatcher:v3",
+      "trustScope": "GX_LOIRE_COMPLIANCE",
+      "complianceLevel": "standard-compliance",
+      "accredited": true,
+      "default": true,
+      "tested": "2026-12-15: 201 in 23.6 s (a first try got 504 from its CDN at 30 s); credential signed by did:web:circularsolution.services:gxdch:compliance:v2, engine 2.16.0, rules CD4.0.0. Only a participant presentation (LegalPerson, Terms and Conditions, registration number) was tried; no service offering presentation has been through a dispatcher yet.",
+      "engineDid": "did:web:circularsolution.services:gxdch:compliance:v2"
+    },
+    {
+      "id": "dsp-ade-v3",
+      "name": "Aerospace Digital Exchange · Compliance Dispatcher v3",
+      "release": "danube-v3",
+      "kind": "dispatcher",
+      "base": "https://aerospace-digital-exchange.eu/compliance-dispatcher/v3",
+      "endpoint": "https://aerospace-digital-exchange.eu/compliance-dispatcher/v3/api/ecosystem-compliance/GX_LOIRE_COMPLIANCE",
+      "did": "did:web:aerospace-digital-exchange.eu:compliance-dispatcher:v3",
+      "trustScope": "GX_LOIRE_COMPLIANCE",
+      "complianceLevel": "standard-compliance",
+      "accredited": true,
+      "tested": "2026-12-15: live (gx-compliance-dispatcher 1.5.1), no submission tried (participant or service offering); its did.json is not served. The signer of its answer is checked against trustedComplianceIssuers."
+    },
+    {
       "id": "ch-deltadao-v2",
       "name": "deltaDAO Clearing House",
+      "release": "loire-v2",
+      "kind": "gxdch",
       "endpoint": "https://www.delta-dao.com/compliance/v2/api/credential-offers/standard-compliance",
-      "did": "did:web:www.delta-dao.com:compliance:v2"
+      "did": "did:web:www.delta-dao.com:compliance:v2",
+      "complianceLevel": "standard-compliance",
+      "accredited": true
     },
     {
       "id": "ch-tsystems-v2",
       "name": "T-Systems Clearing House",
+      "release": "loire-v2",
+      "kind": "gxdch",
       "endpoint": "https://gx-compliance.gxdch.dih.telekom.com/v2/api/credential-offers/standard-compliance",
-      "did": "did:web:gx-compliance.gxdch.dih.telekom.com:v2"
+      "did": "did:web:gx-compliance.gxdch.dih.telekom.com:v2",
+      "complianceLevel": "standard-compliance",
+      "accredited": true
     },
     {
       "id": "ch-cispe-v2",
       "name": "CISPE Clearing House",
+      "release": "loire-v2",
+      "kind": "gxdch",
       "endpoint": "https://compliance.cispe.gxdch.clouddataengine.io/v2/api/credential-offers/standard-compliance",
-      "did": "did:web:compliance.cispe.gxdch.clouddataengine.io:v2"
+      "did": "did:web:compliance.cispe.gxdch.clouddataengine.io:v2",
+      "complianceLevel": "standard-compliance",
+      "accredited": true
     }
+  ],
+  "trustedComplianceIssuers": [
+    { "_comment": "Snapshot 2026-12-15 of the 'compliance' category of GET /v2/api/trusted-issuers on the Gaia-X registry (node reg-lab-v2 of website/signerapp-api/config.d/verify.json; the URL stays server-side, check-dist bans it from the bundle): the accredited GXDCH compliance engines, as did:web of host/path. A compliance credential is accepted only when its header.iss is one of these or a listed Clearing House's did. Gaia-X Lab (compliance.lab.gaia-x.eu) is staging and not in the list." },
+    { "did": "did:web:gx-compliance.aruba.it:v1", "name": "Aruba", "version": "v1" },
+    { "did": "did:web:www.delta-dao.com:compliance:v2", "name": "deltaDAO", "version": "v2" },
+    { "did": "did:web:compliance.gxdch.gaiax.ovh:v1", "name": "OVHcloud", "version": "v1" },
+    { "did": "did:web:compliance.gxdch.gaiax.ovh:v2", "name": "OVHcloud", "version": "v2" },
+    { "did": "did:web:aerospace-digital-exchange.eu:compliance:v1", "name": "Aerospace Digital Exchange", "version": "v1" },
+    { "did": "did:web:aerospace-digital-exchange.eu:compliance:v2", "name": "Aerospace Digital Exchange", "version": "v2" },
+    { "did": "did:web:compliance.pfalzkom-gxdch.de:v2", "name": "Pfalzkom", "version": "v2" },
+    { "did": "did:web:circularsolution.services:gxdch:compliance:v2", "name": "Circular Solution Services", "version": "v2" },
+    { "did": "did:web:gx-compliance.gxdch.dih.telekom.com:v2", "name": "T-Systems", "version": "v2" },
+    { "did": "did:web:compliance.cispe.gxdch.clouddataengine.io:v1", "name": "CISPE", "version": "v1" },
+    { "did": "did:web:compliance.cispe.gxdch.clouddataengine.io:v2", "name": "CISPE", "version": "v2" }
   ]
 }

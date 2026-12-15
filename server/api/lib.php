@@ -30,9 +30,15 @@ set_exception_handler(static function (Throwable $e): void {
     }
 });
 
-/** A failed upstream request; the code is the HTTP status to answer with. */
+/**
+ * A failed upstream request; the code is the HTTP status to answer with.
+ * $timedOut is true when curl gave up at the request's timeout (curl error 28):
+ * the message stays "upstream request failed" for every caller, and only
+ * compliance.php turns it into its own 504 (a Compliance Dispatcher can take
+ * half a minute; the page must be able to say "timed out, try again").
+ */
 final class UpstreamError extends RuntimeException {
-    public function __construct(string $message, int $status = 502) {
+    public function __construct(string $message, int $status = 502, public readonly bool $timedOut = false) {
         parent::__construct($message, $status);
     }
 }
@@ -353,13 +359,18 @@ function fetch_pinned(string $method, string $url, int $maxBytes, int $timeout, 
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $type = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
     $err = curl_error($ch);
+    $errno = curl_errno($ch);
+    // A timeout counts as "no answer in time" only once the connection was made (TLS included):
+    // a host that cannot be reached runs into CURLOPT_CONNECTTIMEOUT (5 s), which is an ordinary
+    // failure, not a slow answer.
+    $connected = (float)curl_getinfo($ch, CURLINFO_PRETRANSFER_TIME) > 0;
 
     if ($tooBig) {
         throw new UpstreamError('upstream response too large');
     }
     if ($ok === false || $status < 200 || $status > 599) {
-        error_log('[signerapp-api] upstream ' . $host . ': ' . $err);
-        throw new UpstreamError('upstream request failed');
+        error_log('[signerapp-api] upstream ' . $host . ': curl error ' . $errno . ' ' . $err);
+        throw new UpstreamError('upstream request failed', 502, $errno === CURLE_OPERATION_TIMEDOUT && $connected);
     }
     return ['status' => $status, 'type' => $type, 'body' => $received];
 }

@@ -1,12 +1,14 @@
 {
-  "_comment": "Owner: F3b. Upstreams of POST /signerapp/api/verify (docs/RESTORE-SPEC.md §4.2, D22): Gaia-X Basic Functions v3 nodes (bf-did, bf-vc, bf-vp), Trust Anchor registries v2 (resolve-trust-anchor) and the trusted-issuers list, taken from b4:vite.config.js. 'health' also HEADs every notary and Clearing House of endpoints.json. Ids are what the page sends as 'node'; URLs never leave the server (check-dist bans them from the bundle).",
+  "_comment": "Owner: F3b. Upstreams of POST /signerapp/api/verify (docs/RESTORE-SPEC.md §4.2, D22): Gaia-X Basic Functions v3 nodes (bf-did, bf-vc, bf-vp), Trust Anchor registries v2 (resolve-trust-anchor) and the trusted-issuers list, taken from b4:vite.config.js. 'health' also HEADs every notary and Clearing House of endpoints.json, and GETs each Basic Functions root for its software version; 'bf-versions' GETs only the Basic Functions roots. Ids are what the page sends as 'node'; URLs never leave the server (check-dist bans them from the bundle). basicFunctions: 'accredited' = listed in the 'basic-functions' category of the Gaia-X registry's trusted-issuers (snapshot 2026-12-15); Circular Solution first (Basic Functions 1.5.0, accepts the compliance-engine 2.16.0 credential format); CloudCarib and Aerospace Digital Exchange ran 1.4.0 on 2026-12-15 (they answer 'Missing credential id or gx:digestSRI' for 2.16.0 credentials); Pfalzkom did not answer; Gaia-X Lab is staging ('staging': true; absent = false), not accredited. Registries stay v2: no v3 registry exists.",
   "public": {},
   "private": {
     "verify": {
       "basicFunctions": [
-        { "id": "bf-lab-v3", "name": "Gaia-X Lab", "endpoint": "https://basic-functions.lab.gaia-x.eu/v3" },
-        { "id": "bf-pfalzkom-v3", "name": "Pfalzkom", "endpoint": "https://basic-functions.pfalzkom-gxdch.de/v3" },
-        { "id": "bf-circular-v3", "name": "Circular Solution Services", "endpoint": "https://circularsolution.services/gxdch/basic-functions/v3" }
+        { "id": "bf-circular-v3", "name": "Circular Solution Services", "endpoint": "https://circularsolution.services/gxdch/basic-functions/v3", "accredited": true },
+        { "id": "bf-cloudcarib-v3", "name": "CloudCarib", "endpoint": "https://gxdch-nas-basic-functions.cloudcarib.com", "accredited": true },
+        { "id": "bf-ade-v3", "name": "Aerospace Digital Exchange", "endpoint": "https://aerospace-digital-exchange.eu/basic-functions/v3", "accredited": true },
+        { "id": "bf-pfalzkom-v3", "name": "Pfalzkom", "endpoint": "https://basic-functions.pfalzkom-gxdch.de/v3", "accredited": true },
+        { "id": "bf-lab-v3", "name": "Gaia-X Lab", "endpoint": "https://basic-functions.lab.gaia-x.eu/v3", "accredited": false, "staging": true }
       ],
       "trustAnchorRegistries": [
         { "id": "reg-lab-v2", "name": "Gaia-X Lab Registry v2", "endpoint": "https://registry.lab.gaia-x.eu/v2" },

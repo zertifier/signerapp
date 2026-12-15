@@ -48,7 +48,22 @@ test('verify: POST /signerapp/api/verify with the op in a JSON body; unknown ops
 
   await assert.rejects(verify('resolve', { url: 'https://evil.example' }), /unknown op/);
   assert.equal(requests.length, 1, 'nothing sent for an unknown op');
-  assert.deepEqual(VERIFY_OPS, ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health']);
+  assert.deepEqual(VERIFY_OPS, ['resolve-trust-anchor', 'trusted-issuers', 'bf-did', 'bf-vc', 'bf-vp', 'health', 'bf-versions']);
+});
+
+test('verify: op bf-versions is sent with no other field and its `nodes` come back as they are', async () => {
+  const nodes = [
+    { id: 'bf-circular-v3', name: 'Circular Solution Services', accredited: true, staging: false, reachable: true, version: '1.5.0', versionRaw: '1.5.0' },
+    { id: 'bf-pfalzkom-v3', name: 'Pfalzkom', accredited: true, staging: false, reachable: false, version: null, versionRaw: null }
+  ];
+  answer(200, { nodes });
+  const r = await verify('bf-versions');
+  assert.deepEqual(JSON.parse(requests[0].init.body), { op: 'bf-versions' });
+  assert.deepEqual(r.nodes, nodes);
+  assert.deepEqual(r.results, []);
+  // Other ops carry no `nodes`.
+  answer(200, { op: 'health', total: 0, results: [] });
+  assert.equal('nodes' in (await verify('health')), false);
 });
 
 test('verify: one node → {status, upstream, data} of that node (§3.6); health keeps cached', async () => {

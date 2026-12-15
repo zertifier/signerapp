@@ -37,10 +37,13 @@ test('every upstream is plain https without credentials, port or query (I6)', ()
   for (const n of [...p.probe.providerNodes, ...p.ocean.oceanNodes]) assert.equal(new URL(n.base).pathname, '/', `${n.id}: a node base has no path`);
 });
 
-test('allowlists: b4\'s three Basic Functions nodes and five Trust Anchor registries, unique ids', () => {
+test('allowlists: five Basic Functions v3 nodes (Circular first; accredited per the Gaia-X registry, Lab staging) and five Trust Anchor registries v2, unique ids', () => {
   const v = config.private.verify;
-  assert.deepEqual(v.basicFunctions.map(n => n.id), ['bf-lab-v3', 'bf-pfalzkom-v3', 'bf-circular-v3']);
+  assert.deepEqual(v.basicFunctions.map(n => [n.id, n.accredited]), [
+    ['bf-circular-v3', true], ['bf-cloudcarib-v3', true], ['bf-ade-v3', true], ['bf-pfalzkom-v3', true], ['bf-lab-v3', false]
+  ]);
   assert.deepEqual(v.trustAnchorRegistries.map(n => n.id), ['reg-lab-v2', 'reg-pfalzkom-v2', 'reg-circular-v2', 'reg-tsystems-v2', 'reg-deltadao-v2']);
+  for (const n of [...v.trustAnchorRegistries, v.trustedIssuers]) assert.match(n.name, / v2$/, `${n.id}: registries are labelled v2`);
   for (const list of [v.basicFunctions, v.trustAnchorRegistries, config.private.probe.providerNodes, config.private.ocean.oceanNodes]) {
     assert.equal(new Set(list.map(n => n.id)).size, list.length);
   }
