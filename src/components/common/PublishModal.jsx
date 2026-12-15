@@ -16,7 +16,11 @@ import ENDPOINTS from '../../../endpoints.json';
 // Offering view (P9) when the server has features.publish on; the ZIP download stays the default.
 //
 //   <PublishModal open onClose={fn} files={[{name, text}] or credentialSetFiles(...)}
-//                 host?="<SAN domain>" certPem?={pem} getSigner?={fn} onPublished?={fn} />
+//                 host?="<SAN domain>" certPem?={pem} getSigner?={fn} onPublished?={fn}
+//                 onRunningChange?={fn(boolean)} />
+//
+// onRunningChange(true) when an upload starts, onRunningChange(false) once it ended (after
+// onPublished): the Credentials view shows its submit button as "Publishing the set…" meanwhile.
 //
 // certPem defaults to useApp().certPem; getSigner to the certificate signer of the gaiax slice
 // (useApp().slices.gaiax.getCertificateSigner: the vault key if it belongs to the certificate,
@@ -46,7 +50,7 @@ function sanHosts(certPem) {
   }
 }
 
-export default function PublishModal({ open = true, onClose, files, host: hostProp, certPem: certPemProp, getSigner: getSignerProp, title = 'Publish to your server', onPublished }) {
+export default function PublishModal({ open = true, onClose, files, host: hostProp, certPem: certPemProp, getSigner: getSignerProp, title = 'Publish to your server', onPublished, onRunningChange }) {
   const app = useApp();
   const config = app.slices?.config;
   const enabled = config?.features?.publish === true;
@@ -107,6 +111,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
     const secret = password;
     setPassword('');
     setRunning(true);
+    onRunningChange?.(true);
     setLogs([]);
     const add = (text, type = '') => setLogs(prev => [...prev, { text, type }]);
     try {
@@ -156,6 +161,7 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
       add(`✗ ${err.message}`, 'error');
     } finally {
       setRunning(false);
+      onRunningChange?.(false);
     }
   };
 

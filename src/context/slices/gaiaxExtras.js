@@ -4,7 +4,8 @@
 // Returned shape:
 //   { web3Variants: { legalPerson?, termsAndConditions?, verifiablePresentation? },
 //     signWeb3Variants(): Promise<object>, isSigningWeb3, web3Error, checkWeb3Variant(name): Promise<checks[]>,
-//     preflight: { checks, ranAt, did } | null, runPreflight({ reuseRecent? }): Promise<object|null>, isRunningPreflight, preflightError,
+//     preflight: { checks, ranAt, did, vpJwt } | null, runPreflight({ reuseRecent? }): Promise<object|null>, isRunningPreflight, preflightError,
+//     autoPreflightRuns: { has(key), add(key) } (the automatic pre-flights that already ran, for this app session),
 //     web3VariantsForSet(variants): object,
 //     submitPublishedPresentation({ clearingHouse, log, onVerified }): Promise<{ published, vpJwt, res, route, startAssessment }>,
 //     complianceAssessment: { jwt, release, validated, label, detail, checks, signer, basicFunctions, routeKnown, route, checkedAt, bfError } | null,
@@ -327,9 +328,13 @@ const locationOrNull = (did) => {
   }
 };
 
-/** A pre-flight result of `did` at most `maxAgeMs` old (reused by a submission), else null. */
-export function recentPreflight(preflight, did, { now = Date.now(), maxAgeMs = 5 * 60 * 1000 } = {}) {
+/**
+ * A pre-flight result of `did` at most `maxAgeMs` old (reused by a submission), else null. With
+ * `vpJwt` (null: no presentation shown), only a result made for that same presentation.
+ */
+export function recentPreflight(preflight, did, { now = Date.now(), maxAgeMs = 5 * 60 * 1000, vpJwt } = {}) {
   if (!preflight?.checks || !did || preflight.did !== did) return null;
+  if (vpJwt !== undefined && preflight.vpJwt !== (vpJwt ?? null)) return null;
   const age = now - Date.parse(preflight.ranAt);
   return age >= 0 && age <= maxAgeMs ? preflight : null;
 }
@@ -388,23 +393,47 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
   const [preflight, setPreflight] = useState(null);
   const [isRunningPreflight, setIsRunningPreflight] = useState(false);
   const [preflightError, setPreflightError] = useState(null);
-  // reuseRecent (a submission): a result for this DID at most 5 minutes old is returned as it is,
-  // so a submission does not ask the registries, Basic Functions and VIES again.
-  const runPreflight = useCallback(async ({ reuseRecent = false } = {}) => {
-    const recent = reuseRecent ? recentPreflight(preflight, gaiax?.didWeb) : null;
-    if (recent) return recent;
+  // A result names the set it was made for: its DID and the presentation JWT shown then (null when
+  // none was), so a pre-flight of an earlier signature of the same folder is never taken for this one.
+  // reuseRecent (a submission): a result for this DID and presentation at most 5 minutes old is
+  // returned as it is, so a submission does not ask the registries, Basic Functions and VIES again.
+  // A call while a run for the same set is in progress gets that run's promise (no overlapping runs:
+  // the automatic run after publishing and a click share one); only the latest call sets the result.
+  const preflightRuns = useRef({ n: 0, inFlight: null });
+  // The keys of the automatic pre-flights that already ran (DidCredentialsView, autoPreflightKey):
+  // kept here, not in the view, because the view is mounted only while it is shown, so going to
+  // another page and back does not run the pre-flight of the same set and presentation again.
+  const [autoPreflightRuns] = useState(() => {
+    const keys = new Set();
+    return { has: (key) => keys.has(key), add: (key) => { if (key) keys.add(key); } };
+  });
+  const runPreflight = useCallback(({ reuseRecent = false } = {}) => {
+    const did = gaiax?.didWeb ?? null;
+    const vpJwt = SOURCE_JWT.verifiablePresentation(gaiax) ?? null;
+    const recent = reuseRecent ? recentPreflight(preflight, did, { vpJwt }) : null;
+    if (recent) return Promise.resolve(recent);
+    const runs = preflightRuns.current;
+    const key = `${did}\n${vpJwt ?? ''}`;
+    if (runs.inFlight?.key === key) return runs.inFlight.promise;
+    const call = ++runs.n;
+    const isLatest = () => runs.n === call;
     setPreflightError(null);
     setIsRunningPreflight(true);
-    try {
-      const result = { checks: await preflightChecks(gaiax), ranAt: new Date().toISOString(), did: gaiax?.didWeb ?? null };
-      setPreflight(result);
-      return result;
-    } catch (err) {
-      setPreflightError(err?.message || String(err));
-      return null;
-    } finally {
-      setIsRunningPreflight(false);
-    }
+    const promise = (async () => {
+      try {
+        const result = { checks: await preflightChecks(gaiax), ranAt: new Date().toISOString(), did, vpJwt };
+        if (isLatest()) setPreflight(result);
+        return result;
+      } catch (err) {
+        if (isLatest()) setPreflightError(err?.message || String(err));
+        return null;
+      } finally {
+        if (runs.inFlight?.promise === promise) runs.inFlight = null;
+        if (isLatest()) setIsRunningPreflight(false);
+      }
+    })();
+    runs.inFlight = { key, promise };
+    return promise;
   }, [gaiax, preflight]);
 
   // Danube v3 / GXDCH v2 classification of a compliance credential (services/danube.js): the Basic
@@ -446,8 +475,8 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
 
   return useMemo(() => ({
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
-    preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation,
+    preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation,
     complianceAssessment, isAssessingCompliance, assessCompliance
-  }), [web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant, preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation,
+  }), [web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant, preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation,
     complianceAssessment, isAssessingCompliance, assessCompliance]);
 }

@@ -96,6 +96,10 @@ test('C6: "Delete from Blockchain" uses slices.chain.storage.deletePem(); the vi
 });
 
 test('P6: PublishModal\'s onPublished marks the set published (gaiax slice) and re-checks the hosting', () => {
-  assert.match(view, /onPublished=\{\(result\) => \{ markCredentialSetPublished\?\.\(result\); if \(location\) checkHosting\(location\.baseUrl\); \}\}/);
+  // Both publish modals call handlePublished (it also asks for the automatic pre-flight).
+  assert.equal(view.match(/onPublished=\{handlePublished\}/g)?.length, 2);
+  const handler = view.split('const handlePublished = (result) => {')[1]?.split('\n  };')[0] || '';
+  assert.match(handler, /markCredentialSetPublished\?\.\(result\);/);
+  assert.match(handler, /if \(location\) checkHosting\(location\.baseUrl\);/);
   assert.match(view, /\n\s+markCredentialSetPublished,\n/, 'read from useApp()');
 });

@@ -451,7 +451,7 @@ test('C19/F2 Preflight: shows only the checks it is given, with source and HTTP 
     { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
     { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
   ] } })));
-  has(text, ['did.json resolves', 'HTTP 200', 'invalid VAT', '1 of 3 checks passed (information only — the Clearing House decides)']);
+  has(text, ['did.json resolves', 'HTTP 200', 'invalid VAT', '1 of 3 checks passed (only the published-set lines gate the submit button — the Clearing House decides)']);
   assert.doesNotMatch(text, /Conformant|Approved|0 errors/);
 });
 

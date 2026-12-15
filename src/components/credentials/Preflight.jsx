@@ -33,7 +33,7 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
         )}
       </div>
       <p style={styles.lead}>
-        Read-only checks of the published set before you submit it. Information only: the Clearing House decides.
+        Read-only checks of the published set before you submit it. Only the published-set and same-presentation lines hold the submit button back; the others are information only: the Clearing House decides.
       </p>
       {error && <div style={styles.error}>{error}</div>}
       {checks.length > 0 && (
@@ -56,7 +56,7 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
           </ul>
           {!isRunning && done.length > 0 && (
             <div style={styles.summary(passed === done.length)}>
-              {passed} of {done.length} checks passed (information only — the Clearing House decides){ranAt ? ` · ${ranAt}` : ''}
+              {passed} of {done.length} checks passed (only the published-set lines gate the submit button — the Clearing House decides){ranAt ? ` · ${ranAt}` : ''}
             </div>
           )}
         </>

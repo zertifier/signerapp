@@ -16,7 +16,10 @@ import ENDPOINTS from '../../../endpoints.json';
 //
 //   <UploaderPublishModal open files={[{name, text}] or credentialSetFiles(...)} location={set location}
 //                         reason?="signed"|"compliance" certPem?={pem} getSigner?={fn}
-//                         onClose={fn} onPublished?={fn} />
+//                         onClose={fn} onPublished?={fn} onRunningChange?={fn(boolean)} />
+//
+// onRunningChange(true) when "Publish" starts, onRunningChange(false) once it ended (after
+// onPublished): the Credentials view shows its submit button as "Publishing the set…" meanwhile.
 //
 // On "Publish": the certificate's key (the same signer the set was signed with:
 // publishSignerSource(), as PublishModal) signs a 5-minute authorisation per request naming the
@@ -38,7 +41,7 @@ function sanHosts(certPem) {
   }
 }
 
-export default function UploaderPublishModal({ open = true, onClose, files, location, reason, certPem: certPemProp, getSigner: getSignerProp, onPublished }) {
+export default function UploaderPublishModal({ open = true, onClose, files, location, reason, certPem: certPemProp, getSigner: getSignerProp, onPublished, onRunningChange }) {
   const app = useApp();
   const certPem = certPemProp ?? app.certPem ?? null;
   const getSigner = publishSignerSource(app, getSignerProp);
@@ -83,6 +86,7 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
   const run = async () => {
     if (running || missing) return;
     setRunning(true);
+    onRunningChange?.(true);
     setLogs([]);
     const add = (text, type = '') => setLogs(prev => [...prev, { text, type }]);
     let saved = false;
@@ -131,6 +135,7 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
     } finally {
       setRunning(false);
       setDone(saved);
+      onRunningChange?.(false);
     }
   };
 

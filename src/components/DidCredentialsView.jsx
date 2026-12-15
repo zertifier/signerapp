@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  FileText, CheckCircle2, ChevronDown, ChevronUp, Download, CheckCheck, RefreshCw, AlertTriangle, XCircle,
+  FileText, CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, AlertTriangle, XCircle,
   KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -47,6 +47,8 @@ import CryptoLabModal from './credentials/CryptoLabModal';
 import HostingGuide from './credentials/HostingGuide';
 import Web3Tab from './credentials/Web3Tab';
 import Preflight from './credentials/Preflight';
+import SubmitPresentationButton from './credentials/SubmitPresentationButton';
+import { autoPreflightDue, autoPreflightKey, isPublishedSet, publishCompleted, publishedAutoKey, setKeyOf, submitReadiness } from './credentials/submitReadiness';
 import OnChainTab from './credentials/OnChainTab';
 
 // Josep's Credentials Management page (b4290ec DidCredentialsView) on HEAD's signing, notary,
@@ -111,6 +113,9 @@ const jwtOf = (vc) => vc?._jwt?.jwt ?? null;
 
 // Delay before the hosted files of a new set URL are checked (a folder name is typed key by key).
 const HOSTING_CHECK_DEBOUNCE_MS = 600;
+// The number of the latest in-app publish that asked for the automatic pre-flight (handlePublished):
+// for the app session, so it never repeats when the view is mounted again.
+const publishRequests = { n: 0 };
 
 export default function DidCredentialsView({ setCurrentView }) {
   const app = useApp();
@@ -146,7 +151,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     clearCredentials,
     walletAddress,
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
-    preflight, runPreflight, isRunningPreflight, preflightError, submitPublishedPresentation: submitPublished,
+    preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation: submitPublished,
     complianceAssessment, isAssessingCompliance, assessCompliance,
     registeredCredentials, registerCredentialOnChain, deleteCredentialOnChain,
     slices
@@ -494,12 +499,79 @@ export default function DidCredentialsView({ setCurrentView }) {
   // arrive late are not appended to a newer submission's log.
   const [submissions] = useState(submissionCounter);
 
+  // ---------------------------------------------------------------- submit readiness (one place)
+  // The submit button is clickable only once the published set is known to be there
+  // (submitReadiness): a spinner while a publish ('uploader' or 'ftp', from the modals'
+  // onRunningChange) or the pre-flight checks run; disabled, with the reason, while the set is not
+  // published or the latest pre-flight of this set says the published one does not verify or differs.
+  const [publishingWith, setPublishingWith] = useState(null);
+  const isPublishing = publishingWith !== null;
+  const shownVpJwt = presentationVP?._jwt?.jwt ?? null;
+  const publishedHere = isPublishedSet(credentialSetInfo, { did: didWeb, vpJwt: shownVpJwt });
+
+  // The pre-flight runs on its own once per set and presentation that becomes published (loaded
+  // from its URL, or read back after an in-app publish), and once more after each in-app publish
+  // that put the whole set online (autoPreflightRequest, for the set it was made for). Never for
+  // an unpublished set, never while a publish, a submission or another pre-flight runs (it waits
+  // for them), never twice for one key: the keys that ran are kept in the extras slice
+  // (autoPreflightRuns), which outlives this view, so re-renders, a failed run and coming back to
+  // this page do not run it again and the relays' per-visitor limits are not spent. A set marked
+  // published whose pre-flight already passed is not checked again (autoPreflightDue).
+  const [autoPreflightRequest, setAutoPreflightRequest] = useState(null);
+  const localAutoRuns = useRef(null);
+  if (!autoPreflightRuns && !localAutoRuns.current) {
+    const keys = new Set();
+    localAutoRuns.current = { has: (key) => keys.has(key), add: (key) => { if (key) keys.add(key); } };
+  }
+  const autoRuns = autoPreflightRuns || localAutoRuns.current;
+  const autoKey = autoPreflightKey({ did: didWeb, vpJwt: shownVpJwt, location, published: publishedHere, request: autoPreflightRequest });
+  // Due until the effect below starts it: the button shows the checking spinner meanwhile, never
+  // 'ready' (or a stale 'blocked') for the frame between this render and the effect.
+  const autoDue = typeof runPreflight === 'function'
+    && autoPreflightDue({ autoKey, ran: autoRuns, preflight, did: didWeb, vpJwt: shownVpJwt });
+  useEffect(() => {
+    if (!autoDue) return;
+    if (isRunningPreflight || isSubmittingCH || isPublishing) return;
+    autoRuns.add(autoKey);
+    // The set is published now: its '#0' key counts as run too (a later visit to this page, with
+    // no in-app publish request, does not run it again).
+    autoRuns.add(publishedAutoKey({ did: didWeb, vpJwt: shownVpJwt, location }));
+    runPreflight();
+  }, [autoDue, autoKey, autoRuns, didWeb, shownVpJwt, location, isRunningPreflight, isSubmittingCH, isPublishing, runPreflight]);
+
+  const submitState = submitReadiness({
+    isSubmitting: isSubmittingCH,
+    isPublishing,
+    isCheckingPreflight: Boolean(isRunningPreflight),
+    autoPreflightDue: autoDue,
+    location,
+    clearingHouse: clearingHouses.find(ch => ch.id === selectedCH) ?? null,
+    did: didWeb,
+    vpJwt: shownVpJwt,
+    published: publishedHere,
+    preflight
+  });
+
+  // onPublished of both publish modals: marks the set published (gaiax), checks the hosted files
+  // again and, when the whole set went online and verified (publishCompleted: not after uploading
+  // only compliance.jwt), asks for the automatic pre-flight. A set newly marked published gets it
+  // through autoPreflightKey anyway; the request also covers a set published again. Its number is
+  // unique for the app session (publishRequests), so a request made after coming back to this page
+  // is never taken for one that already ran.
+  const handlePublished = (result) => {
+    markCredentialSetPublished?.(result);
+    if (location) checkHosting(location.baseUrl);
+    if (publishCompleted(result)) {
+      setAutoPreflightRequest({ setKey: setKeyOf(didWeb, shownVpJwt), n: ++publishRequests.n });
+    }
+  };
+
   // Submits exactly the presentation published at <baseUrl>verifiablePresentation.jwt, after checking
   // the whole published set, and only if it is the presentation shown here (if one is shown).
   // The Clearing House's answer is kept only if it is a compliance credential for this set.
   const submitPublishedPresentation = async () => {
     const currentCH = clearingHouses.find(ch => ch.id === selectedCH);
-    if (!currentCH || !location || location.legacy) return;
+    if (!currentCH || !location || location.legacy || !submitState.clickable) return;
     const submissionId = submissions.start();
     const isCurrent = () => submissions.isLatest(submissionId);
     setIsSubmittingCH(true);
@@ -529,7 +601,11 @@ export default function DidCredentialsView({ setCurrentView }) {
         clearingHouse: currentCH,
         log: addLog,
         // No presentation shown here: show the published set once it verifies, before it is sent.
-        onVerified: presentationVP?._jwt?.jwt ? undefined : () => loadPublishedCredentialSet(location.baseUrl)
+        // The pre-flight just reused checked this published set: its automatic run counts as done.
+        onVerified: presentationVP?._jwt?.jwt ? undefined : (published) => {
+          autoRuns.add(publishedAutoKey({ did: didWeb, vpJwt: published?.jwts?.verifiablePresentation ?? null, location }));
+          return loadPublishedCredentialSet(location.baseUrl);
+        }
       });
       const body = res.text.trim();
 
@@ -985,20 +1061,17 @@ export default function DidCredentialsView({ setCurrentView }) {
                 error={preflightError}
               />
             </div>
-            <button
-              type="button"
+            <SubmitPresentationButton
+              readiness={submitState}
               onClick={submitPublishedPresentation}
-              disabled={isSubmittingCH || !location || location.legacy}
-              className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
-              style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)', opacity: (isSubmittingCH || !location || location.legacy) ? 0.55 : 1 }}
+              style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)' }}
               title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
-            >
-              {isSubmittingCH ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCheck size={16} className="shrink-0" />}
-              <span>{isSubmittingCH ? 'Connecting to Clearing House...' : 'Submit the published presentation to a GXDCH for compliance checking'}</span>
-            </button>
+            />
             <p style={styles.hint}>
               First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
-              the VAT number to VIES; a result from the last 5 minutes is reused). Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
+              the VAT number to VIES; a result from the last 5 minutes is reused). They run on their own once the set is published or loaded from its URL
+              (the button shows a spinner meanwhile). The button is ready once the set is marked published or a pre-flight finds the published set;
+              only the published-set and same-presentation lines can hold it back, the others are information only. Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
               after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
             </p>
             {x509Cert && !x509Cert.isEvSsl && (
@@ -1276,7 +1349,8 @@ export default function DidCredentialsView({ setCurrentView }) {
           files={publishFiles}
           host={location?.domain}
           onClose={() => setShowPublish(false)}
-          onPublished={(result) => { markCredentialSetPublished?.(result); if (location) checkHosting(location.baseUrl); }}
+          onPublished={handlePublished}
+          onRunningChange={(running) => setPublishingWith(running ? 'ftp' : null)}
         />
       )}
       {uploaderPrompt && uploaderOn && (
@@ -1286,7 +1360,8 @@ export default function DidCredentialsView({ setCurrentView }) {
           location={location}
           reason={uploaderPrompt}
           onClose={() => setUploaderPrompt(null)}
-          onPublished={(result) => { markCredentialSetPublished?.(result); if (location) checkHosting(location.baseUrl); }}
+          onPublished={handlePublished}
+          onRunningChange={(running) => setPublishingWith(running ? 'uploader' : null)}
         />
       )}
     </div>
