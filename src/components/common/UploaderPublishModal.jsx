@@ -153,10 +153,10 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
       >
         <div className="max-sm:!px-4 max-sm:!py-3" style={styles.modalHeader}>
           <h3 id="uploader-modal-title" style={styles.modalTitle}>
-            <UploadCloud size={20} style={{ color: '#06b6d4' }} />
+            <UploadCloud size={18} style={{ color: 'var(--text-muted)' }} />
             Publish to {host || 'your domain'}?
           </h3>
-          {!running && <button type="button" className="max-lg:min-w-10" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
+          {!running && <button type="button" className="btn-ghost max-lg:min-w-10" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
         </div>
 
         <div className="max-lg:min-h-0 max-lg:flex-1 max-sm:!p-4" style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
@@ -173,23 +173,29 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
             )}
           </div>
 
-          <div style={styles.notice}>
-            <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>
-              Your certificate key signs a 5-minute authorisation naming {host || 'the host'} and every file{requests > 1 ? ' of each request' : ''} by its SHA-256.
-              The EMPOWER-X server checks it and hands the files to {host || 'the host'}&apos;s uploader, which saves them in that folder,
-              replacing files of the same name. No password is asked for, and the ZIP download stays available.
-            </span>
+          <div className="status-info" style={{ display: 'block' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+              <Lock size={14} style={{ flexShrink: 0, marginTop: 3 }} />
+              <span>No password is asked for, and the ZIP download stays available.</span>
+            </div>
+            <details className="details" style={{ marginTop: '0.4rem', marginLeft: '1.4rem' }}>
+              <summary>Details</summary>
+              <span>
+                Your certificate key signs a 5-minute authorisation naming {host || 'the host'} and every file{requests > 1 ? ' of each request' : ''} by its SHA-256.
+                The EMPOWER-X server checks it and hands the files to {host || 'the host'}&apos;s uploader, which saves them in that folder,
+                replacing files of the same name.
+              </span>
+            </details>
           </div>
 
           {logs.length > 0 && (
             <div style={styles.log} aria-live="polite">
               <div style={styles.logHeader}>
-                <span style={{ color: '#06b6d4', fontWeight: '700' }}>UPLOAD LOG</span>
+                <span style={{ color: 'var(--text)', fontWeight: 500, fontFamily: 'var(--font-sans)' }}>Upload log</span>
                 <span className="max-lg:!text-[0.75rem]" style={styles.logBadge}><ShieldCheck size={12} /> HTTPS, signed authorisation</span>
               </div>
               {logs.map((log, idx) => (
-                <div key={idx} style={{ ...styles.logLine, color: LOG_COLORS[log.type] || '#1e293b' }}>{log.text}</div>
+                <div key={idx} style={{ ...styles.logLine, color: LOG_COLORS[log.type] || 'var(--text-secondary)' }}>{log.text}</div>
               ))}
             </div>
           )}
@@ -198,12 +204,12 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
         <div className="max-sm:flex-wrap max-sm:!px-4 max-sm:!py-3" style={styles.modalFooter}>
           {missing && !running && <span className="max-sm:basis-full" style={styles.missing}>{missing}</span>}
           <button type="button" onClick={close} disabled={running} className={done || missing ? 'btn-primary' : 'btn-secondary'}
-            style={{ ...styles.footerBtn, opacity: running ? 0.5 : 1, cursor: running ? 'not-allowed' : 'pointer' }}>
+            style={{ cursor: running ? 'not-allowed' : 'pointer' }}>
             {done || logs.length > 0 ? 'Close' : 'Not now'}
           </button>
           {!done && !missing && (
             <button type="button" onClick={run} disabled={running} className="btn-primary"
-              style={{ ...styles.footerBtn, opacity: running ? 0.5 : 1, cursor: running ? 'not-allowed' : 'pointer' }}>
+              style={{ cursor: running ? 'not-allowed' : 'pointer' }}>
               {running ? 'Publishing…' : logs.length > 0 ? 'Try again' : 'Publish'}
             </button>
           )}
@@ -213,46 +219,41 @@ export default function UploaderPublishModal({ open = true, onClose, files, loca
   );
 }
 
-const LOG_COLORS = { error: '#be123b', success: '#047857', info: '#0891b2' };
+const LOG_COLORS = { error: 'var(--danger-text)', success: 'var(--success-text)', info: 'var(--text-secondary)' };
 
 // PublishModal's styles (his modal), without the form.
 const styles = {
   modalOverlay: {
-    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001
+    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1001
   },
   modalContent: {
-    backgroundColor: 'hsl(var(--bg-card))', border: '1px solid var(--border-color)', borderRadius: '16px',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(139, 92, 246, 0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden'
+    backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+    boxShadow: 'var(--shadow-md)', display: 'flex', flexDirection: 'column', overflow: 'hidden'
   },
   modalHeader: {
-    padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+    padding: '1rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
   },
   modalTitle: {
-    fontSize: '1.15rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', display: 'flex', alignItems: 'center',
-    gap: '0.5rem', fontFamily: 'var(--font-display)', margin: 0
+    fontSize: '16px', fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center',
+    gap: '0.5rem', margin: 0
   },
-  modalCloseBtn: { background: 'none', border: 'none', color: 'hsl(var(--color-text-muted))', fontSize: '1.5rem', cursor: 'pointer', padding: 0, lineHeight: 1 },
+  modalCloseBtn: { color: 'var(--text-muted)', fontSize: '1.4rem', padding: '0 0.45rem', lineHeight: 1 },
   modalBody: { display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto', textAlign: 'left' },
   modalFooter: {
-    padding: '1rem 1.5rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-    gap: '0.75rem', backgroundColor: 'var(--bg-card-subtle)'
+    padding: '0.85rem 1.5rem', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+    gap: '0.5rem', backgroundColor: 'var(--surface-subtle)'
   },
-  lead: { margin: 0, fontSize: '0.88rem', lineHeight: 1.5, color: 'hsl(var(--color-text-secondary))' },
-  files: { display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-all' },
-  muted: { color: 'hsl(var(--color-text-muted))' },
-  notice: {
-    display: 'flex', gap: '0.5rem', fontSize: '0.78rem', lineHeight: 1.5, padding: '0.75rem 0.9rem', borderRadius: '10px',
-    background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.25)', color: 'hsl(var(--color-text-secondary))'
-  },
+  lead: { margin: 0, fontSize: '14px', lineHeight: 1.5, color: 'var(--text-secondary)' },
+  files: { display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', wordBreak: 'break-all' },
+  muted: { color: 'var(--text-muted)' },
   log: {
-    fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#1e293b', backgroundColor: '#ffffff', maxHeight: '320px', overflowY: 'auto',
-    display: 'flex', flexDirection: 'column', gap: '0.45rem', textAlign: 'left', lineHeight: '1.4', padding: '0.75rem',
-    border: '1px solid var(--border-color)', borderRadius: '10px'
+    fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-secondary)', backgroundColor: 'var(--surface-subtle)', maxHeight: '320px', overflowY: 'auto',
+    display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'left', lineHeight: '1.45', padding: '0.75rem',
+    border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)'
   },
-  logHeader: { display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' },
-  logBadge: { color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' },
-  logLine: { wordBreak: 'break-all', fontWeight: '600' },
-  missing: { marginRight: 'auto', fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' },
-  footerBtn: { padding: '0.6rem 1.5rem', fontSize: '0.85rem', fontWeight: '700' }
+  logHeader: { display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '0.25rem', fontSize: '13px' },
+  logBadge: { color: 'var(--text-muted)', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' },
+  logLine: { wordBreak: 'break-all' },
+  missing: { marginRight: 'auto', fontSize: '13px', color: 'var(--text-muted)' }
 };

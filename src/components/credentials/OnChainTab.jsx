@@ -74,7 +74,7 @@ export default function OnChainTab({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div style={styles.card}>
-        <h4 style={styles.h4}><Blocks size={16} style={{ color: '#8b5cf6' }} /> Register a published credential on Gnosis Chain</h4>
+        <h4 style={styles.h4}>Register a published credential on Gnosis Chain</h4>
         <label style={styles.label} htmlFor="onchain-jwt">Credential (published JWT)</label>
         <select id="onchain-jwt" className="form-select" value={selected} onChange={(e) => { setSelected(e.target.value); setCid(''); }}>
           <option value="">Select a published credential…</option>
@@ -85,7 +85,7 @@ export default function OnChainTab({
         <div style={styles.field}>
           <span style={styles.label}>hashKey (0x + SHA-256 of the exact JWT bytes)</span>
           <code style={styles.mono}>{hashKey || '—'}</code>
-          {already && <span style={{ ...styles.hint, color: '#047857' }}>Already registered by this wallet.</span>}
+          {already && <span className="text-ok" style={{ fontSize: '13px' }}>Already registered by this wallet.</span>}
         </div>
 
         <div style={styles.field}>
@@ -97,17 +97,17 @@ export default function OnChainTab({
               value={cid}
               onChange={(e) => setCid(e.target.value)}
               placeholder="a CID you pinned yourself, or https://<domain>/.well-known/danube/<org>/<folder>/<file>"
-              style={{ flex: 1, minWidth: '240px', fontFamily: 'var(--font-mono)', fontSize: '0.76rem' }}
+              style={{ flex: 1, minWidth: '200px', fontFamily: 'var(--font-mono)', fontSize: '12px' }}
             />
             {cred?.url && (
-              <button type="button" className="btn-secondary" onClick={() => setCid(cred.url)} style={styles.smallBtn}>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => setCid(cred.url)}>
                 <Link2 size={12} />
                 <span>Use the published URL</span>
               </button>
             )}
           </div>
           {cidText !== '' && !cidOk && (
-            <span style={{ ...styles.hint, color: '#b91c1c' }}>Not a CID (Qm… or b…) nor an https URL in /.well-known/danube/&lt;org&gt;/&lt;folder&gt;/ of your own domain{ownOrigins.length ? ` (${ownOrigins.join(', ')})` : ''} (at most {CAPS.cidBytes} bytes).</span>
+            <span className="text-err" style={{ fontSize: '13px' }}>Not a CID (Qm… or b…) nor an https URL in /.well-known/danube/&lt;org&gt;/&lt;folder&gt;/ of your own domain{ownOrigins.length ? ` (${ownOrigins.join(', ')})` : ''} (at most {CAPS.cidBytes} bytes).</span>
           )}
         </div>
 
@@ -128,27 +128,27 @@ export default function OnChainTab({
           className="btn-primary"
           disabled={!canRegister}
           onClick={() => onRegister?.({ hashKey, cid: cidText, encryption, fileName: cred.fileName })}
-          style={{ ...styles.registerBtn, opacity: canRegister ? 1 : 0.55, cursor: canRegister ? 'pointer' : 'not-allowed' }}
+          style={{ alignSelf: 'flex-start', cursor: canRegister ? 'pointer' : 'not-allowed' }}
         >
           {pending === 'register' ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Blocks size={14} />}
           <span>{pending === 'register' ? 'Confirm in your wallet...' : 'Register on Gnosis Chain'}</span>
         </button>
         {!walletAddress && <span style={styles.hint}>Connect a wallet to register.</span>}
         {txHash && <span style={styles.hint}>Transaction: <ExplorerLink chainId={chainId} tx={txHash} /></span>}
-        {error && <div style={styles.error}>{error}</div>}
+        {error && <div className="status-err">{error}</div>}
       </div>
 
       <div style={styles.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
           <h4 style={styles.h4}>Registered by this wallet</h4>
           {onRefresh && (
-            <button type="button" className="btn-secondary" onClick={onRefresh} disabled={isLoadingList} style={styles.smallBtn}>
+            <button type="button" className="btn-secondary btn-sm" onClick={onRefresh} disabled={isLoadingList}>
               <RefreshCw size={12} style={isLoadingList ? { animation: 'spin 1s linear infinite' } : undefined} />
               <span>Refresh</span>
             </button>
           )}
         </div>
-        {listError && <div style={styles.error}>{listError}</div>}
+        {listError && <div className="status-err">{listError}</div>}
         {registered === null && !listError && <span style={styles.hint}>{isLoadingList ? 'Reading the contract events...' : 'Not read yet.'}</span>}
         {registered?.length === 0 && <span style={styles.hint}>No credential registered by this wallet.</span>}
         {registered?.length > 0 && (
@@ -158,13 +158,13 @@ export default function OnChainTab({
               return (
                 <li key={r.hashKey} className="max-sm:flex-wrap" style={styles.row}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem', minWidth: 0 }}>
-                    <strong style={{ fontSize: '0.78rem' }}>{match ? match.fileName : 'Unknown credential (not in the published set)'}</strong>
+                    <strong style={{ fontSize: '13px', fontWeight: 500 }}>{match ? match.fileName : 'Unknown credential (not in the published set)'}</strong>
                     <code style={styles.mono}>{r.hashKey}</code>
                     <span className="max-lg:[overflow-wrap:anywhere]" style={styles.hint}>{r.ipfsCID} · {ENCRYPTION[r.encryption] ?? r.encryption}{r.blockNumber ? ` · block ${r.blockNumber}` : ''}</span>
                     {r.transactionHash && <span style={styles.hint}><ExplorerLink chainId={chainId} tx={r.transactionHash} /></span>}
                   </div>
                   {onDelete && (
-                    <button type="button" className="btn-secondary" onClick={() => onDelete(r.hashKey)} disabled={Boolean(pending) || !walletAddress} title="Delete this record (a new transaction; the old one stays in the chain's history)" style={styles.smallBtn}>
+                    <button type="button" onClick={() => onDelete(r.hashKey)} disabled={Boolean(pending) || !walletAddress} title="Delete this record (a new transaction; the old one stays in the chain's history)" className="btn-ghost btn-sm">
                       {pending === r.hashKey ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <Trash2 size={12} />}
                       <span>Delete</span>
                     </button>
@@ -180,15 +180,12 @@ export default function OnChainTab({
 }
 
 const styles = {
-  card: { border: '1px solid var(--border-color)', borderRadius: '10px', padding: '1rem', backgroundColor: 'var(--bg-card-subtle)', display: 'flex', flexDirection: 'column', gap: '0.6rem' },
-  h4: { margin: 0, fontSize: '0.92rem', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '0.4rem' },
-  label: { fontSize: '0.74rem', fontWeight: '600', color: 'hsl(var(--color-text-secondary))' },
+  card: { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' },
+  h4: { margin: 0, fontSize: '14px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' },
+  label: { fontSize: '13px', fontWeight: 500, color: 'var(--text)' },
   field: { display: 'flex', flexDirection: 'column', gap: '0.25rem' },
-  mono: { fontFamily: 'var(--font-mono)', fontSize: '0.72rem', wordBreak: 'break-all', color: '#0284c7' },
-  hint: { fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))' },
-  tick: { display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', cursor: 'pointer' },
-  registerBtn: { alignSelf: 'flex-start', padding: '0.5rem 1.1rem', fontSize: '0.82rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' },
-  smallBtn: { padding: '0.3rem 0.7rem', fontSize: '0.74rem', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' },
-  error: { fontSize: '0.76rem', color: '#b91c1c', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', padding: '0.5rem 0.7rem' },
-  row: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', padding: '0.6rem', borderRadius: '8px', border: '1px solid var(--border-color)' }
+  mono: { fontFamily: 'var(--font-mono)', fontSize: '12px', wordBreak: 'break-all', color: 'var(--text-secondary)' },
+  hint: { fontSize: '13px', color: 'var(--text-muted)' },
+  tick: { display: 'flex', gap: '0.5rem', alignItems: 'flex-start', fontSize: '13px', color: 'var(--text-secondary)', cursor: 'pointer' },
+  row: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', padding: '0.6rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)' }
 };

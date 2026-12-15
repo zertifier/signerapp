@@ -42,28 +42,28 @@ export default function Web3Tab({
         <button type="button" role="tab" aria-selected={activeTab === 'web3'} onClick={() => onTabChange?.('web3')} style={styles.tab(activeTab === 'web3')}>
           <Wallet size={14} />
           <span>Web3 (did:pkh)</span>
-          {signedCount > 0 && <span style={styles.count}>{signedCount}</span>}
+          {signedCount > 0 && <span className="pill" style={{ padding: '0 0.4rem' }}>{signedCount}</span>}
         </button>
       </div>
 
       {activeTab === 'x509' ? children : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div style={styles.note}>
-            <strong>Web3 signed — not Gaia-X compliance material.</strong>{' '}
+          <div className="status-info" style={{ display: 'block' }}>
+            <strong style={{ fontWeight: 600, color: 'var(--text)' }}>Web3 signed — not Gaia-X compliance material.</strong>{' '}
             These are copies of your LegalPerson, Terms and presentation issued by your wallet&apos;s did:pkh
-            {walletAddress ? <> (<code style={{ wordBreak: 'break-all' }}>did:pkh:eip155:100:{walletAddress}</code>)</> : null}, each with an EIP-712 signature
+            {walletAddress ? <> (<code className="mono-id">did:pkh:eip155:100:{walletAddress}</code>)</> : null}, each with an EIP-712 signature
             (EthereumEip712Signature2021) over its id, its SHA-256 and the issuer. They are not published in /.well-known/danube/, not sent to a Clearing House
             and not part of the publish flow{zipHasWeb3 ? '; the ZIP keeps them apart under web3/' : ''}.
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-cyan" onClick={onSign} disabled={!canSign} style={{ ...styles.signBtn, opacity: canSign ? 1 : 0.55, cursor: canSign ? 'pointer' : 'not-allowed' }}>
-              {isSigning ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Wallet size={14} />}
+            <button type="button" className="btn-secondary" onClick={onSign} disabled={!canSign} style={{ cursor: canSign ? 'pointer' : 'not-allowed' }}>
+              {isSigning ? <RefreshCw size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <Wallet size={14} style={{ color: 'var(--text-muted)' }} />}
               <span>{isSigning ? 'Waiting for your wallet...' : 'Sign web3 variants with my wallet'}</span>
             </button>
-            {!walletAddress && <span style={styles.hint}>Connect a wallet to sign the did:pkh variants.</span>}
-            {walletAddress && !hasSignedSet && <span style={styles.hint}>Sign the Gaia-X credential set first: the variants are made from it.</span>}
+            {!walletAddress && <span className="hint">Connect a wallet to sign the did:pkh variants.</span>}
+            {walletAddress && !hasSignedSet && <span className="hint">Sign the Gaia-X credential set first: the variants are made from it.</span>}
           </div>
-          {signError && <div style={styles.error}>{signError}</div>}
+          {signError && <div className="status-err">{signError}</div>}
 
           {signedCount === 0 ? (
             <div style={styles.empty}>No web3 variant signed yet.</div>
@@ -94,19 +94,11 @@ export default function Web3Tab({
 }
 
 const styles = {
-  tabs: { display: 'flex', gap: '0.4rem', borderBottom: '1px solid var(--border-color)', marginBottom: '1rem' },
+  tabs: { display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--border)', marginBottom: '1rem', flexWrap: 'wrap' },
   tab: (active) => ({
-    display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.55rem 0.95rem', background: 'none', border: 'none',
-    borderBottom: active ? '2px solid #06b6d4' : '2px solid transparent', color: active ? '#06b6d4' : 'hsl(var(--color-text-secondary))',
-    fontWeight: '700', fontSize: '0.82rem', cursor: 'pointer'
+    display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.8rem', background: 'none', border: 'none',
+    borderBottom: active ? '2px solid var(--accent)' : '2px solid transparent', color: active ? 'var(--text)' : 'var(--text-muted)',
+    fontWeight: 500, fontSize: '14px', cursor: 'pointer', marginBottom: '-1px'
   }),
-  count: { fontSize: '0.65rem', fontWeight: '800', padding: '0 0.4rem', borderRadius: '999px', background: 'rgba(6, 182, 212, 0.15)', color: '#0284c7' },
-  note: {
-    fontSize: '0.78rem', lineHeight: '1.45', color: 'hsl(var(--color-text-secondary))', backgroundColor: 'rgba(6, 182, 212, 0.06)',
-    border: '1px solid rgba(6, 182, 212, 0.25)', borderRadius: '10px', padding: '0.75rem 0.9rem'
-  },
-  signBtn: { padding: '0.5rem 1rem', fontSize: '0.82rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' },
-  hint: { fontSize: '0.76rem', color: 'hsl(var(--color-text-muted))' },
-  error: { fontSize: '0.78rem', color: '#b91c1c', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '0.6rem 0.8rem' },
-  empty: { fontSize: '0.8rem', color: 'hsl(var(--color-text-muted))', padding: '1.25rem', border: '1px dashed var(--border-color)', borderRadius: '10px', textAlign: 'center' }
+  empty: { fontSize: '13px', color: 'var(--text-muted)', padding: '1.25rem', border: '1px dashed var(--border)', borderRadius: 'var(--radius-sm)', textAlign: 'center' }
 };

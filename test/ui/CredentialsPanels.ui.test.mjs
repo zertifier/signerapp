@@ -44,9 +44,9 @@ test('C5 DomainSelector: his banner, the certificate domains, his folder selecto
     pem: { stored: false, state: 'ready', onSave() {} }
   }));
   const text = textOf(html);
-  has(text, ['Credential Set to Publish (domain of your certificate)', 'did:web:acme.example:.well-known:danube:acme:main',
-    'https://acme.example/.well-known/danube/acme/main/did.json', 'Save fullchain.pem & DID to Blockchain',
-    'Credential #0 (main · default)', 'Credential #1', 'Credential #100', '✏️ Custom (custom name...)']);
+  has(text, ['Credential set to publish (domain of your certificate)', 'did:web:acme.example:.well-known:danube:acme:main',
+    'https://acme.example/.well-known/danube/acme/main/did.json', 'Save fullchain.pem and DID on-chain',
+    'Credential #0 (main · default)', 'Credential #1', 'Credential #100', 'Custom (custom name...)']);
   // The domain select names only the domain (a URL in it was cut); the full did.json URL is in the box below.
   assert.match(html, /<option value="www.acme.example">www.acme.example<\/option>/);
   assert.doesNotMatch(html, /<option[^>]*>[^<]*https:\/\//);
@@ -166,7 +166,7 @@ test('C7 HostedFilesRow: pills of the set with n/m live and Check hosting; rate-
     onCheck() {}
   }));
   const text = textOf(html);
-  has(text, ['Hosted Files', '1/3 live', 'Check hosting', 'rate limited', 'says nothing about whether it is published']);
+  has(text, ['Hosted files', '1/3 live', 'Check hosting', 'rate limited', 'says nothing about whether it is published']);
   assert.match(html, /href="https:\/\/acme.example\/.well-known\/danube\/acme\/main\/cert.pem"/);
 });
 
@@ -174,7 +174,7 @@ test('C7 HostedFilesRow: pills of the set with n/m live and Check hosting; rate-
 
 test('C8 TermsDetails: awaiting acceptance until accepted; the stated hash and the real signature of termsAndConditions.jwt', () => {
   const T = C('TermsDetails');
-  has(textOf(render(h(T, { termsHash: 'ab'.repeat(32) }))), ['Gaia-X Terms & Conditions', 'Awaiting your acceptance', 'Gaia-X Terms Hash & Cryptographic Details']);
+  has(textOf(render(h(T, { termsHash: 'ab'.repeat(32) }))), ['Gaia-X Terms & Conditions', 'Awaiting your acceptance', 'Terms hash and signature details']);
   const { jwt } = makeJwt({ credentialSubject: { gaiaxTermsAndConditions: 'ab'.repeat(32) } }, { curve: 'P-384', alg: 'ES384', hash: 'sha384' });
   const text = textOf(render(h(T, { termsHash: 'ab'.repeat(32), termsAccepted: true, tcJwt: jwt })));
   assert.match(text, /Stated in termsAndConditions.jwt, signed with your certificate's ECDSA P-384 key/);
@@ -186,10 +186,10 @@ test('C8 TermsDetails: awaiting acceptance until accepted; the stated hash and t
 test('C9 NotaryCard / ClearingHouseCard: his titles; health is "Not checked" until op=health answered, never a fixed "Active"', () => {
   const actors = [{ id: 'n1', name: 'Notary One', endpoint: 'https://notary.example/api', did: 'did:web:notary.example' }];
   const notary = textOf(render(h(C('NotaryCard'), { notaries: actors, selectedNotary: 'n1', onCheckHealth() {}, onInspect() {} })));
-  has(notary, ['Gaia-X Registration Notary Service', 'Notary One', 'Not checked', 'Check status']);
+  has(notary, ['Registration notary', 'Notary One', 'Not checked', 'Check status']);
   assert.doesNotMatch(notary, /\bActive\b|Production/);
   const ch = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: actors, selectedCH: 'n1', health: { n1: { ok: false, status: 503 } } })));
-  has(ch, ['Select Gaia-X Clearing House', 'Unreachable · HTTP 503']);
+  has(ch, ['Gaia-X Clearing House', 'Unreachable · HTTP 503']);
 });
 
 // ---------------------------------------------------------------- Danube v3 / GXDCH v2 (Loire), 2026-12-15
@@ -208,7 +208,7 @@ test('ClearingHouseCard: two groups (Danube v3 dispatchers recommended, then GXD
     { label: 'GXDCH v2 (Loire)', options: ['ch-c'] }
   ]);
   const text = textOf(html);
-  has(text, ['Select Gaia-X Clearing House', 'Dispatcher A (default, tested)', 'Dispatcher B (untested)', 'Engine C', 'Danube v3 · Compliance Dispatcher',
+  has(text, ['Gaia-X Clearing House', 'Dispatcher A (default, tested)', 'Dispatcher B (untested)', 'Engine C', 'Danube v3 · Compliance Dispatcher',
     "returns that engine's credential unchanged"]);
   assert.doesNotMatch(text, /v3 Dispatcher & v2|Danube v3 \/ v2|v3 \+ v2/);
   const v2 = textOf(render(h(C('ClearingHouseCard'), { clearingHouses: DISPATCHERS_AND_V2, selectedCH: 'ch-c' })));
@@ -242,18 +242,18 @@ test('ComplianceLogModal: the header names the real route; "Gaia-X Danube v3 val
   const logs = [{ type: 'success', text: 'compliance.jwt received' }];
   const danube = render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[0], assessment: assessmentOf('danube-v3') }));
   const dText = textOf(danube);
-  has(dText, ['GAIA-X COMPLIANCE LOGS · Danube v3 · Compliance Dispatcher', 'Dispatcher A', 'Gaia-X Danube v3 validated',
+  has(dText, ['Gaia-X compliance logs · Danube v3 · Compliance Dispatcher', 'Dispatcher A', 'Gaia-X Danube v3 validated',
     '1. Sent to a Danube v3 Compliance Dispatcher, which answered 201: met', 'Dispatcher A answered HTTP 201.',
     '2. gx:ParticipantComplianceCredential, engine >= 2.16.0, rules CD4.0.0: met', 'engine 2.16.0, rules CD4.0.0',
     '3. Basic Functions v3 compliance-verification valid with 0 errors: met', 'Signer is an accredited Gaia-X compliance engine: met',
     'did:web:a.example:compliance:v2', '4. Not from a /v2 endpoint: met',
     'Node One · Basic Functions 1.5.0', 'Node Two · Basic Functions 1.4.0', 'Missing credential id or gx:digestSRI', 'The node runs Basic Functions < 1.5.0',
     'signed by the accredited engine it forwarded to']);
-  assert.match(danube, /data-release-badge="" style="[^"]*">Gaia-X Danube v3 validated</);
+  assert.match(danube, /data-release-badge=""[^>]*>Gaia-X Danube v3 validated</);
   assert.doesNotMatch(dText, /Danube v3 \/ v2/);
 
   const loire = textOf(render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[2], assessment: assessmentOf('loire-v2') })));
-  has(loire, ['GAIA-X COMPLIANCE LOGS · GXDCH v2 (Loire)', 'GXDCH v2 (Loire) compliance', '4. Not from a /v2 endpoint: not met']);
+  has(loire, ['Gaia-X compliance logs · GXDCH v2 (Loire)', 'GXDCH v2 (Loire) compliance', '4. Not from a /v2 endpoint: not met']);
   assert.doesNotMatch(loire, /Danube v3 validated/);
 
   const unknown = textOf(render(h(M, { logs, issued: true, clearingHouse: DISPATCHERS_AND_V2[0], assessment: assessmentOf('unknown', { checks: [{ id: 'basic-functions', name: 'bf', ok: null, detail: 'The Basic Functions nodes could not be asked (relay down).' }] }) })));
@@ -308,7 +308,7 @@ test('C11/F4 CredentialCard: Info, Template, Verify, View and Download give the 
     idKey: 'lp', name: 'LegalPerson Verifiable Credential', title: 'ACME SL', issuerText: 'Issued by did:web:acme.example:.well-known:danube:acme:main',
     jwt, fileName: 'legalPerson.jwt', onInfo() {}, onTemplate() {}, onVerify() {}, onView() {}
   }));
-  has(textOf(html), ['LegalPerson Verifiable Credential', 'ES256 Signed']);
+  has(textOf(html), ['LegalPerson Verifiable Credential', 'ES256 signed']);
   for (const label of ['Credential information', 'Credential template', 'Verify Credential', 'View Credential', 'Download Credential']) {
     assert.ok(html.includes(`aria-label="${label}"`), label);
   }
@@ -345,7 +345,7 @@ test('C13 JwtViewer: his three parts, Copiar Header/Payload/JWT and Download .jw
   const { jwt } = makeJwt({ type: ['VerifiablePresentation'], verifiableCredential: [{ '@context': 'https://www.w3.org/ns/credentials/v2', type: 'EnvelopedVerifiableCredential', id: `data:application/vc+jwt,${inner}` }] });
   const html = render(h(C('JwtViewer'), { title: 'Verifiable Presentation', jwt, fileName: 'verifiablePresentation.jwt', hostedUrl: 'https://acme.example/.well-known/danube/acme/main/verifiablePresentation.jwt' }));
   const text = textOf(html);
-  has(text, ['Format VC-JWT (3 parts: Capçalera • Payload • Signatura)', 'PART 1', 'PART 2', 'PART 3', 'Copiar Header', 'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Enveloped credentials (1)', 'gx:LegalPerson', `Token JWT Compacte (${jwt.length} caràcters)`]);
+  has(text, ['Format VC-JWT (3 parts: Capçalera • Payload • Signatura)', 'Part 1', 'Part 2', 'Part 3', 'Copiar Header', 'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Enveloped credentials (1)', 'gx:LegalPerson', `Token JWT Compacte (${jwt.length} caràcters)`]);
   assert.equal(decodeURIComponent(hrefs(html)[0].replace('data:application/jwt;charset=utf-8,', '')), jwt);
 });
 
@@ -396,7 +396,7 @@ test('C14 VerificationReport (web3): ecrecover of the EIP-712 signature against 
 test('C15 CryptoLabModal: his steps and buttons; it signs with its own throwaway key, never the certificate key', () => {
   const text = textOf(render(h(C('CryptoLabModal'), { officialTermsHash: 'ab'.repeat(32) })));
   has(text, ['Cryptographic Signatures & Integrity Lab', 'Digital Fingerprint (SHA-256 Hashing)', 'Restore Official', 'The Digital Signature', 'Integrity & Authenticity Verification', 'Close Lab', 'own throwaway key', 'never uses your certificate key']);
-  assert.match(text, /VERIFICATION: WAITING FOR THE LAB KEY/, 'no verdict before the lab key exists');
+  assert.match(text, /Verification: waiting for the lab key/, 'no verdict before the lab key exists');
 });
 
 // ---------------------------------------------------------------- C17 hosting guide, toolbar
@@ -409,9 +409,9 @@ test('C17 HostingGuide: his five sections for the /.well-known/ layout, Download
   assert.doesNotMatch(text, /docs\/danube/);
 });
 
-test('CredentialsToolbar: Signed Gaia-X Credentials, n/5 Ready, Download (.zip), Where to host did.json?', () => {
+test('CredentialsToolbar: Signed credentials, n/5 ready, Download (.zip), Where to host did.json?', () => {
   const text = textOf(render(h(C('CredentialsToolbar'), { signed: true, readyCount: 4, onDownloadZip() {}, onHostingGuide() {}, onClear() {} })));
-  has(text, ['Signed Gaia-X Credentials', '4/5 Ready', 'Download (.zip)', 'Where to host did.json?']);
+  has(text, ['Signed credentials', '4/5 ready', 'Download (.zip)', 'Where to host did.json?']);
 });
 
 // ---------------------------------------------------------------- C20 compliance logs (F2)
@@ -419,7 +419,7 @@ test('CredentialsToolbar: Signed Gaia-X Credentials, n/5 Ready, Download (.zip),
 test('C20 ComplianceLogModal: real lines only; success banner only when a compliance credential was issued', () => {
   const M = C('ComplianceLogModal');
   const failed = textOf(render(h(M, { logs: [{ type: 'info', text: '[HTTP] POST https://x.example/vp.jwt (application/vp+jwt) to CH One: https://ch.example/' }, { type: 'error', text: 'HTTP 409 from the Clearing House' }], chName: 'CH One' })));
-  has(failed, ['GAIA-X COMPLIANCE ENGINE', 'GAIA-X COMPLIANCE LOGS', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
+  has(failed, ['Gaia-X compliance engine', 'Gaia-X compliance logs', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
   assert.doesNotMatch(failed, /Danube v3 \/ v2/);
   assert.doesNotMatch(failed, /Conformant|Approved/);
   assert.match(textOf(render(h(M, { logs: [], issued: false }))), /No compliance credential was issued/);
@@ -430,11 +430,11 @@ test('C20 ComplianceLogModal: real lines only; success banner only when a compli
   assert.match(textOf(render(h(M, { logs: [{ type: 'success', text: 'compliance.jwt received' }], issued: true }))), /Compliance credential issued/);
   assert.match(textOf(render(h(M, { logs: [], isSubmitting: true }))), /Verifying\.\.\./);
   const card = C('ComplianceCardPlaceholder');
-  has(textOf(render(h(card, { orgName: 'ACME', error: { status: 409, detail: 'x' }, onViewLogs() {} }))), ['GXDCH Failed', 'View Logs', 'HTTP 409']);
-  has(textOf(render(h(card, { orgName: 'ACME' }))), ['Not Generated']);
+  has(textOf(render(h(card, { orgName: 'ACME', error: { status: 409, detail: 'x' }, onViewLogs() {} }))), ['GXDCH Failed', 'View logs', 'HTTP 409']);
+  has(textOf(render(h(card, { orgName: 'ACME' }))), ['Not generated']);
   // Stopped before the POST: the card says so and does not call it a Clearing House failure.
   const notSentCard = textOf(render(h(card, { orgName: 'ACME', error: { notSent: true, detail: 'Nothing was sent', chName: 'CH One' }, onViewLogs() {} })));
-  has(notSentCard, ['Not sent', 'Not Submitted', 'Clearing House (not asked): CH One', 'View Logs']);
+  has(notSentCard, ['Not sent', 'Not submitted', 'Clearing House (not asked): CH One', 'View logs']);
   assert.doesNotMatch(notSentCard, /No answer|GXDCH Failed/);
   has(textOf(render(h(card, { orgName: 'ACME', error: { status: 0, detail: 'timeout', chName: 'CH One' } }))), ['No answer', 'GXDCH Failed', 'Clearing House: CH One']);
 });

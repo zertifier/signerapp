@@ -16,8 +16,8 @@ test('SOON: Service Offering, Data Spaces and every space page are refused as vi
 
 test('SOON: the sidebar marks SERVICE OFFERING and DATA SPACES soon, disabled, with no sub-items', () => {
   const s = src('components/Sidebar.jsx');
-  assert.match(s, /id: 'service',\s+label: 'SERVICE OFFERING',\s+icon: Briefcase, soon: true/);
-  assert.match(s, /id: 'adhesion',\s+label: 'DATA SPACES',\s+icon: FileSignature, soon: true/);
+  assert.match(s, /id: 'service',\s+label: 'Service offering',\s+icon: Briefcase, soon: true/);
+  assert.match(s, /id: 'adhesion',\s+label: 'Data spaces',\s+icon: FileSignature, soon: true/);
   const soonBlock = s.slice(s.indexOf('if (item.soon)'), s.indexOf('const isActive'));
   assert.match(soonBlock, /\bdisabled\b/);
   assert.match(soonBlock, />SOON</);

@@ -52,7 +52,7 @@ test('wrong chain with a browser wallet: his mismatch banner (title, text, butto
   assert.match(text, /Wrong network: chain 100 required/);
   assert.match(text, /This page needs Gnosis Chain Mainnet ?, but your wallet is connected to Chain ID 1 ?\./);
   assert.match(html, /<button[^>]*type="button"[^>]*>.*Switch to Gnosis<\/span><\/button>/);
-  assert.match(html, /border-left:4px solid #ef4444/);
+  assert.match(html, /<div class="status-err[^"]*" role="status"/, 'the status box');
   assert.doesNotMatch(text, /Switch the network in your wallet/);
   // His layout only: no pill inside the banner, one live region, no added icon.
   assert.equal(html.match(/role="status"/g).length, 1);
@@ -99,20 +99,19 @@ test('chain id compared strictly: the string "100" is not chain 100', () => {
 test('ChainBadge: his pill, green dot and the app network always; only the border turns red on a mismatch', () => {
   const okHtml = renderWithApp(h(ChainBadge, { requiredChainId: 100 }), ctx({ chainId: 100 }));
   assert.equal(textOf(okHtml), 'Gnosis Chain Mainnet');
-  assert.match(okHtml, /background-color:#10b981/);
-  // His theme-aware pillBg / pillBorder / text colour (light theme by default).
-  assert.match(okHtml, /border-color:#ced4da/);
-  assert.match(okHtml, /background-color:#f1f3f5/);
+  assert.match(okHtml, /class="dot dot-ok"/);
+  // Theme-aware neutrals through the tokens (light and dark).
+  assert.match(okHtml, /border-color:var\(--border\)/);
+  assert.match(okHtml, /background-color:var\(--surface-subtle\)/);
   assert.match(okHtml, /border-radius:9999px/);
   const dark = renderWithApp(h(ChainBadge, { requiredChainId: 100 }), ctx({ chainId: 100, theme: 'dark' }));
-  assert.match(dark, /border-color:rgba\(255, 255, 255, 0.15\)/);
-  assert.match(dark, /background-color:rgba\(255, 255, 255, 0.08\)/);
-  assert.match(dark, /color:#ffffff/);
+  assert.match(dark, /border-color:var\(--border\)/);
+  assert.match(dark, /color:var\(--text\)/);
   const bad = renderWithApp(h(ChainBadge, { requiredChainId: 100 }), ctx({ chainId: 1 }));
   assert.equal(textOf(bad), 'Gnosis Chain Mainnet');
-  assert.match(bad, /border-color:#ef4444/);
-  assert.match(bad, /background-color:#10b981/);
-  assert.doesNotMatch(bad, /background-color:#ef4444/);
+  assert.match(bad, /border-color:var\(--danger-border\)/);
+  assert.match(bad, /class="dot dot-ok"/, 'the dot stays green');
+  assert.doesNotMatch(bad, /dot-err/);
   assert.match(bad, /title="Your wallet is on Chain ID 1; Gnosis Chain Mainnet is required"/);
 });
 

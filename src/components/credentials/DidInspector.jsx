@@ -82,55 +82,55 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
         {/* Modal Header */}
         <div style={styles.header}>
           <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={styles.iconBox}><Key style={{ color: '#06b6d4' }} size={20} /></div>
+            <Key style={{ color: 'var(--text-muted)', flexShrink: 0 }} size={18} />
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>{actor.name}</h3>
-                <span className="badge badge-cyan" style={{ fontSize: '0.65rem' }}>{actor.isNotary ? 'Gaia-X LRN Notary' : 'Gaia-X Clearing House'}</span>
+                <h3 style={{ fontSize: '16px', fontWeight: 600, margin: 0, color: 'var(--text)' }}>{actor.name}</h3>
+                <span className="pill">{actor.isNotary ? 'Gaia-X LRN Notary' : 'Gaia-X Clearing House'}</span>
               </div>
-              <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>
                 {[actor.legalName, actor.region, actor.vatId ? `VAT: ${actor.vatId}` : null, actor.did].filter(Boolean).join(' • ')}
               </span>
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" style={styles.iconClose}><XCircle size={20} /></button>
+          <button type="button" className="btn-ghost" onClick={onClose} aria-label="Close" style={styles.iconClose}><XCircle size={18} /></button>
         </div>
 
         {/* Modal Body: Loading, Error/Not Found, or Success with did.json */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           {result.loading && (
             <div style={styles.loading}>
-              <RefreshCw size={26} style={{ color: '#06b6d4', animation: 'spin 1s linear infinite' }} />
-              <span style={{ fontSize: '0.88rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))' }}>Searching for did.json on server...</span>
-              <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)' }}>{actor.didUrl}</span>
+              <RefreshCw size={22} style={{ color: 'var(--text-muted)', animation: 'spin 1s linear infinite' }} />
+              <span style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text)' }}>Searching for did.json on server...</span>
+              <span className="mono-id" style={{ color: 'var(--text-muted)' }}>{actor.didUrl}</span>
             </div>
           )}
 
           {!result.loading && !doc && (
             <div style={styles.errorBox}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', fontWeight: '800', fontSize: '0.9rem' }}>
-                <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+              <div className="text-err" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600, fontSize: '14px' }}>
+                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
                 <span>did.json could not be found or reached</span>
               </div>
-              <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: 0, lineHeight: '1.45' }}>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0, lineHeight: '1.45' }}>
                 No valid did.json document could be retrieved from the server at this location:
               </p>
-              <code style={styles.errorUrl}>{actor.didUrl}</code>
+              <code className="mono-id" style={styles.errorUrl}>{actor.didUrl}</code>
               {result.error && (
-                <div style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-muted))' }}>
-                  <strong>Server Response:</strong> {result.error}
+                <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
+                  <span>Server response:</span> {result.error}
                 </div>
               )}
               <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem', flexWrap: 'wrap' }}>
-                <button type="button" onClick={retry} className="btn-cyan" style={styles.smallAction}>
+                <button type="button" onClick={retry} className="btn-secondary btn-sm">
                   <RefreshCw size={13} />
                   <span>Try Again</span>
                 </button>
-                <a href={actor.didUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary" style={{ ...styles.smallAction, textDecoration: 'none' }}>
+                <a href={actor.didUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary btn-sm" style={{ textDecoration: 'none' }}>
                   <span>Open in Browser</span>
                   <ExternalLink size={12} />
                 </a>
-                <button type="button" onClick={() => setShowPasteBox(v => !v)} className="btn-secondary" style={styles.smallAction}>
+                <button type="button" onClick={() => setShowPasteBox(v => !v)} className="btn-secondary btn-sm">
                   <ClipboardPaste size={13} />
                   <span>Paste did.json manually</span>
                 </button>
@@ -146,10 +146,10 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
                 value={manualPasteDidDoc}
                 onChange={(e) => setManualPasteDidDoc(e.target.value)}
                 placeholder='{"@context": [...], "id": "did:web:...", "verificationMethod": [...]}'
-                style={{ fontSize: '0.72rem' }}
+                style={{ fontSize: '12px' }}
               />
-              {result.pasteError && <span style={{ fontSize: '0.74rem', color: '#dc2626' }}>{result.pasteError}</span>}
-              <button type="button" className="btn-secondary" onClick={usePasted} disabled={!manualPasteDidDoc.trim()} style={{ alignSelf: 'flex-start', fontSize: '0.78rem' }}>
+              {result.pasteError && <span className="text-err" style={{ fontSize: '13px' }}>{result.pasteError}</span>}
+              <button type="button" className="btn-secondary btn-sm" onClick={usePasted} disabled={!manualPasteDidDoc.trim()} style={{ alignSelf: 'flex-start' }}>
                 Show the pasted did.json
               </button>
             </div>
@@ -158,8 +158,8 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
           {!result.loading && doc && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               {/* Status Banner & Action Toolbar */}
-              <div style={{ ...styles.foundBar, ...(idMatches ? {} : styles.foundBarWarn) }}>
-                <div className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', color: idMatches ? '#10b981' : '#d97706', fontSize: '0.8rem', fontWeight: '700' }}>
+              <div style={styles.foundBar}>
+                <div className={`max-lg:min-w-0 max-lg:[overflow-wrap:anywhere] ${idMatches ? 'text-ok' : 'text-warn'}`} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '13px', fontWeight: 500 }}>
                   {idMatches ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
                   <span className="max-lg:min-w-0">
                     {result.source === 'pasted' ? 'did.json pasted manually (not read from the server)' : 'did.json found successfully'}
@@ -167,32 +167,32 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
-                  <button type="button" onClick={() => copy(shown, tab)} className="btn-secondary" style={styles.smallAction}>
+                  <button type="button" onClick={() => copy(shown, tab)} className="btn-secondary btn-sm">
                     <Copy size={12} />
                     <span>{copied === tab ? 'Copied!' : 'Copy JSON'}</span>
                   </button>
-                  <a href={downloadHref} download={`${String(actor.id || 'actor').toLowerCase()}_did.json`} style={styles.downloadBtn}>
+                  <a href={downloadHref} download={`${String(actor.id || 'actor').toLowerCase()}_did.json`} className="btn-secondary btn-sm" style={{ textDecoration: 'none' }}>
                     <Download size={13} />
                     <span>Download did.json</span>
                   </a>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: '0.4rem', borderBottom: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--border)', flexWrap: 'wrap' }}>
                 {[['didDoc', 'DID Document'], ['pem', 'Certificate chain (PEM, x5c)'], ['jwk', 'Public Key (JWK)']].map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setTab(id)} style={{ ...styles.tab, ...(tab === id ? styles.tabActive : {}) }}>{label}</button>
                 ))}
               </div>
 
               {/* Code Viewer */}
-              <pre className="mono-display" style={styles.code}>{shown}</pre>
+              <pre style={styles.code}>{shown}</pre>
             </div>
           )}
         </div>
 
         {/* Modal Footer */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem', marginTop: '1rem' }}>
-          <button type="button" className="btn-primary" onClick={onClose} style={{ padding: '0.45rem 1.4rem', fontSize: '0.82rem', fontWeight: '700' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: '0.85rem', marginTop: '1rem' }}>
+          <button type="button" className="btn-secondary" onClick={onClose}>
             Close
           </button>
         </div>
@@ -203,62 +203,50 @@ export default function DidInspector({ actor, onClose, fetchDidDocument = resolv
 
 const styles = {
   overlay: {
-    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)', backdropFilter: 'blur(8px)',
+    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)',
     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
   },
   panel: {
-    backgroundColor: 'hsl(var(--bg-card))',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
     width: '95%',
     maxWidth: '820px',
     maxHeight: '90vh',
     overflowY: 'auto',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(6, 182, 212, 0.15)',
+    boxShadow: 'var(--shadow-md)',
     display: 'flex',
     flexDirection: 'column',
     padding: '1.5rem',
-    color: 'hsl(var(--color-text-primary))'
+    color: 'var(--text)'
   },
   header: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border-color)',
+    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--border)',
     paddingBottom: '1rem', marginBottom: '1.25rem'
   },
-  iconBox: {
-    width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(6,182,212,0.12)', border: '1px solid rgba(6,182,212,0.25)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-  },
-  iconClose: { background: 'transparent', border: 'none', color: 'hsl(var(--color-text-muted))', cursor: 'pointer', padding: '0.25rem' },
+  iconClose: { color: 'var(--text-muted)', padding: '0.25rem' },
   loading: {
-    padding: '3rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.85rem',
-    backgroundColor: 'rgba(6, 182, 212, 0.04)', borderRadius: '12px', border: '1px dashed rgba(6, 182, 212, 0.25)'
+    padding: '2.5rem 1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.75rem',
+    borderRadius: 'var(--radius-sm)', border: '1px dashed var(--border)'
   },
   errorBox: {
-    padding: '1.25rem', backgroundColor: 'rgba(239, 68, 68, 0.08)', borderRadius: '12px', border: '1px solid rgba(239, 68, 68, 0.3)',
-    display: 'flex', flexDirection: 'column', gap: '0.75rem'
+    padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)',
+    display: 'flex', flexDirection: 'column', gap: '0.65rem'
   },
   errorUrl: {
-    fontSize: '0.76rem', padding: '0.45rem 0.65rem', backgroundColor: 'rgba(0, 0, 0, 0.3)', borderRadius: '6px', color: '#ef4444',
-    border: '1px solid rgba(239, 68, 68, 0.25)', wordBreak: 'break-all'
+    padding: '0.45rem 0.65rem', backgroundColor: 'var(--surface-subtle)', borderRadius: '6px',
+    border: '1px solid var(--border)', wordBreak: 'break-all'
   },
-  smallAction: { padding: '0.4rem 0.85rem', fontSize: '0.75rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' },
   foundBar: {
-    display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.65rem 0.85rem', backgroundColor: 'rgba(16, 185, 129, 0.08)',
-    borderRadius: '10px', border: '1px solid rgba(16, 185, 129, 0.25)', flexWrap: 'wrap', gap: '0.6rem'
-  },
-  foundBarWarn: { backgroundColor: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.3)' },
-  downloadBtn: {
-    display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.3rem 0.75rem', borderRadius: '6px',
-    background: 'linear-gradient(98deg, #0284c7 0%, #06b6d4 100%)', color: '#ffffff', border: 'none', fontSize: '0.74rem',
-    fontWeight: '700', cursor: 'pointer', textDecoration: 'none'
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem'
   },
   tab: {
-    padding: '0.45rem 0.85rem', background: 'none', border: 'none', borderBottom: '2px solid transparent', color: 'hsl(var(--color-text-secondary))',
-    fontWeight: '700', fontSize: '0.78rem', cursor: 'pointer'
+    padding: '0.45rem 0.75rem', background: 'none', border: 'none', borderBottom: '2px solid transparent', color: 'var(--text-muted)',
+    fontWeight: 500, fontSize: '13px', cursor: 'pointer', marginBottom: '-1px'
   },
-  tabActive: { borderBottom: '2px solid #06b6d4', color: '#06b6d4' },
+  tabActive: { borderBottom: '2px solid var(--accent)', color: 'var(--text)' },
   code: {
-    backgroundColor: '#0f172a', color: '#e2e8f0', padding: '0.85rem', borderRadius: '10px', fontFamily: 'var(--font-mono)', fontSize: '0.74rem',
-    maxHeight: '400px', overflowY: 'auto', border: '1px solid var(--border-color)', lineHeight: '1.45', margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all'
+    backgroundColor: 'var(--surface-subtle)', color: 'var(--text)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', fontFamily: 'var(--font-mono)', fontSize: '12px',
+    maxHeight: '400px', overflowY: 'auto', border: '1px solid var(--border)', lineHeight: '1.5', margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all'
   }
 };

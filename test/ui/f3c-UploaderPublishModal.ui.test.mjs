@@ -33,7 +33,7 @@ test('after signing: asks "Publish to zertifier.com?", names the folder and the 
   assert.match(html, /<button[^>]*class="btn-secondary"[^>]*>Not now<\/button>/);
   assert.match(html, /<button[^>]*class="btn-primary"[^>]*>Publish<\/button>/);
   assert.match(text, /No password is asked for, and the ZIP download stays available/);
-  assert.doesNotMatch(text, /UPLOAD LOG/, 'no log before anything happened');
+  assert.doesNotMatch(text, /Upload log/, 'no log before anything happened');
   assert.doesNotMatch(html, /zdevutils|type="password"/);
 });
 
@@ -77,7 +77,7 @@ const signedSet = (features, hosts = ['zertifier.com']) => ({
     chain: { contracts: {}, chainId: 100 }, persist: {}, vault: {}
   }
 });
-// "Signed Gaia-X Credentials" (the toolbar) unlocked: a compliance credential is shown for the set.
+// "Signed credentials" (the toolbar) unlocked: a compliance credential is shown for the set.
 const withCompliance = (ctx) => ({ ...ctx, complianceVC: { ...vpOf(2), type: ['VerifiableCredential'], _jwt: { ...vpOf(2)._jwt, header: { iss: 'did:web:ch.example' } } } });
 
 test('the standing "Publish to zertifier.com" button: only when the server has the uploader on and the set is on a listed host', () => {

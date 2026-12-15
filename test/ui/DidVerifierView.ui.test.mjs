@@ -21,7 +21,7 @@ const DidVerifierView = View.default;
 const { VerifierReport, RegistrySyncPanel, VatCheckPanel, collectReport } = View;
 
 const CERTIFIED = 'Certified by Gaia-X Clearing House';
-const NOT_CERTIFIED = 'Not Certified by Clearing House';
+const NOT_CERTIFIED = 'Not certified by a Clearing House';
 const jwts = {
   legalPerson: set.legalPerson.jwt,
   termsAndConditions: set.termsAndConditions.jwt,
@@ -140,9 +140,11 @@ const renderReport = (r) => textOf(renderWithApp(h(VerifierReport, { report: r, 
 test('first render: his hero, search bar and labels; nothing is asked before a click (J17)', () => {
   const html = renderWithApp(h(DidVerifierView), { didWeb: location.did, notaries, clearingHouses });
   const text = textOf(html);
-  for (const label of ['Basic Functions v3 (Danube) · Trust Anchor Registry v2 (Loire)', 'DID Certification Verifier',
-    'Check whether a did:web has a published credential set with a compliance credential from a Gaia-X Clearing House, and whether it is Danube v3 or GXDCH v2 (Loire), when that can be established.',
-    'Verify', 'Gaia-X Registry Sync', 'Sync Registries', 'VAT Number Check (VIES)', 'Check VAT']) {
+  // Calm redesign (docs/DESIGN.md): sentence case, a one-sentence intro; the services Verify asks are
+  // named in the collapsed "What Verify reads and sends" details.
+  for (const label of ['Basic Functions v3 (Danube) · Trust Anchor Registry v2 (Loire)', 'DID certification verifier',
+    'Check whether a did:web has a published Gaia-X compliance credential, Danube v3 or GXDCH v2 (Loire).',
+    'Verify', 'What Verify reads and sends', 'Gaia-X registry sync', 'Sync registries', 'VAT number check (VIES)', 'Check VAT']) {
     assert.ok(text.includes(label), label);
   }
   assert.doesNotMatch(text, /in real time|Gaia-X Danube · Basic Functions/, 'no claim that a Clearing House is queried live');
@@ -181,9 +183,9 @@ test('Danube v3 node rows: accreditation and version per node; a < 1.5.0 node\'s
   const r = await report({ files: publishedFiles({ withCompliance: signEngineCompliance(CIRCULAR_ENGINE) }), verify: danubeBf });
   const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
   const text = textOf(html);
-  assert.ok(text.includes('Compliance: TRUSTED'), 'Circular (accredited, 1.5.0)');
-  assert.ok(text.includes('Compliance: INVALID (node runs Basic Functions < 1.5.0)'), 'ADE (1.4.0)');
-  assert.ok(!text.includes('Compliance: INVALID (200)'));
+  assert.ok(text.includes('Compliance: trusted'), 'Circular (accredited, 1.5.0)');
+  assert.ok(text.includes('Compliance: invalid (node runs Basic Functions < 1.5.0)'), 'ADE (1.4.0)');
+  assert.ok(!text.includes('Compliance: invalid (200)'));
   assert.ok(text.includes('accredited · Basic Functions 1.4.0'));
 });
 
@@ -201,7 +203,7 @@ test('a genuine accredited-engine compliance.jwt copied from another set is not 
   const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
   const text = textOf(html);
   assert.ok(text.includes(NOT_CERTIFIED));
-  assert.match(html, /data-release-badge="" style="[^"]*">Compliance release not established</);
+  assert.match(html, /data-release-badge=""[^>]*>Compliance release not established</);
   assert.ok(!text.includes('Danube v3 compliance credential'), 'no Danube label for a DID without compliance');
   assert.ok(!text.includes('GXDCH v2 (Loire) compliance'));
 });
@@ -212,10 +214,10 @@ test('a valid answer of the staging Lab node alone never turns the Compliance or
     : allRemoteGood(op));
   const r = await report({ files: publishedFiles(), verify: labOnly });
   const html = renderWithApp(h(VerifierReport, { report: r, showMoreInfo: true, onToggleMoreInfo() {} }));
-  for (const label of ['Compliance Trusted (0/2 accredited)', 'DID Valid (0/2 accredited)']) {
+  for (const label of ['Compliance trusted (0/2 accredited)', 'DID valid (0/2 accredited)']) {
     const pill = pillOf(html, label);
-    assert.doesNotMatch(pill, /rgba\(16, 185, 129/, `${label} not green`);
-    assert.match(pill, /rgba\(99, 102, 241, 0\.1\)/, `${label} information style`);
+    assert.doesNotMatch(pill, /pill-ok/, `${label} not green`);
+    assert.match(pill, /class="pill"/, `${label} information style (neutral)`);
   }
   const text = textOf(html);
   assert.ok(text.includes('Compliance: valid (information only: staging, not accredited)'));
@@ -250,13 +252,13 @@ test('certified locally: verdict, Clearing House, Compliance, Valid Until and hi
   const r = await report({ files: publishedFiles(), verify: allRemoteGood });
   const text = renderReport(r);
   assert.ok(text.includes(CERTIFIED));
-  for (const label of ['Clearing House', 'Compliance', 'Valid Until', 'More information', 'Checked in this browser', 'Verified Hosting Paths', 'Basic Functions v3 (3 nodes)', 'Trust Anchor Registries v2 (5/5)', 'Certified Credentials']) {
+  for (const label of ['Clearing House', 'Compliance', 'Valid until', 'More information', 'Checked in this browser', 'Verified hosting paths', 'Basic Functions v3 (3 nodes)', 'Trust Anchor Registries v2 (5/5)', 'Certified credentials']) {
     assert.ok(text.includes(label), label);
   }
   assert.ok(text.includes(`Test CH · ${CH_DID}`));
   assert.ok(text.includes('11/03/2027'), 'valid until from the verified compliance.jwt');
   assert.ok(text.includes(`${location.didJsonUrl} (200)`), 'real hosting status');
-  assert.ok(text.includes('DID Valid (2/2 accredited)') && text.includes('Compliance Trusted (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
+  assert.ok(text.includes('DID valid (2/2 accredited)') && text.includes('Compliance trusted (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
   assert.ok(!text.includes('The verdict above is the check of the published files'), 'Josep 2026-12-14: no explanation under the counters');
   assert.equal(r.vatId, 'ESB05303755', 'VAT number from the published notary credential');
   // What the remote checks were given: the DID, the published compliance.jwt and cert.pem, nothing else.
@@ -275,7 +277,7 @@ test('N-V2: remote relays down keep the local verdict, and never certify a set t
   const good = await report({ files: publishedFiles(), verify: allRemoteDown });
   const goodText = renderReport(good);
   assert.ok(goodText.includes(CERTIFIED), 'the local check alone decides');
-  assert.ok(goodText.includes('DID Valid (—)') && goodText.includes('Trust Anchors (—)'));
+  assert.ok(goodText.includes('DID valid (—)') && goodText.includes('Trust Anchors (—)'));
   assert.ok(goodText.includes('DID verification: upstream request failed'));
 
   const bad = await report({ files: publishedFiles({ withCompliance: null }), verify: allRemoteDown });
@@ -291,9 +293,9 @@ test('N-V1: every node valid and the domain on the trusted-issuers list still ne
   assert.ok(text.includes(NOT_CERTIFIED));
   assert.ok(!text.includes(CERTIFIED));
   assert.ok(text.includes('Accredited Gaia-X Trusted Issuer (notaries)'), 'shown, as information');
-  assert.ok(text.includes('DID Valid (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
+  assert.ok(text.includes('DID valid (2/2 accredited)') && text.includes('Trust Anchors (5/5)'));
   assert.ok(text.includes('listed as notaries (information only)'));
-  assert.ok(!text.includes('Certified Credentials'), 'no certified credentials without a verified compliance.jwt');
+  assert.ok(!text.includes('Certified credentials'), 'no certified credentials without a verified compliance.jwt');
 });
 
 test('a compliance.jwt for other content is not accepted, whatever the nodes say', async () => {
@@ -326,7 +328,7 @@ test('a did:web that is not a credential set DID: no set read, BF and trusted is
   assert.ok(!text.includes(CERTIFIED));
   assert.ok(text.includes('Published credential set: Not a credential set DID'));
   assert.ok(text.includes('Accredited Gaia-X Trusted Issuer (notaries)'), 'his badge, as information');
-  assert.ok(text.includes('DID Valid (2/2 accredited)'));
+  assert.ok(text.includes('DID valid (2/2 accredited)'));
   assert.ok(text.includes('Compliance verification not asked: not a credential set DID'));
   assert.ok(text.includes('Not asked: not a credential set DID'));
   assert.ok(text.includes(`${notaryDid} is not a credential set DID`));
@@ -344,12 +346,12 @@ test('his accredited-issuer rule: listed but every node rejects the DID shows no
 
 test('Compliance Trusted is green only when compliance.jwt verified here and the nodes agree', async () => {
   const good = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles(), verify: allRemoteGood }), showMoreInfo: false, onToggleMoreInfo() {} }));
-  assert.match(pillOf(good, 'Compliance Trusted (2/2 accredited)'), /rgba\(16, 185, 129, 0\.12\)/);
+  assert.match(pillOf(good, 'Compliance trusted (2/2 accredited)'), /class="pill pill-ok"/);
   const other = signCompliance({ cover: [jwts.legalPerson] });
   const html = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles({ withCompliance: other }), verify: allRemoteGood }), showMoreInfo: false, onToggleMoreInfo() {} }));
-  const pill = pillOf(html, 'Compliance Trusted (2/2 accredited)');
-  assert.doesNotMatch(pill, /rgba\(16, 185, 129/, 'not green for a compliance.jwt of other content');
-  assert.match(pill, /rgba\(99, 102, 241, 0\.1\)/, 'his indigo information style');
+  const pill = pillOf(html, 'Compliance trusted (2/2 accredited)');
+  assert.doesNotMatch(pill, /pill-ok/, 'not green for a compliance.jwt of other content');
+  assert.match(pill, /class="pill"/, 'the neutral information style');
 });
 
 test('trusted-issuers: no answer is never shown as "not listed" (I10)', async () => {
@@ -397,10 +399,10 @@ test('N-V3: n/m of the Basic Functions pills counts the accredited nodes asked (
     return allRemoteGood(op);
   };
   const text = renderReport(await report({ files: publishedFiles(), verify: partial }));
-  assert.ok(text.includes('DID Valid (0/2 accredited)'), 'the valid Lab answer is not counted; the two accredited nodes that timed out are');
+  assert.ok(text.includes('DID valid (0/2 accredited)'), 'the valid Lab answer is not counted; the two accredited nodes that timed out are');
   assert.ok(text.includes('Trust Anchors (2/5)'));
   assert.ok(text.includes('Trust Anchor Registries v2 (2/5)'));
-  assert.ok(text.includes('DID: FAIL (err)') && text.includes('ERR (409)'));
+  assert.ok(text.includes('DID: fail (err)') && text.includes('Error (409)'));
 });
 
 test('registry sync: real health per group with n/m, cache noted, allowlists never edited', () => {
@@ -417,7 +419,7 @@ test('registry sync: real health per group with n/m, cache noted, allowlists nev
   assert.ok(text.includes('3/4 answering'));
   assert.ok(text.includes('from the server cache'));
   assert.ok(text.includes('Notaries v2 (1/1)') && text.includes('Clearing Houses (Danube v3 dispatchers and GXDCH v2) (0/1)') && text.includes('Trust Anchor Registries v2 (1/1)'));
-  assert.ok(text.includes('DOWN (net)') && text.includes('UP (HTTP 405)'));
+  assert.ok(text.includes('Down (net)') && text.includes('Up (HTTP 405)'));
   assert.ok(textOf(renderWithApp(h(RegistrySyncPanel, { sync: { error: 'Too many requests' }, isSyncing: false, onSync() {} }))).includes('Registry sync failed: Too many requests'));
 });
 
@@ -427,12 +429,12 @@ test('VAT check: prefilled from the notary credential, answer with its source an
   assert.match(html, /value="B05303755"/);
   const answer = { valid: true, name: 'ZERTIFIER SL', address: null, source: 'vies', upstream: 'vies.example.test', checkedAt: '2026-12-11T14:00:00Z' };
   const text = textOf(renderWithApp(h(VatCheckPanel, { initialVat: null, vat: { answer, checked: 'ESB05303755' }, isCheckingVat: false, onCheckVat() {} })));
-  assert.ok(text.includes('ESB05303755 VALID (registered)'));
+  assert.ok(text.includes('ESB05303755 valid (registered)'));
   assert.ok(text.includes('Name: ZERTIFIER SL'));
   assert.ok(text.includes('Source: vies (vies.example.test)'));
   assert.ok(!text.includes(CERTIFIED), 'a VAT answer never certifies');
   const invalid = textOf(renderWithApp(h(VatCheckPanel, { initialVat: null, vat: { answer: { ...answer, valid: false, name: null }, checked: 'ESX' }, isCheckingVat: false, onCheckVat() {} })));
-  assert.ok(invalid.includes('ESX NOT VALID'));
+  assert.ok(invalid.includes('ESX not valid'));
   const failed = textOf(renderWithApp(h(VatCheckPanel, { initialVat: null, vat: { error: 'no VAT service answered' }, isCheckingVat: false, onCheckVat() {} })));
   assert.ok(failed.includes('VAT check failed: no VAT service answered'));
   const empty = renderWithApp(h(VatCheckPanel, { initialVat: null, vat: null, isCheckingVat: false, onCheckVat() {} }));
@@ -446,10 +448,10 @@ test('C9: the Basic Functions pills count accredited nodes only, consistent with
     : allRemoteGood(op));
   const html = renderWithApp(h(VerifierReport, { report: await report({ files: publishedFiles(), verify: mixed }), showMoreInfo: false, onToggleMoreInfo() {} }));
   const text = textOf(html);
-  assert.ok(text.includes('DID Valid (1/2 accredited)'));
-  assert.ok(text.includes('Compliance Trusted (1/2 accredited)'));
-  assert.ok(!text.includes('DID Valid (2/3)') && !text.includes('Compliance Trusted (2/3)'), 'the staging node is never in the count');
-  assert.match(pillOf(html, 'DID Valid (1/2 accredited)'), /rgba\(16, 185, 129, 0\.12\)/);
+  assert.ok(text.includes('DID valid (1/2 accredited)'));
+  assert.ok(text.includes('Compliance trusted (1/2 accredited)'));
+  assert.ok(!text.includes('DID valid (2/3)') && !text.includes('Compliance trusted (2/3)'), 'the staging node is never in the count');
+  assert.match(pillOf(html, 'DID valid (1/2 accredited)'), /class="pill pill-ok"/);
 });
 
 test('C10: each node row says where its Basic Functions version comes from (reported now, or observed 2026-12-15)', async () => {

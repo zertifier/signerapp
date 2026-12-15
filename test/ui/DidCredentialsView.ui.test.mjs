@@ -48,14 +48,14 @@ const signed = (features) => ({
   slices: slicesWith(features)
 });
 
-// "Signed Gaia-X Credentials" unlocked: a compliance credential is shown for the set (credentialsStage).
+// "Signed credentials" unlocked: a compliance credential is shown for the set (credentialsStage).
 const COMPLIANCE = vc('gx:ParticipantComplianceCredential', 'compliance.jwt', 'did:web:ch.example:v2');
 const complete = (features) => ({ ...signed(features), complianceVC: COMPLIANCE });
 
 test("his layout: banner, terms, notary and Clearing House cards, credential cards and the tabs", () => {
   const text = textOf(renderWithApp(h(DCV, {}), complete()));
   for (const label of [
-    'Credentials Management', 'Credential Set to Publish (domain of your certificate)', 'Gaia-X Terms & Conditions',
+    'Credentials management', 'Credential set to publish (domain of your certificate)', 'Gaia-X Terms & Conditions',
     'Ask the notary and sign the credential set', 'Submit the published presentation to a GXDCH for compliance checking',
     'LegalPerson Verifiable Credential', 'Signed Verifiable Presentation (VP)', 'Web3 (did:pkh)',
     'On-chain registration (GaiaXCredentialRegistry)', 'private key loaded for this tab'
@@ -82,7 +82,7 @@ test('D20: the publish button shows when features.publish is on, for a signed se
 
 // ---------------------------------------------------------------- progress: cards unlock step by step
 
-const CARDS = ['Gaia-X Registration Notary Service', 'Select Gaia-X Clearing House', 'Signed Gaia-X Credentials'];
+const CARDS = ['Registration notary', 'Gaia-X Clearing House', 'Signed credentials'];
 const cardsIn = (ctx) => {
   const text = textOf(renderWithApp(h(DCV, {}), ctx));
   return CARDS.filter(t => text.includes(t));
@@ -117,7 +117,7 @@ test('progress: a signed set unlocks the Clearing House card, with its publish r
   assert.ok(row, 'publish row in the Clearing House card');
   const rowText = textOf(row[1]);
   assert.ok(rowText.includes('Download ZIP') && rowText.includes('Where to host did.json?'), rowText);
-  assert.ok(html.indexOf('data-publish-row') > html.indexOf('Select Gaia-X Clearing House'), 'inside the Clearing House card');
+  assert.ok(html.indexOf('data-publish-row') > html.indexOf('Gaia-X Clearing House'), 'inside the Clearing House card');
   assert.ok(html.indexOf('data-publish-row') < html.indexOf('data-readiness='), 'above the submit button');
   // Published and its pre-flight passed: ready to submit, no publish row.
   const ctx = signed();
@@ -137,7 +137,7 @@ test('progress: until the toolbar unlocks, the Clearing House card has its clear
   assert.match(ready, /data-readiness="ready"/);
   assert.doesNotMatch(ready, /data-publish-row/);
   assert.equal((ready.match(/data-clear-set=""/g) || []).length, 1, 'clear on its own');
-  assert.ok(ready.indexOf('data-clear-set') > ready.indexOf('Select Gaia-X Clearing House'), 'in the Clearing House card');
+  assert.ok(ready.indexOf('data-clear-set') > ready.indexOf('Gaia-X Clearing House'), 'in the Clearing House card');
   assert.match(ready, /aria-label="Clear local credentials"/);
   // Unlocked: the toolbar's own clear action, not the card's.
   assert.doesNotMatch(renderWithApp(h(DCV, {}), complete()), /data-clear-set/);
@@ -267,7 +267,7 @@ test('Clearing House card: the default Danube v3 dispatcher is selected; the sel
   assert.match(html, /<optgroup label="Gaia-X Danube v3 · Compliance Dispatcher \(recommended\)">/);
   assert.match(html, /<optgroup label="GXDCH v2 \(Loire\)">/);
   const text = textOf(html);
-  assert.ok(text.includes('Select Gaia-X Clearing House'));
+  assert.ok(text.includes('Gaia-X Clearing House'));
   assert.doesNotMatch(text, /v3 Dispatcher & v2 GXDCH|Danube v3 \/ v2/);
 });
 

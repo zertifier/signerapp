@@ -4,7 +4,7 @@ import ModalShell from './ModalShell';
 import ComplianceClassification from './ComplianceClassification';
 import { clearingHouseReleaseLabel, isDanubeDispatcher } from './clearingHouseGroups';
 
-// Josep's "GAIA-X COMPLIANCE ENGINE" log modal (b4290ec DidCredentialsView showLogsPopup, C20):
+// Josep's "Gaia-X compliance engine" log modal (b4290ec DidCredentialsView showLogsPopup, C20):
 // the coloured log lines of a Clearing House submission, a success or failure banner and
 // "Accept". Restored to show only lines the caller recorded from the real submission (request
 // sent, the Clearing House's HTTP answer, the checks of its compliance credential); the success
@@ -47,7 +47,7 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
       onClick={onClose}
       disabled={isSubmitting}
       className={isSubmitting ? 'btn-secondary' : 'btn-primary'}
-      style={{ padding: '0.6rem 2rem', fontSize: '0.85rem', fontWeight: '700', opacity: isSubmitting ? 0.5 : 1, cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
+      style={{ cursor: isSubmitting ? 'not-allowed' : 'pointer' }}
     >
       {isSubmitting ? 'Verifying...' : 'Accept'}
     </button>
@@ -55,36 +55,36 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
 
   return (
     <ModalShell
-      title="GAIA-X COMPLIANCE ENGINE"
-      icon={<RefreshCw size={20} style={{ color: '#a78bfa', animation: isSubmitting ? 'spin 1s linear infinite' : 'none' }} />}
+      title="Gaia-X compliance engine"
+      icon={<RefreshCw size={18} style={{ color: 'var(--text-muted)', animation: isSubmitting ? 'spin 1s linear infinite' : 'none' }} />}
       onClose={isSubmitting ? undefined : onClose}
       closeOnOverlay={false}
       hideClose={isSubmitting}
       contentStyle={{ width: '640px', maxWidth: '95%' }}
-      bodyStyle={{ padding: '1.25rem 1.5rem', backgroundColor: '#ffffff', borderBottom: '1px solid var(--border-color)', maxHeight: '75vh', overflowY: 'auto' }}
+      bodyStyle={{ padding: '1.25rem 1.5rem', maxHeight: '75vh', overflowY: 'auto' }}
       footer={footer}
     >
       <div ref={logRef} style={styles.log}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' }}>
-          <span data-route={clearingHouse?.release || ''} style={{ color: '#6d28d9', fontWeight: '700' }}>GAIA-X COMPLIANCE LOGS{routeLabel ? ` · ${routeLabel}` : ''}</span>
-          <span style={{ color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600' }}>{name || 'Clearing House'}</span>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '0.25rem', fontFamily: 'var(--font-sans)', fontSize: '13px' }}>
+          <span data-route={clearingHouse?.release || ''} style={{ color: 'var(--text)', fontWeight: 500 }}>Gaia-X compliance logs{routeLabel ? ` · ${routeLabel}` : ''}</span>
+          <span style={{ color: 'var(--text-muted)' }}>{name || 'Clearing House'}</span>
         </div>
         {preflightLines.map((log, idx) => (
-          <div key={`pf-${idx}`} data-log={log.type} data-preflight="" style={{ color: COLORS[log.type] || COLORS.info, wordBreak: 'break-all', fontWeight: '600' }}>
+          <div key={`pf-${idx}`} data-log={log.type} data-preflight="" style={{ color: COLORS[log.type] || COLORS.info, wordBreak: 'break-all' }}>
             {log.text}
           </div>
         ))}
-        {logs.length === 0 && <div style={{ color: '#64748b' }}>Nothing was sent yet.</div>}
+        {logs.length === 0 && <div style={{ color: 'var(--text-muted)' }}>Nothing was sent yet.</div>}
         {logs.map((log, idx) => (
-          <div key={idx} data-log={log.type || 'info'} style={{ color: COLORS[log.type] || COLORS.info, wordBreak: 'break-all', fontWeight: '600' }}>
+          <div key={idx} data-log={log.type || 'info'} style={{ color: COLORS[log.type] || COLORS.info, wordBreak: 'break-all' }}>
             {log.text}
           </div>
         ))}
       </div>
       {!isSubmitting && (
         failed ? (
-          <div style={styles.banner(false)}>
-            <XCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
+          <div className="status-err" style={styles.banner}>
+            <XCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
               {logs.length === 0
                 ? 'No compliance credential was issued.'
@@ -94,8 +94,8 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
             </span>
           </div>
         ) : (
-          <div style={styles.banner(true)}>
-            <CheckCircle2 size={20} style={{ color: '#10b981', flexShrink: 0 }} />
+          <div className="status-ok" style={styles.banner}>
+            <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
               {viaDispatcher
                 ? `Compliance credential returned by the Compliance Dispatcher${name ? ` ${name}` : ''} (signed by the accredited engine it forwarded to), and its signature and bindings checked.`
@@ -128,17 +128,13 @@ function preflightLogLines(preflight) {
   return [...lines, { type: 'info', text: `[PRE-FLIGHT] ${passed} of ${lines.length} checks passed (information only — the Clearing House decides)` }];
 }
 
-const COLORS = { error: '#be123b', success: '#047857', warn: '#d97706', info: '#1e293b' };
+const COLORS = { error: 'var(--danger-text)', success: 'var(--success-text)', warn: 'var(--warning-text)', info: 'var(--text-secondary)' };
 
 const styles = {
   log: {
-    fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#1e293b', height: '320px', overflowY: 'auto', display: 'flex',
-    flexDirection: 'column', gap: '0.45rem', textAlign: 'left', lineHeight: '1.4'
+    fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-secondary)', height: '320px', overflowY: 'auto', display: 'flex',
+    flexDirection: 'column', gap: '0.4rem', textAlign: 'left', lineHeight: '1.45', padding: '0.75rem', borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)', backgroundColor: 'var(--surface-subtle)'
   },
-  banner: (ok) => ({
-    marginTop: '1rem', padding: '0.85rem 1rem', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '0.86rem', fontWeight: '700',
-    backgroundColor: ok ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.12)',
-    border: `1px solid ${ok ? 'rgba(16, 185, 129, 0.4)' : 'rgba(239, 68, 68, 0.45)'}`,
-    color: ok ? '#047857' : '#b91c1c'
-  })
+  banner: { marginTop: '1rem', alignItems: 'center' }
 };

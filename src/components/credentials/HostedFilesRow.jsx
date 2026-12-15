@@ -21,24 +21,17 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
     <div style={styles.box}>
       <div style={styles.header}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', minWidth: 0 }}>
-          <Globe size={14} style={{ color: '#64748b', flexShrink: 0 }} />
-          <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#334155' }}>Hosted Files</span>
-          <a href={baseUrl} target="_blank" rel="noopener noreferrer" style={styles.baseLink}>{baseUrl}</a>
-          <span
-            style={{
-              ...styles.count,
-              background: allFound ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.14)',
-              color: allFound ? '#047857' : '#b45309',
-              border: allFound ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)'
-            }}
-          >
+          <Globe size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text)' }}>Hosted files</span>
+          <a href={baseUrl} target="_blank" rel="noopener noreferrer" className="mono-id" style={styles.baseLink}>{baseUrl}</a>
+          <span className={allFound ? 'pill pill-ok' : 'pill'}>
             {isChecking ? 'Checking...' : `${foundCount}/${files.length} live`}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           {onCheck && (
-            <button type="button" onClick={onCheck} disabled={isChecking} style={{ ...styles.btn, cursor: isChecking ? 'wait' : 'pointer' }}>
-              <RefreshCw size={11} style={isChecking ? { animation: 'spin 1s linear infinite' } : {}} />
+            <button type="button" className="btn-secondary btn-sm" onClick={onCheck} disabled={isChecking} style={{ cursor: isChecking ? 'wait' : 'pointer' }}>
+              <RefreshCw size={12} style={isChecking ? { animation: 'spin 1s linear infinite' } : {}} />
               <span>Check hosting</span>
             </button>
           )}
@@ -46,7 +39,7 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
         </div>
       </div>
 
-      {/* Compact single-row pills for the files of the set */}
+      {/* Compact single-row list of the files of the set: a status icon, the name, the HTTP status */}
       <div className="max-lg:!flex-wrap" style={styles.pills}>
         {files.map(filename => {
           const st = hosting[filename];
@@ -67,40 +60,30 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
               rel="noopener noreferrer"
               title={title}
               className="max-lg:min-h-10 max-sm:!whitespace-normal max-sm:!shrink max-sm:max-w-full max-sm:[overflow-wrap:anywhere]"
-              style={{
-                ...styles.pill,
-                background: isFound ? 'rgba(16, 185, 129, 0.06)' : isMissing ? 'rgba(239, 68, 68, 0.06)' : isRateLimited ? 'rgba(245, 158, 11, 0.08)' : '#f8fafc',
-                border: isFound ? '1px solid rgba(16, 185, 129, 0.28)' : isMissing ? '1px solid rgba(239, 68, 68, 0.3)' : isRateLimited ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid #e2e8f0'
-              }}
+              style={styles.pill}
             >
-              {isFound && <CheckCircle2 size={11} style={{ color: '#10b981', flexShrink: 0 }} />}
-              {isMissing && <XCircle size={11} style={{ color: '#ef4444', flexShrink: 0 }} />}
-              {isRateLimited && <Clock size={11} style={{ color: '#d97706', flexShrink: 0 }} />}
-              {isChecking && <RefreshCw size={10} style={{ color: '#0284c7', flexShrink: 0, animation: 'spin 1s linear infinite' }} />}
-              {!isFound && !isMissing && !isChecking && !isRateLimited && <FileText size={10} style={{ color: '#94a3b8', flexShrink: 0 }} />}
-              <span style={{ fontSize: '0.66rem', fontFamily: 'var(--font-mono)', fontWeight: '600', color: isFound ? '#0f172a' : isMissing ? '#b91c1c' : '#334155' }}>
+              {isFound && <CheckCircle2 size={12} className="text-ok" style={{ flexShrink: 0 }} />}
+              {isMissing && <XCircle size={12} className="text-err" style={{ flexShrink: 0 }} />}
+              {isRateLimited && <Clock size={12} className="text-warn" style={{ flexShrink: 0 }} />}
+              {isChecking && <RefreshCw size={11} style={{ color: 'var(--text-muted)', flexShrink: 0, animation: 'spin 1s linear infinite' }} />}
+              {!isFound && !isMissing && !isChecking && !isRateLimited && <FileText size={11} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />}
+              <span className="mono-id" style={{ fontSize: '12px', color: isMissing ? 'var(--danger-text)' : 'var(--text-secondary)' }}>
                 {filename}
               </span>
               {isRateLimited
-                ? <span style={{ fontSize: '0.59rem', fontWeight: '700', color: '#b45309' }}>rate limited</span>
+                ? <span className="text-warn" style={{ fontSize: '12px' }}>rate limited</span>
                 : st?.httpStatus ? (
-                  <span
-                    style={{
-                      fontSize: '0.59rem', fontFamily: 'var(--font-mono)', fontWeight: '700', padding: '0.04rem 0.28rem', borderRadius: '4px',
-                      background: isFound ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.12)',
-                      color: isFound ? '#047857' : '#dc2626'
-                    }}
-                  >
+                  <span style={{ fontSize: '12px', color: isFound ? 'var(--text-muted)' : 'var(--danger-text)' }}>
                     {st.httpStatus}
                   </span>
                 ) : null}
-              <ExternalLink size={9} style={{ color: '#94a3b8', flexShrink: 0 }} />
+              <ExternalLink size={10} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             </a>
           );
         })}
       </div>
       {rateLimitedCount > 0 && !isChecking && (
-        <div style={{ fontSize: '0.74rem', color: '#b45309', padding: '0 0.8rem 0.6rem' }}>
+        <div className="hint text-warn" style={{ padding: '0 0.85rem 0.65rem' }}>
           {rateLimitedCount} file{rateLimitedCount === 1 ? ' was' : 's were'} not checked: the SignerApp backend is limiting requests from you (HTTP 429).
           This says nothing about whether {rateLimitedCount === 1 ? 'it is' : 'they are'} published. Try &quot;Check hosting&quot; again in a moment.
         </div>
@@ -111,12 +94,10 @@ export default function HostedFilesRow({ baseUrl, files = [], hosting = {}, isCh
 
 const styles = {
   box: {
-    marginTop: '0.7rem',
-    borderRadius: '10px',
-    border: '1px solid #e2e8f0',
-    background: '#ffffff',
-    overflow: 'hidden',
-    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.04)'
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)',
+    background: 'var(--surface)',
+    overflow: 'hidden'
   },
   header: {
     display: 'flex',
@@ -124,35 +105,21 @@ const styles = {
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: '0.6rem',
-    padding: '0.55rem 0.9rem',
-    background: '#f8fafc',
-    borderBottom: '1px solid #e2e8f0'
+    padding: '0.55rem 0.85rem',
+    background: 'var(--surface-subtle)',
+    borderBottom: '1px solid var(--border)'
   },
-  baseLink: { fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: '#0284c7', textDecoration: 'none', wordBreak: 'break-all' },
-  count: { fontSize: '0.68rem', fontWeight: '700', padding: '0.14rem 0.5rem', borderRadius: '999px' },
-  btn: {
-    height: '26px',
-    padding: '0 0.65rem',
-    fontSize: '0.71rem',
-    fontWeight: '600',
-    borderRadius: '6px',
-    border: '1px solid #cbd5e1',
-    background: '#ffffff',
-    color: '#334155',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.3rem'
-  },
-  pills: { display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '0.35rem', padding: '0.6rem 0.8rem', overflowX: 'auto' },
+  baseLink: { fontSize: '12px', textDecoration: 'none', wordBreak: 'break-all' },
+  pills: { display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '0.4rem', padding: '0.6rem 0.85rem', overflowX: 'auto' },
   pill: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.28rem',
-    padding: '0.28rem 0.48rem',
+    gap: '0.3rem',
+    padding: '0.2rem 0.5rem',
     borderRadius: '6px',
+    border: '1px solid var(--border)',
     textDecoration: 'none',
     whiteSpace: 'nowrap',
-    flexShrink: 0,
-    transition: 'all 0.15s ease'
+    flexShrink: 0
   }
 };

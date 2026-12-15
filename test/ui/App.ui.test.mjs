@@ -15,8 +15,8 @@ const C = (name) => components[name].default;
 test('not connected: the landing page is the login gate (D1), nothing of the dashboard is rendered', () => {
   const text = textOf(renderWithApp(h(App)));
   assert.match(text, /Signer\s*App/);
-  assert.match(text, /Your Gateway to Sovereign Identity & Data Spaces/);
-  assert.doesNotMatch(text, /DID VERIFIER/);
+  assert.match(text, /Sign Gaia-X credentials with your EV-SSL certificate/);
+  assert.doesNotMatch(text, /DID verifier/);
 });
 
 test('restoring: his loader, before the gate', () => {
@@ -29,7 +29,7 @@ test('pending request: the dashboard behind his overlay, with the action named',
   assert.match(text, /Pending signature acceptance/);
   assert.match(text, /Please check your wallet and accept the request: eth_requestAccounts/);
   assert.match(text, /Cancel/);
-  assert.match(text, /HOW TO/);
+  assert.match(text, /DID verifier/); // the sidebar behind the overlay
 });
 
 test('his login signature: his own overlay sentence (b4290ec App.jsx, OD1)', () => {
@@ -42,14 +42,15 @@ test('his login signature: his own overlay sentence (b4290ec App.jsx, OD1)', () 
 test('connected: the dashboard opens on HOW TO, no overlay', () => {
   const text = textOf(renderWithApp(h(App), { isWalletConnected: true }));
   assert.doesNotMatch(text, /Pending signature acceptance/);
-  assert.doesNotMatch(text, /Your Gateway to/);
+  assert.doesNotMatch(text, /Sign Gaia-X credentials with your EV-SSL certificate/);
   assert.match(text, /Gaia-X DANUBE/);
 });
 
 test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or DATA PROVIDER entry (Josep, 2026-12-14); SERVICE OFFERING and DATA SPACES say SOON (Josep, 2026-12-15)', () => {
   const text = textOf(renderWithApp(h(C('Sidebar.jsx'), { currentView: 'howto', setCurrentView: () => {} })));
-  const order = ['HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER', 'SERVICE OFFERING', 'SOON', 'DATA SPACES', 'SOON',
-    'Dark Mode', 'Disconnect', 'Forget this browser'];
+  // Sentence-case labels since the calm redesign (docs/DESIGN.md); same items, same order.
+  const order = ['How to', 'Keys', 'Certificate', 'Credentials', 'DID verifier', 'Service offering', 'SOON', 'Data spaces', 'SOON',
+    'Dark mode', 'Disconnect', 'Forget this browser'];
   let at = -1;
   for (const label of order) {
     const i = text.indexOf(label, at + 1);
@@ -64,7 +65,7 @@ test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or 
 
 // Every view App.jsx switches to, with the props App passes (b4 ids).
 const VIEWS = [
-  ['keys', 'KeysView.jsx', { setCurrentView: () => {} }, /Cryptographic Key Vault/],
+  ['keys', 'KeysView.jsx', { setCurrentView: () => {} }, /Key vault/],
   ['certificate', 'CertificateManagementView.jsx', { setCurrentView: () => {} }, null],
   ['did', 'DidCredentialsView.jsx', { setCurrentView: () => {} }, null],
   ['verifier', 'DidVerifierView.jsx', {}, null],
@@ -72,7 +73,7 @@ const VIEWS = [
   ['adhesion', 'DataSpaceAdhesionView.jsx', {}, /Data Spaces, Sovereign Adhesion & Decentralized Governance \(DAO\)/],
   ['empower-x-governance', 'DataSpaceAdhesionView.jsx', { initialSpaceId: 'empower-x', initialTab: 'governance' }, /Data Spaces/],
   ['regenag-x-adhesion', 'DataSpaceAdhesionView.jsx', { initialSpaceId: 'regenag-x', initialTab: 'participant' }, /Data Spaces/],
-  ['dao', 'DaoGovernanceView.jsx', {}, /DAO Governance Portal/],
+  ['dao', 'DaoGovernanceView.jsx', {}, /DAO governance/],
   ['howto', 'HowToView.jsx', { setCurrentView: () => {} }, null],
   ['contract', 'SmartContractView.jsx', {}, /Smart Contract & IPFS Registry/],
   ['tokens', 'TokensView.jsx', {}, /Identity Tokens Wallet/],
@@ -172,7 +173,7 @@ test('App renders the transaction confirmation host once, in the dashboard (F2 Â
   assert.match(source, /if \(!isWalletConnected && !isPendingSignature\) \{\s*return <LandingPage connectWallet=\{connectWallet\} \/>;/);
   // Mounted in both dashboard states without breaking the render (it shows nothing until a request).
   for (const overrides of [{ isWalletConnected: true }, { isWalletConnected: true, isPendingSignature: true, pendingAction: 'x' }]) {
-    assert.match(textOf(renderWithApp(h(App), overrides)), /HOW TO/);
+    assert.match(textOf(renderWithApp(h(App), overrides)), /DID verifier/);
   }
 });
 

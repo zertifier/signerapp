@@ -21,12 +21,13 @@ const loaded = (features) => ({
   slices: slicesWith(features)
 });
 
-test('his labels: the upload card and "Generate Credentials (Go to Credentials Management) →"', () => {
+test('his labels: the upload card and "Go to Credentials →"', () => {
   const text = textOf(renderWithApp(h(CMV, {}), { slices: slicesWith() }));
-  assert.ok(text.includes('Certificate Management'));
+  assert.match(renderWithApp(h(CMV, {}), { slices: slicesWith() }), /<h1[^>]*>Certificate<\/h1>/);
+  assert.ok(text.includes('Upload certificate'));
   assert.ok(text.includes('fullchain.pem'));
   const withCert = textOf(renderWithApp(h(CMV, {}), loaded()));
-  assert.ok(withCert.includes('Generate Credentials (Go to Credentials Management) →'));
+  assert.ok(withCert.includes('Go to Credentials →'));
   assert.doesNotMatch(withCert, /mydid\.info/);
 });
 
@@ -49,12 +50,12 @@ test('D23: on, it is opt-in (a tick before the upload) and never a Gaia-X signin
 test('Josep 2026-12-14: no Signing key card, no vault box on this page; his subtitle', () => {
   const vault = { protectionLabel: 'passphrase', prfAvailable: false, entriesFor: () => [], passphraseStrength: () => ({ acceptable: false, label: 'Weak', reasons: [] }) };
   const text = textOf(renderWithApp(h(CMV, {}), { ...loaded(), slices: { ...slicesWith(), vault }, activeSigningKey: { alg: 'ES384', source: 'vault' } }));
-  assert.ok(text.includes('Generate Credentials (Go to Credentials Management) →'));
-  assert.ok(text.includes('Inspect Public Certificate Chain (PEM / JSON)'));
+  assert.ok(text.includes('Go to Credentials →'));
+  assert.ok(text.includes('Inspect public certificate chain (PEM / JSON)'));
   for (const gone of ['Signing key', 'Key vault (this browser, encrypted)', 'is the one used for signing', 'Unlock for this session', "this browser's vault"]) {
     assert.ok(!text.includes(gone), `still shows ${JSON.stringify(gone)}`);
   }
   const empty = textOf(renderWithApp(h(CMV, {}), { slices: slicesWith() }));
-  // textOf turns the <code> tags into spaces.
-  assert.match(empty, /Upload your X\.509 \/ EV SSL certificate \(e\.g\. certificate_ssl_ev\.cer \), generate your public fullchain\.pem without private keys, and verify your organization data\./);
+  // One short sentence (design pass 2026-12-15); textOf turns the <code> tags into spaces.
+  assert.match(empty, /Upload your X\.509 \/ EV SSL certificate to get your public fullchain\.pem \./);
 });

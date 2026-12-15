@@ -1,6 +1,6 @@
-// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored in place: his header, his four
-// accordion guides, their step cards, badges, notes and navigation buttons. Changed only where his
-// copy was false (docs/RESTORE-SPEC.md §11.2) or described a removed mechanism:
+// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored in place: his four accordion guides,
+// their steps, notes and navigation buttons. Changed only where his copy was false
+// (docs/RESTORE-SPEC.md §11.2) or described a removed mechanism:
 //  - Guide 1: the CSR/key text and the nginx-free security note come from HEAD; his "Go to Keys
 //    Vault" button is back (the Keys Vault generates a random key, never one derived from a wallet).
 //  - Guide 2: his danube/<org>/<sub>/ folders, now under /.well-known/ instead of docs/ (OD2,
@@ -12,11 +12,13 @@
 //  - Guide 4: his adhesion and DAO guide, worded per D14 (Authority approves by default, DAO
 //    admission mode per space), J8 (polls execute nothing), J20 (data in event logs), D16 (proposed
 //    types); buttons to Data Spaces (Adhesion), Data Space Governance and the DAO.
+// Calm redesign (docs/DESIGN.md): sentence-case titles, one plain card per guide, numbered steps
+// separated by dividers, the long explanations collapsed in <details>, gray icons, no coloured
+// badges. The guides start collapsed.
 import React, { useState } from 'react';
 import {
-  Shield, ShieldCheck, Award, ChevronDown, ChevronUp,
-  Copy, Check, Key, HardDrive, Database, Vote,
-  Globe, HelpCircle, FileSignature, Sparkles, Lock
+  Shield, ChevronDown, ChevronUp, Copy, Check, Key, HardDrive, Database, Vote,
+  Globe, FileSignature, Sparkles, Lock, Award, ShieldCheck
 } from 'lucide-react';
 
 // Serves only the credential sets in /.well-known/danube/ (with CORS and their types), so other
@@ -35,10 +37,52 @@ const NGINX_SNIPPET = `location ^~ /.well-known/danube/ {\n    location ~ ${NGIN
 
 // Plain-text guide titles: each toggle button carries its guide's title as its accessible name
 // (the buttons show only a chevron, and guides 1 and 2 wrap words of their title in <code>).
-const GUIDE_EV_SSL = 'How to Request an EV SSL Certificate & Generate fullchain.pem';
-const GUIDE_DID_WEB = 'How to Configure your Domain & Publish did.json';
-const GUIDE_KEY_VAULT = 'How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)';
-const GUIDE_DATA_SPACES = 'Digitization of the Adhesion Contract & Data Space DAO Governance';
+const GUIDE_EV_SSL = 'Request an EV SSL certificate and generate fullchain.pem';
+const GUIDE_DID_WEB = 'Configure your domain and publish did.json';
+const GUIDE_KEY_VAULT = 'Encrypt, save and recover keys (Vault Key and Gnosis Chain)';
+const GUIDE_DATA_SPACES = 'Adhesion contract and Data Space DAO governance';
+
+/** One collapsible guide: a plain card whose header row toggles it. */
+function Guide({ id, open, onToggle, icon: Icon, title, plainTitle, subtitle, children }) {
+  return (
+    <div className="card max-md:!p-4" style={styles.card}>
+      <div
+        onClick={() => onToggle(id)}
+        style={styles.cardHeaderClickable}
+        className="max-lg:!items-start"
+      >
+        <div style={styles.cardHeaderText}>
+          <Icon size={18} style={styles.headerIcon} />
+          <div style={{ minWidth: 0 }}>
+            <h3 className="card-title" style={{ margin: 0 }}>{title}</h3>
+            <span className="hint" style={{ display: 'block', marginTop: '0.1rem' }}>{subtitle}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn-ghost max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
+          style={styles.iconToggleBtn}
+          title={open ? 'Collapse guide' : 'Expand guide'}
+          aria-label={`${open ? 'Collapse' : 'Expand'} guide: ${plainTitle}`}
+          aria-expanded={open}
+        >
+          {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
+      </div>
+      {open && <div style={styles.guideBody}>{children}</div>}
+    </div>
+  );
+}
+
+/** One numbered step of a guide (its <h4> title first); every step after the first starts with a divider. */
+function Step({ first = false, children }) {
+  return (
+    <section style={styles.step}>
+      {!first && <hr className="divider" style={{ margin: '0 0 1rem' }} />}
+      {children}
+    </section>
+  );
+}
 
 export default function HowToView({ setCurrentView }) {
   // Accordion state for guides (all collapsed by default)
@@ -67,559 +111,337 @@ export default function HowToView({ setCurrentView }) {
 
   return (
     <div style={styles.container} className="max-lg:break-words">
-      {/* Page Header */}
-      <div style={styles.header}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-          <div style={styles.iconHeaderBox}>
-            <HelpCircle size={26} style={{ color: '#8b5cf6' }} />
-          </div>
-          <div>
-            <h1 style={styles.title}>How-To & Guides</h1>
-            <p style={styles.subtitle}>
-              Step-by-step architectural workflows and procedures for Gaia-X compliance (a Danube v3 Compliance Dispatcher by default, or a GXDCH v2 (Loire) Clearing House), EV SSL certification (ES384), <code>did:web</code> publishing, and Data Spaces.
+      {/* Page header */}
+      <div>
+        <h1 className="page-title" style={{ margin: 0 }}>How-to guides</h1>
+        <p className="page-intro" style={{ margin: '0.25rem 0 0' }}>
+          Step-by-step guides for the EV SSL certificate, <code>did:web</code> publishing, key backup and Data Spaces.
+        </p>
+      </div>
+
+      {/* GUIDE 1: EV SSL certificate and fullchain.pem */}
+      <Guide
+        id="evSsl"
+        open={openSections.evSsl}
+        onToggle={toggleSection}
+        icon={Shield}
+        title={<>Request an EV SSL certificate and generate <code>fullchain.pem</code></>}
+        plainTitle={GUIDE_EV_SSL}
+        subtitle="From your P-256 / P-384 key to a Gaia-X compliant public certificate chain."
+      >
+        <Step first>
+          <h4 style={styles.stepTitle}>1. Request the EV SSL certificate with your key</h4>
+          <p style={styles.stepText}>
+            Your Certificate Authority (ACCV, Camerfirma, DigiCert, Sectigo...) needs a certificate signing request (CSR) with a <strong>NIST P-256 (<code>secp256r1</code>)</strong> or <strong>NIST P-384 (<code>secp384r1</code>)</strong> public key.
+          </p>
+          <details className="details">
+            <summary>How to create the key and the CSR</summary>
+            <p style={styles.detailText}>
+              You can generate the key in the <strong>Keys</strong> (<em>Generate random key</em>: a new random key created in your browser, never derived from your wallet) and export its public key there,
+              or generate it on the machine that will sign, for example with <code>openssl ecparam -name secp384r1 -genkey -noout -out key.pem</code> and <code>openssl req -new -key key.pem -out request.csr</code>.
+              The Keys page does not create the CSR itself: reveal the private key there (after typing the confirmation), download it in PEM format (a <code>*_private_key.pem</code> file), run <code>openssl req -new -key &lt;file&gt;.pem -out request.csr</code> on it, then delete the plain <code>.pem</code> file (a key kept by the device cannot be downloaded, so it cannot be used for a CSR).
+              Either way, keep an encrypted copy of the private key: the certificate is useless for signing without it.
             </p>
+          </details>
+          {setCurrentView && (
+            <button
+              type="button"
+              onClick={() => setCurrentView('keys')}
+              className="btn-link max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
+              style={styles.navLink}
+            >
+              <Key size={14} />
+              <span>Open Keys to export your public key →</span>
+            </button>
+          )}
+        </Step>
+
+        <Step>
+          <h4 style={styles.stepTitle}>2. Receive <code>certificate_ssl_ev.cer</code></h4>
+          <p style={styles.stepText}>
+            The CA validates your company details (VAT/Tax ID, HQ city, corporate domain) and sends a file such as <code style={{ wordBreak: 'break-all' }}>certificate_ssl_ev.cer</code> with the full chain:
+            root CA, intermediate CA and your organization&apos;s leaf certificate with the EV OID <code>2.23.140.1.1</code>.
+          </p>
+        </Step>
+
+        <Step>
+          <h4 style={styles.stepTitle}>3. Upload it on the Certificate page and export <code>fullchain.pem</code></h4>
+          <p style={styles.stepText}>
+            Upload the CA file (<code>certificate_ssl_ev.cer</code> or <code>.crt</code>) in <strong>Certificate</strong>:
+          </p>
+          <ul style={styles.stepList}>
+            <li><strong>Chain check:</strong> the certificates must form one chain, leaf first (each one signed by the next). A leaf alone is completed only with the FNMT &quot;AC SERVIDORES SEGUROS TIPO1 G2&quot; chain, and only if that CA really issued it; otherwise load the full chain from your CA.</li>
+            <li><strong>EV OID check:</strong> shows whether the certificate carries the Extended Validation OID <code>2.23.140.1.1</code>, which Clearing Houses expect.</li>
+            <li><strong>Export fullchain.pem:</strong> the public chain, published as <code>cert.pem</code> next to <code>did.json</code>.</li>
+          </ul>
+          <p className="hint" style={{ margin: 0 }}>
+            Files that contain a private key are refused here; load the private key on the Keys page or in the Signing key card of the Certificate page.
+          </p>
+          {setCurrentView && (
+            <button
+              type="button"
+              onClick={() => setCurrentView('certificate')}
+              className="btn-link max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
+              style={styles.navLink}
+            >
+              <Award size={14} />
+              <span>Open Certificate to upload and generate fullchain.pem →</span>
+            </button>
+          )}
+        </Step>
+      </Guide>
+
+      {/* GUIDE 2: domain and did.json */}
+      <Guide
+        id="didWeb"
+        open={openSections.didWeb}
+        onToggle={toggleSection}
+        icon={Globe}
+        title={<>Configure your domain and publish <code>did.json</code></>}
+        plainTitle={GUIDE_DID_WEB}
+        subtitle="Host your W3C DID document on your corporate web server."
+      >
+        <Step first>
+          <h4 style={styles.stepTitle}>1. Web server path (W3C did:web)</h4>
+          <p style={styles.stepText}>
+            Each credential set is published in its own folder <code>.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> of the certificate&apos;s domain.
+            The main set of <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com:.well-known:danube:yourcompany:main</code>, which resolves to:
+          </p>
+          <div style={styles.codeSnippetBox}>
+            <code>https://yourcompany.com/.well-known/danube/yourcompany/main/did.json</code>
           </div>
-        </div>
-      </div>
-
-      {/* ================================================================= */}
-      {/* GUIDE 1: How to Request an EV SSL Certificate & Generate fullchain.pem */}
-      {/* ================================================================= */}
-      <div className="glass-panel max-md:!p-4" style={styles.card}>
-        <div
-          onClick={() => toggleSection('evSsl')}
-          style={styles.cardHeaderClickable}
-          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
-            <div style={{ ...styles.cardIconBox, background: 'rgba(139, 92, 246, 0.12)' }}>
-              <Shield size={22} style={{ color: '#7c3aed' }} />
-            </div>
-            <div>
-              <h3 style={styles.cardTitle}>
-                How to Request an EV SSL Certificate & Generate <code>fullchain.pem</code>
-              </h3>
-              <span style={styles.cardSubtitle}>
-                Step-by-step workflow from your P-256 / P-384 key to a Gaia-X compliant public certificate chain
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            style={styles.iconToggleBtn}
-            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
-            title={openSections.evSsl ? 'Collapse guide' : 'Expand guide'}
-            aria-label={`${openSections.evSsl ? 'Collapse' : 'Expand'} guide: ${GUIDE_EV_SSL}`}
-            aria-expanded={openSections.evSsl}
-          >
-            {openSections.evSsl ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </button>
-        </div>
-
-        {openSections.evSsl && (
-          <div style={styles.guideBody}>
-            {/* Step 1 */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
-                  Step 1 · Certificate Authority (CA)
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  P-256 / P-384
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                1. Request EV SSL Certificate with your Key
-              </div>
-              <p style={styles.stepText}>
-                When requesting an <strong>Extended Validation (EV) SSL Certificate</strong> from the Certificate Authority (CA) (such as ACCV, Camerfirma, DigiCert, Sectigo, etc.), they will require a certificate signing request (CSR) with your public key in <strong>NIST P-256 (<code>secp256r1</code>)</strong> or <strong>NIST P-384 (<code>secp384r1</code>)</strong> format.
-                You can generate the key in the <strong>Keys Vault</strong> (<em>Generate Random Key</em>: a new random key created in your browser, never derived from your wallet) and export its public key there,
-                or generate it on the machine that will sign, for example with <code>openssl ecparam -name secp384r1 -genkey -noout -out key.pem</code> and <code>openssl req -new -key key.pem -out request.csr</code>.
-                The Keys Vault does not create the CSR itself: reveal the private key there (after typing the confirmation), download it in PEM format (a <code>*_private_key.pem</code> file), run <code>openssl req -new -key &lt;file&gt;.pem -out request.csr</code> on it, then delete the plain <code>.pem</code> file (a key kept by the device cannot be downloaded, so it cannot be used for a CSR).
-                Either way, keep an encrypted copy of the private key: the certificate is useless for signing without it.
-              </p>
-              {setCurrentView && (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('keys')}
-                    style={styles.navLinkBtn}
-                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-                  >
-                    <Key size={14} />
-                    <span>Go to Keys Vault to export your Public Key →</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Step 2 */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
-                  Step 2 · Receive .cer Chain File
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  Root → Interm → Leaf
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                2. Receive <code>certificate_ssl_ev.cer</code>
-              </div>
-              <p style={styles.stepText}>
-                The Certificate Authority will validate your company registration details (VAT/Tax ID, HQ city, corporate domain) and deliver a certificate file such as <code style={{ wordBreak: 'break-all', fontWeight: '700' }}>certificate_ssl_ev.cer</code> containing the full certification trust chain:
-              </p>
-              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
-                <span className="max-lg:!text-xs" style={styles.chainBadge}>
-                  1. Root CA (Anchor of Trust)
-                </span>
-                <span className="max-lg:!text-xs" style={styles.chainBadge}>
-                  2. Intermediate CA (Issuing Authority)
-                </span>
-                <span className="max-lg:!text-xs" style={{ ...styles.chainBadge, background: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-                  3. Leaf (Your Organization's EV SSL Certificate with OID 2.23.140.1.1)
-                </span>
-              </div>
-            </div>
-
-            {/* Step 3 */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#059669', background: 'rgba(16, 185, 129, 0.12)' }}>
-                  Step 3 · Generate fullchain.pem
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={{ ...styles.stepTag, color: '#10b981' }}>
-                  Public certificates only
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                3. Upload <code>certificate_ssl_ev.cer</code> in Certificate Management & Export <code>fullchain.pem</code>
-              </div>
-              <p style={styles.stepText}>
-                Once you have received your official Certificate Authority file (<code>certificate_ssl_ev.cer</code> or <code>.crt</code>), upload it into the <strong>Certificate Management</strong> section:
-              </p>
-              <ul style={{ fontSize: '0.82rem', lineHeight: '1.6', margin: '0.35rem 0 0.75rem 1.25rem', color: 'hsl(var(--color-text-secondary))' }}>
-                <li><strong>Chain check:</strong> the certificates must form one chain, leaf first (each one signed by the next). A leaf alone is completed only with the FNMT &quot;AC SERVIDORES SEGUROS TIPO1 G2&quot; chain, and only if that CA really issued it; otherwise load the full chain from your CA.</li>
-                <li><strong>EV OID check:</strong> shows whether the certificate carries the Extended Validation OID <code>2.23.140.1.1</code>, which Clearing Houses expect.</li>
-                <li><strong>Export fullchain.pem:</strong> the public chain, which is published as <code>cert.pem</code> next to <code>did.json</code>.</li>
-              </ul>
-              <p style={{ ...styles.stepText, color: 'hsl(var(--color-text-muted))', fontSize: '0.78rem' }}>
-                <strong>Private keys:</strong> files that contain a private key are refused here, so <code>fullchain.pem</code> holds only the public certificates you loaded.
-                The private key is loaded separately: in the Keys Vault or in the Signing key card of the Certificate page.
-              </p>
-              {setCurrentView && (
-                <div style={{ marginTop: '0.5rem' }}>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('certificate')}
-                    style={styles.navLinkBtn}
-                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-                  >
-                    <Award size={14} />
-                    <span>Go to Certificate Management to upload & generate fullchain.pem →</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ================================================================= */}
-      {/* GUIDE 2: How to Configure your Domain & Publish did.json          */}
-      {/* ================================================================= */}
-      <div className="glass-panel max-md:!p-4" style={styles.card}>
-        <div
-          onClick={() => toggleSection('didWeb')}
-          style={styles.cardHeaderClickable}
-          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
-            <div style={{ ...styles.cardIconBox, background: 'rgba(2, 132, 199, 0.12)' }}>
-              <Globe size={22} style={{ color: '#0284c7' }} />
-            </div>
-            <div>
-              <h3 style={styles.cardTitle}>
-                How to Configure your Domain & Publish <code>did.json</code>
-              </h3>
-              <span style={styles.cardSubtitle}>
-                Host your W3C Decentralized Identifier document on your corporate web server
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            style={styles.iconToggleBtn}
-            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
-            title={openSections.didWeb ? 'Collapse guide' : 'Expand guide'}
-            aria-label={`${openSections.didWeb ? 'Collapse' : 'Expand'} guide: ${GUIDE_DID_WEB}`}
-            aria-expanded={openSections.didWeb}
-          >
-            {openSections.didWeb ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </button>
-        </div>
-
-        {openSections.didWeb && (
-          <div style={styles.guideBody}>
-            <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                1. Required Web Server Path (W3C did:web)
-              </div>
-              <p style={styles.stepText}>
-                A credential set is published in its own folder <code>.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> of the certificate's domain (<code>.well-known/</code> also holds <code>acme-challenge/</code> for the SSL certificate).
+          <details className="details">
+            <summary>Folders and files</summary>
+            <div style={styles.detailStack}>
+              <p style={styles.detailText}>
                 <code>&lt;org&gt;</code> comes from the domain (<code>yourcompany.com</code> → <code>yourcompany</code>) and <code>&lt;folder&gt;</code> is chosen on the Credentials page: <code>main</code> (Credential #0, the default), <code>1</code> to <code>100</code>, or a custom name.
-                The main set of <code>yourcompany.com</code> has the DID <code>did:web:yourcompany.com:.well-known:danube:yourcompany:main</code>, which resolves to:
+                <code>.well-known/</code> also holds <code>acme-challenge/</code> for the SSL certificate.
               </p>
-              <div style={styles.codeSnippetBox}>
-                <code>https://yourcompany.com/.well-known/danube/yourcompany/main/did.json</code>
-              </div>
-              <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
+              <p style={styles.detailText}>
                 The files are <code>did.json</code>, <code>cert.pem</code>, <code>legalPerson.jwt</code>, <code>termsAndConditions.jwt</code>, <code>legalRegistrationNumber.jwt</code>, <code>verifiablePresentation.jwt</code> and, once a Clearing House issued it, <code>compliance.jwt</code>.
                 Each folder holds one set, with its Service Offering and adhesion files: a renewal replaces the files of its folder. The Credentials page exports them as a ZIP whose README.txt lists them.
               </p>
-              <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
+              <p style={styles.detailText}>
                 Sets published earlier at <code>credentials/&lt;n&gt;/</code> (DID <code>did:web:yourcompany.com:credentials:&lt;n&gt;</code>) can still be verified, but nothing new is signed for them.
               </p>
             </div>
+          </details>
+        </Step>
 
-            <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                2. Mandatory HTTP Headers (CORS & HTTPS)
-              </div>
-              <p style={styles.stepText}>
-                Gaia-X Clearing Houses (Danube v3 Compliance Dispatchers and GXDCH v2 engines), Basic Functions v3 nodes and browser-based verifiers read <code>did.json</code> and your <code>.jwt</code> credentials: deliver them over HTTPS with CORS enabled:
-              </p>
-              <ul style={{ fontSize: '0.82rem', lineHeight: '1.6', margin: '0.4rem 0 0.8rem 1.25rem', color: 'hsl(var(--color-text-secondary))' }}>
-                <li><strong>CORS:</strong> <code>Access-Control-Allow-Origin: *</code></li>
-                <li><strong>Content-Type:</strong> <code>application/json</code> (or <code>application/did+json</code>) for did.json, <code>application/jwt</code> for the .jwt files, <code>application/pem-certificate-chain</code> for cert.pem</li>
-                <li><strong>HTTPS:</strong> Must be served with a valid TLS certificate matching your domain.</li>
-              </ul>
+        <Step>
+          <h4 style={styles.stepTitle}>2. HTTP headers (CORS and HTTPS)</h4>
+          <p style={styles.stepText}>
+            Clearing Houses, Basic Functions v3 nodes and browser-based verifiers read <code>did.json</code> and your <code>.jwt</code> credentials, so serve them with:
+          </p>
+          <ul style={styles.stepList}>
+            <li><strong>CORS:</strong> <code>Access-Control-Allow-Origin: *</code></li>
+            <li><strong>Content-Type:</strong> <code>application/json</code> (or <code>application/did+json</code>) for did.json, <code>application/jwt</code> for the .jwt files, <code>application/pem-certificate-chain</code> for cert.pem</li>
+            <li><strong>HTTPS:</strong> a valid TLS certificate matching your domain.</li>
+          </ul>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }} className="max-lg:flex-wrap max-lg:gap-2">
-                <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
-                  Nginx Configuration Example
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(NGINX_SNIPPET, 'nginx-conf')}
-                  style={styles.copyBtn}
-                  className="max-lg:!text-xs max-lg:!min-h-10 max-lg:!px-3"
-                >
-                  {copiedCode === 'nginx-conf' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
-                  <span>{copiedCode === 'nginx-conf' ? 'Copied!' : 'Copy snippet'}</span>
-                </button>
-              </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={styles.label}>Nginx configuration example</span>
+            <button
+              type="button"
+              onClick={() => copyToClipboard(NGINX_SNIPPET, 'nginx-conf')}
+              className="btn-ghost btn-sm max-lg:!min-h-10 max-lg:!px-3"
+            >
+              {copiedCode === 'nginx-conf' ? <Check size={13} className="text-ok" /> : <Copy size={13} />}
+              <span>{copiedCode === 'nginx-conf' ? 'Copied!' : 'Copy snippet'}</span>
+            </button>
+          </div>
 
-              <pre style={styles.codeBlock} className="mono-display">
+          <pre style={styles.codeBlock}>
 {NGINX_SNIPPET}
-              </pre>
-              <p style={{ ...styles.stepText, marginTop: '0.5rem', fontSize: '0.78rem' }}>
-                It matches only <code>/.well-known/danube/</code>, so <code>/.well-known/acme-challenge/</code> (SSL renewals) is served as before.
-                A <code>^~</code> prefix match takes precedence over the server's regular-expression <code>location</code> blocks (such as one that denies dotfiles), so inside it only
-                the files a set can hold (<code>did.json</code>, <code>cert.pem</code>, <code>*.jwt</code> in a <code>&lt;org&gt;/&lt;folder&gt;/</code> folder) are served and everything else, such as <code>.htaccess</code>, <code>.git/</code> or <code>*.php</code>, gets a 404.
-                Its <code>add_header</code> lines replace the server-level ones for these files: repeat inside it any you want here too, such as HSTS.
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
+          </pre>
+          <details className="details">
+            <summary>What this configuration does</summary>
+            <p style={styles.detailText}>
+              It matches only <code>/.well-known/danube/</code>, so <code>/.well-known/acme-challenge/</code> (SSL renewals) is served as before.
+              A <code>^~</code> prefix match takes precedence over the server&apos;s regular-expression <code>location</code> blocks (such as one that denies dotfiles), so inside it only
+              the files a set can hold (<code>did.json</code>, <code>cert.pem</code>, <code>*.jwt</code> in a <code>&lt;org&gt;/&lt;folder&gt;/</code> folder) are served and everything else, such as <code>.htaccess</code>, <code>.git/</code> or <code>*.php</code>, gets a 404.
+              Its <code>add_header</code> lines replace the server-level ones for these files: repeat inside it any you want here too, such as HSTS.
+            </p>
+          </details>
+        </Step>
+      </Guide>
 
-      {/* ================================================================= */}
-      {/* GUIDE 3: How to Protect and Recover Keys with Vault Encryption Key */}
-      {/* ================================================================= */}
-      <div className="glass-panel max-md:!p-4" style={styles.card}>
-        <div
-          onClick={() => toggleSection('keyVault')}
-          style={styles.cardHeaderClickable}
-          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
-            <div style={{ ...styles.cardIconBox, background: 'rgba(16, 185, 129, 0.12)' }}>
-              <Key size={22} style={{ color: '#10b981' }} />
-            </div>
-            <div>
-              <h3 style={styles.cardTitle}>
-                How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)
-              </h3>
-              <span style={styles.cardSubtitle}>
-                Encrypted key backup to your local hard drive or the CredentialsStorage smart contract on Gnosis Chain
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            style={styles.iconToggleBtn}
-            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
-            title={openSections.keyVault ? 'Collapse guide' : 'Expand guide'}
-            aria-label={`${openSections.keyVault ? 'Collapse' : 'Expand'} guide: ${GUIDE_KEY_VAULT}`}
-            aria-expanded={openSections.keyVault}
-          >
-            {openSections.keyVault ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </button>
-        </div>
-
-        {openSections.keyVault && (
-          <div style={styles.guideBody}>
-            <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                1. Vault Encryption Key & AES-256-GCM Protection
-              </div>
-              <p style={styles.stepText}>
+      {/* GUIDE 3: encrypt, save and recover keys */}
+      <Guide
+        id="keyVault"
+        open={openSections.keyVault}
+        onToggle={toggleSection}
+        icon={Key}
+        title="Encrypt, save and recover keys (Vault Key and Gnosis Chain)"
+        plainTitle={GUIDE_KEY_VAULT}
+        subtitle="Encrypted key backup to your hard drive or the CredentialsStorage contract on Gnosis Chain."
+      >
+        <Step first>
+          <h4 style={styles.stepTitle}>1. Vault Encryption Key and AES-256-GCM</h4>
+          <p style={styles.stepText}>
+            Before your certificate&apos;s private key is saved anywhere, it is encrypted in your browser with AES-256-GCM under your <strong>Vault Encryption Key</strong>, which the app makes from your wallet when you log in.
+          </p>
+          <p className="hint" style={{ margin: 0, display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
+            <Lock size={13} style={{ flexShrink: 0, marginTop: '3px' }} />
+            <span>Your private key is always encrypted with AES-256-GCM before it is stored on-chain or saved to a disk file.</span>
+          </p>
+          <details className="details">
+            <summary>How the Vault Encryption Key is made</summary>
+            <div style={styles.detailStack}>
+              <p style={styles.detailText}>
                 Your credentials are signed with the private key of your certificate, and the app accepts a key only if its public key is the certificate&apos;s.
-                Before that key is saved anywhere, it is encrypted inside your browser with AES-256-GCM under your <strong>Vault Encryption Key</strong>. The app makes that 256-bit key when you log in:
-                a browser wallet (MetaMask, or your Trezor / Ledger through it) is asked once to sign the login message that unlocks your identity, and a keystore or passkey wallet signs <code>&quot;aes256&quot;</code> with its own key, without asking.
+                The 256-bit Vault Encryption Key is made at login: a browser wallet (MetaMask, or your Trezor / Ledger through it) is asked once to sign the login message that unlocks your identity, and a keystore or passkey wallet signs <code>&quot;aes256&quot;</code> with its own key, without asking.
                 The same wallet always gives the same Vault Encryption Key. It is held only in this tab&apos;s memory and forgotten when you log out or change account.
               </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '0.6rem', padding: '0.65rem 0.85rem', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
-                <Lock size={15} style={{ color: '#10b981', flexShrink: 0 }} />
-                <span style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-primary))' }}>
-                  <strong>AES-256-GCM Protection:</strong> In all cases, your private key is encrypted with AES-256-GCM before being stored on-chain or saved to a disk file.
-                  While unlocked it is held in this browser tab&apos;s memory and is never sent anywhere unencrypted. Showing it in plain text requires typing the confirmation the Keys Vault asks for, and it is hidden again after 30 seconds.
-                </span>
-              </div>
-            </div>
-
-            <div style={styles.stepCard}>
-              <div style={styles.stepTitle}>
-                2. Three Methods to Sourcing & Managing Your Private Key
-              </div>
-              <p style={styles.stepText}>
-                The Cryptographic Key Vault supports three flexible methods to obtain and manage your keypair:
-              </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.75rem', marginTop: '0.5rem' }} className="max-lg:![grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))]">
-                <div style={styles.subCard}>
-                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#2563eb' }}>
-                    <Sparkles size={16} /> Generated or Imported in the Keys Vault
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    <strong>Generate Random Key</strong> creates a new P-256 / P-384 keypair in your browser for your certificate request; <strong>Import Raw PEM / JWK</strong> or <strong>Load .pem / .key File</strong> loads the key your certificate was issued for.
-                    The key stays only in this tab until you save it with <strong>Save Encrypted</strong>, to the smart contract or to your hard drive.
-                  </p>
-                </div>
-                <div style={styles.subCard}>
-                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#6366f1' }}>
-                    <Database size={16} /> Recovered from Smart Contract
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    Saved with your wallet to the Gnosis Chain <code>CredentialsStorage.sol</code> contract, encrypted with your Vault Encryption Key. Every later login with the same wallet reads it and loads it by itself (the <strong>Smart Contract</strong> badge);{' '}
-                    <strong>Recover from Smart Contract</strong> loads it again and <strong>Delete On-Chain</strong> empties the record. Only the wallet that saved it can open it.
-                  </p>
-                </div>
-                <div style={styles.subCard}>
-                  <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', color: '#10b981' }}>
-                    <HardDrive size={16} /> Keystore File on Hard Drive (.vault.json)
-                  </div>
-                  <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.35rem 0 0', lineHeight: '1.45' }}>
-                    <strong>Save to Hard Drive</strong> exports a <code>.vault.json</code> file encrypted with your Vault Encryption Key; <strong>Load from Hard Drive</strong> opens it on any device after you log in with the same wallet.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ================================================================= */}
-      {/* GUIDE 4: How to Adhere to Data Spaces & Participate in DAO Governance */}
-      {/* ================================================================= */}
-      <div className="glass-panel max-md:!p-4" style={styles.card}>
-        <div
-          onClick={() => toggleSection('dataSpaces')}
-          style={styles.cardHeaderClickable}
-          className="max-lg:!flex-nowrap max-lg:!items-start max-lg:!gap-3"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }} className="max-lg:min-w-0 max-lg:flex-1 max-md:!gap-3">
-            <div style={{ ...styles.cardIconBox, background: 'rgba(245, 158, 11, 0.12)' }}>
-              <FileSignature size={22} style={{ color: '#d97706' }} />
-            </div>
-            <div>
-              <h3 style={styles.cardTitle}>
-                Digitization of the Adhesion Contract & Data Space DAO Governance
-              </h3>
-              <span style={styles.cardSubtitle}>
-                Clearing House prerequisites, W3C digital signing, initial token allocation, and admission decisions by the Authority or the DAO
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            style={styles.iconToggleBtn}
-            className="max-lg:!w-10 max-lg:!h-10 max-lg:shrink-0"
-            title={openSections.dataSpaces ? 'Collapse guide' : 'Expand guide'}
-            aria-label={`${openSections.dataSpaces ? 'Collapse' : 'Expand'} guide: ${GUIDE_DATA_SPACES}`}
-            aria-expanded={openSections.dataSpaces}
-          >
-            {openSections.dataSpaces ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </button>
-        </div>
-
-        {openSections.dataSpaces && (
-          <div style={styles.guideBody}>
-            {/* Step 1: Pre-requisites */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#0284c7', background: 'rgba(2, 132, 199, 0.1)' }}>
-                  Step 1 · Mandatory Prerequisites
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  Web3 + Clearing House
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                1. Web3 Identity and Clearing House Verifiable Credentials
-              </div>
-              <p style={styles.stepText}>
-                Before applying for admission to any data space (such as <strong>EMPOWER-X</strong> or <strong>REGENAG-X</strong>), the organization must fulfill the following mandatory prerequisites:
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li><strong>Active Web3 Identity:</strong> An active Ethereum / EVM address connected (via MetaMask, Trezor, Passkey, or Keystore) with a little xDAI for gas, to interact with Gnosis Chain Smart Contracts.</li>
-                <li><strong>Legal EV SSL Certificate & did:web:</strong> An Extended Validation digital certificate with Gaia-X OID <code>2.23.140.1.1</code> anchored to the corporate domain, and its private key loaded to sign.</li>
-                <li><strong>Credentials Validated by an Official Clearing House:</strong> Verification by an accredited Gaia-X Digital Clearing House (one of those offered on the Credentials page), issuing the compliance credential (<code>compliance.jwt</code>: a <code>gx:ParticipantComplianceCredential</code> through a Danube v3 Compliance Dispatcher, or the type a GXDCH v2 (Loire) Clearing House issues, such as <code>gx:LabelCredential</code>). The Governing Authority checks it itself (for example on the DID Verifier page) before approving the application; the governance page only verifies the adhesion credential&apos;s signature.</li>
-              </ul>
-            </div>
-
-            {/* Step 2: Digital Adhesion Contract */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#2563eb', background: 'rgba(37, 99, 235, 0.1)' }}>
-                  Step 2 · Contract Digitization
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  UNE 0087:2025
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                2. Digitization & Cryptographic Signing of the Master Adhesion Contract
-              </div>
-              <p style={styles.stepText}>
-                The core objective is to <strong>eliminate paper-based bureaucracy by fully digitizing the adhesion contract</strong>:
-              </p>
-              <p style={styles.stepText}>
-                The framework contract (drafted according to the <strong>UNE 0087:2025</strong> specification, GDPR, the Data Governance Act - DGA, and the EU Data Act) is signed cryptographically using the private key of the organization's certificate (NIST P-256 / P-384), generating a W3C Verifiable Credential: <code>gx:DataSpaceAdhesionContract</code> (a proposed type, not yet in the Gaia-X ontology).
-                The credential carries the SHA-256 of the agreement text shown on the Data Spaces page, and <strong>Sign with my Gaia-X Identity and Request Access</strong> sends it to the <code>DataSpaceRegistry</code> contract on Gnosis Chain, which refuses a request made for a different agreement text.
-              </p>
-              <p style={{ ...styles.stepText, fontSize: '0.78rem', color: 'hsl(var(--color-text-muted))' }}>
-                The request and its credential (organization name, DID, agreement hash) are written to Gnosis Chain event logs: public and permanent.
+              <p style={styles.detailText}>
+                While unlocked, the private key is held in this browser tab&apos;s memory and is never sent anywhere unencrypted. Showing it in plain text requires typing the confirmation the Keys page asks for, and it is hidden again after 30 seconds.
               </p>
             </div>
+          </details>
+        </Step>
 
-            {/* Step 3: Initial Governance & Token Distribution */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#10b981', background: 'rgba(16, 185, 129, 0.1)' }}>
-                  Step 3 · Initial Governance Phase
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  Governing Authority
-                </span>
+        <Step>
+          <h4 style={styles.stepTitle}>2. Three ways to get and keep your private key</h4>
+          <ul style={styles.methodList}>
+            <li style={styles.method}>
+              <Sparkles size={16} style={styles.methodIcon} />
+              <div>
+                <div style={styles.methodTitle}>Generated or imported on the Keys page</div>
+                <p style={styles.methodText}>
+                  <strong>Generate random key</strong> creates a new P-256 / P-384 keypair in your browser for your certificate request; <strong>Import raw PEM / JWK</strong> or <strong>Load .pem / .key file</strong> loads the key your certificate was issued for.
+                  It stays only in this tab until you save it with <strong>Save Encrypted</strong>, to the smart contract or to your hard drive.
+                </p>
               </div>
-              <div style={styles.stepTitle}>
-                3. Submission to Data Space Manager & DAO Token Allocation
+            </li>
+            <li style={styles.method}>
+              <Database size={16} style={styles.methodIcon} />
+              <div>
+                <div style={styles.methodTitle}>Recovered from Smart Contract</div>
+                <p style={styles.methodText}>
+                  Saved with your wallet to the Gnosis Chain <code>CredentialsStorage.sol</code> contract, encrypted with your Vault Encryption Key. Every later login with the same wallet reads it and loads it by itself (the <strong>Smart Contract</strong> badge);{' '}
+                  <strong>Recover from smart contract</strong> loads it again and <strong>Delete on-chain</strong> empties the record. Only the wallet that saved it can open it.
+                </p>
               </div>
-              <p style={styles.stepText}>
-                Once the adhesion credential is generated, the application is transmitted to the <strong>Data Space Manager</strong> (the <em>Governing Authority</em>, represented in the demonstrator phase by <strong>Zertifier SL</strong> as initial promoter). This is the default admission mode of every data space.
-              </p>
-              <p style={styles.stepText}>
-                The Data Space Manager, holding initial governance under a leadership model (<em>Leadership Model</em>):
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li>Verifies the authenticity of the EV SSL certificate and the Clearing House compliance credential itself, for example with the <strong>DID Verifier</strong> page (the governance page checks only the adhesion credential&apos;s signature against the applicant&apos;s <code>did.json</code>).</li>
-                <li>Co-signs the adhesion approval credential digitally (<code>gx:DataSpaceGovernanceApproval</code>) with the Authority&apos;s own certificate key, and approves the request on-chain from the space&apos;s authority address (<strong>Approve & Co-sign</strong>), or rejects it with a reason.</li>
-                <li><strong>The approval allocates a DAO governance token to the new participant</strong>: the DAO contract mints 1 voting token to their Web3 address to participate in data space decisions. Removal burns their tokens, unless the member is still approved in another data space.</li>
-              </ul>
+            </li>
+            <li style={styles.method}>
+              <HardDrive size={16} style={styles.methodIcon} />
+              <div>
+                <div style={styles.methodTitle}>Keystore file on hard drive (.vault.json)</div>
+                <p style={styles.methodText}>
+                  <strong>Save to hard drive</strong> exports a <code>.vault.json</code> file encrypted with your Vault Encryption Key; <strong>Load from hard drive</strong> opens it on any device after you log in with the same wallet.
+                </p>
+              </div>
+            </li>
+          </ul>
+        </Step>
+      </Guide>
 
-              <div style={{
-                marginTop: '0.65rem',
-                padding: '0.75rem 0.95rem',
-                borderRadius: '10px',
-                background: 'rgba(245, 158, 11, 0.08)',
-                border: '1px solid rgba(245, 158, 11, 0.25)',
-                fontSize: '0.76rem',
-                lineHeight: '1.5',
-                color: 'hsl(var(--color-text-secondary))'
-              }}>
-                <strong style={{ color: '#d97706', display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.25rem' }}>
-                  <ShieldCheck size={14} />
-                  Gaia-X Ecosystem Discussion Note:
-                </strong>
-                <span>
-                  The <code>gx:DataSpaceGovernanceApproval</code> credential does not currently exist within the official Gaia-X ontology (2.5.0). We believe it should be formally discussed within Gaia-X working groups for incorporation (or identifying an equivalent standardized type). Remember that this must always be a Verifiable Credential cryptographically signed by the designated entity responsible for managing the data space.
-                </span>
-              </div>
+      {/* GUIDE 4: adhesion contract and Data Space DAO governance */}
+      <Guide
+        id="dataSpaces"
+        open={openSections.dataSpaces}
+        onToggle={toggleSection}
+        icon={FileSignature}
+        title="Adhesion contract and Data Space DAO governance"
+        plainTitle={GUIDE_DATA_SPACES}
+        subtitle="Prerequisites, signing the adhesion contract, and admission by the Authority or the DAO."
+      >
+        <Step first>
+          <h4 style={styles.stepTitle}>1. Prerequisites: Web3 identity and Clearing House credentials</h4>
+          <p style={styles.stepText}>
+            Before applying to a data space (such as <strong>EMPOWER-X</strong> or <strong>REGENAG-X</strong>), the organization needs:
+          </p>
+          <ul style={styles.stepList}>
+            <li><strong>A Web3 identity:</strong> an EVM address connected (MetaMask, Trezor, Passkey or Keystore) with a little xDAI for gas on Gnosis Chain.</li>
+            <li><strong>An EV SSL certificate and did:web:</strong> an Extended Validation certificate with OID <code>2.23.140.1.1</code> for the corporate domain, and its private key loaded to sign.</li>
+            <li><strong>Credentials validated by a Clearing House:</strong> a compliance credential (<code>compliance.jwt</code>) from one of the Clearing Houses offered on the Credentials page.</li>
+          </ul>
+          <details className="details">
+            <summary>About the compliance credential</summary>
+            <p style={styles.detailText}>
+              It is a <code>gx:ParticipantComplianceCredential</code> through a Danube v3 Compliance Dispatcher, or the type a GXDCH v2 (Loire) Clearing House issues, such as <code>gx:LabelCredential</code>.
+              The Governing Authority checks it itself (for example on the DID Verifier page) before approving the application; the governance page only verifies the adhesion credential&apos;s signature.
+            </p>
+          </details>
+        </Step>
+
+        <Step>
+          <h4 style={styles.stepTitle}>2. Sign the adhesion contract (UNE 0087:2025)</h4>
+          <p style={styles.stepText}>
+            The framework contract (UNE 0087:2025, GDPR, the Data Governance Act and the EU Data Act) is signed with your certificate&apos;s private key (NIST P-256 / P-384) as a W3C Verifiable Credential: <code>gx:DataSpaceAdhesionContract</code> (a proposed type, not yet in the Gaia-X ontology).
+            It carries the SHA-256 of the agreement text shown on the Data Spaces page, and <strong>Sign with my Gaia-X Identity and Request Access</strong> sends it to the <code>DataSpaceRegistry</code> contract on Gnosis Chain, which refuses a request made for a different agreement text.
+          </p>
+          <p className="hint" style={{ margin: 0 }}>
+            The request and its credential (organization name, DID, agreement hash) are written to Gnosis Chain event logs: public and permanent.
+          </p>
+        </Step>
+
+        <Step>
+          <h4 style={styles.stepTitle}>3. Approval by the Data Space Manager and DAO token</h4>
+          <p style={styles.stepText}>
+            By default the application goes to the <strong>Data Space Manager</strong> (the <em>Governing Authority</em>; <strong>Zertifier SL</strong> as initial promoter in the demonstrator). This is the default admission mode of every data space. The Manager:
+          </p>
+          <ul style={styles.stepList}>
+            <li>Verifies the EV SSL certificate and the Clearing House compliance credential itself, for example with the <strong>DID Verifier</strong> page (the governance page checks only the adhesion credential&apos;s signature against the applicant&apos;s <code>did.json</code>).</li>
+            <li>Co-signs the approval credential (<code>gx:DataSpaceGovernanceApproval</code>) with the Authority&apos;s own certificate key and approves the request on-chain (<strong>Approve & Co-sign</strong>), or rejects it with a reason.</li>
+            <li><strong>Approval mints 1 DAO voting token</strong> to the new participant&apos;s address. Removal burns their tokens, unless the member is still approved in another data space.</li>
+          </ul>
+          <details className="details">
+            <summary>Gaia-X discussion note</summary>
+            <p style={styles.detailText}>
+              <code>gx:DataSpaceGovernanceApproval</code> does not exist yet in the official Gaia-X ontology (2.5.0). We believe Gaia-X working groups should discuss adding it (or an equivalent standard type). It must always be a Verifiable Credential signed by the entity that manages the data space.
+            </p>
+          </details>
+        </Step>
+
+        <Step>
+          <h4 style={styles.stepTitle}>4. DAO admission mode</h4>
+          <p style={styles.stepText}>
+            When appropriate (towards <em>Shared Governance</em> or a neutral NAO), a data space can be switched from the Authority to <strong>DAO admission mode</strong>:
+          </p>
+          <ul style={styles.stepList}>
+            <li><strong>Admission votes:</strong> for a space in DAO admission mode, a DAO member opens an Admission proposal for the request on the DAO page (<em>Propose Admission Vote</em>; nobody opens it automatically) and <strong>DAO members</strong> vote on-chain: one vote per address that held at least one token when the proposal was created. After the vote anyone may execute the result: approved if Approve wins with the required turnout (quorum), rejected otherwise, and it stays pending if nobody voted (a new proposal can then be opened).</li>
+            <li><strong>Polls:</strong> members can open polls with their own options (contract amendments, fee models, ODRL/REGO data usage policies). A poll records the members&apos; decision; it does not change anything by itself.</li>
+            <li><strong>Transparency:</strong> proposals, votes and executed results are recorded by the DAO contract on Gnosis Chain, where anyone can check them.</li>
+          </ul>
+          <p className="hint" style={{ margin: 0 }}>
+            Until the data space contracts are deployed on Gnosis Chain, the Data Spaces and DAO pages say so, and nothing can be requested or voted.
+          </p>
+
+          {setCurrentView && (
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                title="Coming soon"
+                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
+              >
+                <FileSignature size={14} />
+                <span>Data Spaces (Adhesion) · SOON</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                title="Coming soon"
+                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
+              >
+                <ShieldCheck size={14} />
+                <span>Data Space Governance (Authority) · SOON</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCurrentView('dao')}
+                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
+              >
+                <Vote size={14} />
+                <span>Open DAO governance →</span>
+              </button>
             </div>
-
-            {/* Step 4: Evolution to Decentralized DAO Admissions */}
-            <div style={styles.stepCard}>
-              <div style={styles.stepHeader}>
-                <span className="max-lg:!text-xs" style={{ ...styles.stepBadge, color: '#7c3aed', background: 'rgba(124, 58, 237, 0.1)' }}>
-                  Step 4 · Decentralized Governance
-                </span>
-                <span className="mono-display max-lg:!text-xs" style={styles.stepTag}>
-                  DAO On-Chain
-                </span>
-              </div>
-              <div style={styles.stepTitle}>
-                4. The DAO Decides on New Admissions (DAO Admission Mode)
-              </div>
-              <p style={styles.stepText}>
-                As the Data Space expands and when deemed appropriate (transitioning towards <em>Shared Governance</em> or a neutral NAO), the data space can be switched from the Authority to <strong>DAO admission mode</strong>.
-              </p>
-              <p style={styles.stepText}>
-                Governance then shifts from the initial manager to the <strong>DAO</strong>:
-              </p>
-              <ul style={{ ...styles.stepList, marginTop: '0.4rem', marginBottom: '0.4rem' }}>
-                <li><strong>Democratic Admission Decisions:</strong> When a new organization requests adhesion to a space in DAO admission mode, a DAO member opens an Admission proposal for it on the DAO page (<em>Propose Admission Vote</em>; nobody opens it automatically) and existing <strong>DAO members</strong> vote on-chain to approve or reject it: one vote per address that held at least one token when the proposal was created. After the vote ends, anyone may execute the result: the request is approved if Approve wins with the required turnout (quorum), rejected otherwise, and stays pending if nobody voted (a new proposal can then be opened).</li>
-                <li><strong>Collective Rule Control:</strong> DAO members can open polls with their own options on contract amendments, financing/transaction fee models, and data usage policies (ODRL/REGO). A poll records the members&apos; decision; it does not change anything by itself.</li>
-                <li><strong>On-Chain Transparency:</strong> All proposals, votes and executed results are recorded by the DAO smart contract on Gnosis Chain, where anyone can check them.</li>
-              </ul>
-              <p style={{ ...styles.stepText, fontSize: '0.78rem', color: 'hsl(var(--color-text-muted))' }}>
-                Until the data space contracts are deployed on Gnosis Chain, the Data Spaces and DAO pages show that the registry or the DAO is not deployed or configured yet, and nothing can be requested or voted.
-              </p>
-
-              {setCurrentView && (
-                <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title="Coming soon"
-                    style={{ ...styles.navLinkBtn, cursor: 'not-allowed', opacity: 0.55 }}
-                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-                  >
-                    <FileSignature size={14} />
-                    <span>Data Spaces (Adhesion) · SOON</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    title="Coming soon"
-                    style={{ ...styles.navLinkBtn, cursor: 'not-allowed', opacity: 0.55 }}
-                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-                  >
-                    <ShieldCheck size={14} />
-                    <span>Data Space Governance (Authority) · SOON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentView('dao')}
-                    className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-                    style={{ ...styles.navLinkBtn, background: 'rgba(124, 58, 237, 0.1)', color: '#7c3aed', borderColor: 'rgba(124, 58, 237, 0.25)' }}
-                  >
-                    <Vote size={14} />
-                    <span>DAO Governance Portal →</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-
+          )}
+        </Step>
+      </Guide>
     </div>
   );
 }
@@ -628,206 +450,147 @@ const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.5rem',
+    gap: '1rem',
     width: '100%',
     paddingBottom: '2.5rem'
   },
-  header: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    flexWrap: 'wrap',
-    gap: '1rem'
-  },
-  iconHeaderBox: {
-    width: '46px',
-    height: '46px',
-    borderRadius: '14px',
-    background: 'rgba(139, 92, 246, 0.12)',
-    border: '1px solid rgba(139, 92, 246, 0.25)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0
-  },
-  title: {
-    fontSize: '1.85rem',
-    fontWeight: '800',
-    fontFamily: 'var(--font-display)',
-    marginBottom: '0.35rem',
-    color: 'hsl(var(--color-text-primary))'
-  },
-  subtitle: {
-    color: 'hsl(var(--color-text-secondary))',
-    fontSize: '0.92rem',
-    lineHeight: '1.45',
-    margin: 0
-  },
   card: {
-    padding: '1.35rem 1.75rem',
     width: '100%',
     boxSizing: 'border-box',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.25rem'
+    padding: '1.1rem 1.5rem'
   },
   cardHeaderClickable: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: '1rem',
+    gap: '0.75rem',
     cursor: 'pointer',
     userSelect: 'none'
   },
-  cardIconBox: {
-    width: '42px',
-    height: '42px',
-    borderRadius: '12px',
+  cardHeaderText: {
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0
+    alignItems: 'flex-start',
+    gap: '0.75rem',
+    minWidth: 0,
+    flex: 1
   },
-  cardTitle: {
-    fontSize: '1.05rem',
-    fontWeight: '800',
-    color: 'hsl(var(--color-text-primary))',
-    margin: 0
-  },
-  cardSubtitle: {
-    fontSize: '0.78rem',
-    color: 'hsl(var(--color-text-secondary))',
-    marginTop: '0.15rem',
-    display: 'block'
+  headerIcon: {
+    color: 'var(--text-muted)',
+    flexShrink: 0,
+    marginTop: '2px'
   },
   iconToggleBtn: {
-    width: '34px',
-    height: '34px',
-    borderRadius: '10px',
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    display: 'flex',
-    alignItems: 'center',
+    width: '32px',
+    height: '32px',
+    padding: 0,
     justifyContent: 'center',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer'
+    flexShrink: 0
   },
   guideBody: {
     display: 'flex',
     flexDirection: 'column',
     gap: '1rem',
     width: '100%',
-    borderTop: '1px solid var(--border-color)',
+    borderTop: '1px solid var(--border)',
+    marginTop: '1rem',
     paddingTop: '1.25rem'
   },
-  stepCard: {
-    padding: '1.15rem',
-    borderRadius: '14px',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
+  step: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.55rem'
-  },
-  stepHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: '0.5rem'
-  },
-  stepBadge: {
-    fontSize: '0.72rem',
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-    padding: '0.2rem 0.55rem',
-    borderRadius: '6px'
-  },
-  stepTag: {
-    fontSize: '0.72rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-muted))'
+    gap: '0.6rem'
   },
   stepTitle: {
-    fontWeight: '800',
-    fontSize: '0.96rem',
-    color: 'hsl(var(--color-text-primary))'
+    margin: 0,
+    fontSize: '14px',
+    fontWeight: 600,
+    color: 'var(--text)'
   },
   stepText: {
-    fontSize: '0.82rem',
+    fontSize: '14px',
     lineHeight: '1.55',
-    color: 'hsl(var(--color-text-secondary))',
+    color: 'var(--text-secondary)',
     margin: 0
   },
   stepList: {
-    fontSize: '0.82rem',
-    lineHeight: '1.6',
-    margin: '0.35rem 0 0.75rem 1.25rem',
-    color: 'hsl(var(--color-text-secondary))'
+    fontSize: '14px',
+    lineHeight: '1.55',
+    margin: 0,
+    paddingLeft: '1.25rem',
+    color: 'var(--text-secondary)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.3rem'
   },
-  chainBadge: {
-    fontSize: '0.7rem',
-    fontWeight: '700',
-    padding: '0.18rem 0.5rem',
-    borderRadius: '6px',
-    background: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)'
+  detailText: {
+    fontSize: '13px',
+    lineHeight: '1.55',
+    color: 'var(--text-secondary)',
+    margin: 0
   },
-  navLinkBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    padding: '0.45rem 0.95rem',
-    borderRadius: '8px',
-    fontSize: '0.78rem',
-    fontWeight: '700',
-    background: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)',
-    color: 'hsl(var(--color-primary))',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease'
+  detailStack: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.5rem'
+  },
+  label: {
+    fontSize: '13px',
+    fontWeight: 500,
+    color: 'var(--text-secondary)'
+  },
+  navLink: {
+    alignSelf: 'flex-start',
+    fontSize: '13px'
   },
   codeSnippetBox: {
-    padding: '0.65rem 0.85rem',
-    borderRadius: '8px',
-    background: 'var(--bg-mono)',
-    border: '1px solid var(--border-code-panel)',
-    fontSize: '0.82rem',
-    color: '#06b6d4',
+    padding: '0.6rem 0.75rem',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    fontSize: '13px',
+    color: 'var(--text)',
     wordBreak: 'break-all'
   },
   codeBlock: {
     margin: 0,
-    padding: '0.85rem',
-    borderRadius: '8px',
-    background: 'var(--bg-mono)',
-    border: '1px solid var(--border-code-panel)',
-    color: 'var(--color-code-panel)',
-    fontSize: '0.76rem',
-    lineHeight: '1.45',
+    padding: '0.75rem',
+    borderRadius: 'var(--radius-sm)',
+    background: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    color: 'var(--text)',
+    fontSize: '12px',
+    lineHeight: '1.5',
     overflowX: 'auto'
   },
-  copyBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    padding: '0.25rem 0.6rem',
-    borderRadius: '6px',
-    fontSize: '0.7rem',
-    fontWeight: '600',
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer'
+  methodList: {
+    listStyle: 'none',
+    margin: 0,
+    padding: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.85rem'
   },
-  subCard: {
-    padding: '0.85rem 1rem',
-    borderRadius: '10px',
-    background: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)'
+  method: {
+    display: 'flex',
+    gap: '0.65rem',
+    alignItems: 'flex-start'
+  },
+  methodIcon: {
+    color: 'var(--text-muted)',
+    flexShrink: 0,
+    marginTop: '2px'
+  },
+  methodTitle: {
+    fontSize: '14px',
+    fontWeight: 500,
+    color: 'var(--text)'
+  },
+  methodText: {
+    fontSize: '13px',
+    lineHeight: '1.5',
+    color: 'var(--text-secondary)',
+    margin: '0.15rem 0 0'
   }
 };

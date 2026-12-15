@@ -217,7 +217,7 @@ test('runPreflight: names the DID and presentation it checked, reuses only that 
     assert.equal(hook.current.autoPreflightRuns.has('k1'), true);
     assert.equal(hook.current.autoPreflightRuns.has('k2'), false);
 
-    // The ended submission (it unlocks "Signed Gaia-X Credentials") outlives the view too, and is
+    // The ended submission (it unlocks "Signed credentials") outlives the view too, and is
     // dropped with the set.
     assert.equal(hook.current.submissionEnded, null);
     gaiax = { ...gaiax, isCredentialsSigned: true };

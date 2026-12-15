@@ -47,15 +47,15 @@ export default function VerificationReport({ report, jwt = null, publicJwk = nul
   return (
     <ModalShell
       title="Verification Report"
-      icon={<Award size={20} style={{ color: success ? '#10b981' : '#f43f5e' }} />}
+      icon={<Award size={18} style={{ color: 'var(--text-muted)' }} />}
       onClose={onClose}
       contentStyle={{ maxWidth: '560px' }}
       bodyStyle={{ maxHeight: '70vh' }}
-      footer={<button type="button" onClick={onClose} className="btn-secondary" style={{ padding: '0.5rem 1.5rem', fontSize: '0.85rem' }}>Close Report</button>}
+      footer={<button type="button" onClick={onClose} className="btn-secondary">Close Report</button>}
     >
       {/* Tab Selector */}
       {math && (
-        <div role="tablist" style={{ display: 'flex', borderBottom: '1px solid rgba(255, 255, 255, 0.08)', marginBottom: '0.25rem' }}>
+        <div role="tablist" style={{ display: 'flex', borderBottom: '1px solid var(--border)', marginBottom: '0.25rem' }}>
           <button type="button" role="tab" aria-selected={activeTab === 'standard'} onClick={() => setActiveTab('standard')} style={styles.tab(activeTab === 'standard')}>
             Standard Report
           </button>
@@ -72,38 +72,38 @@ export default function VerificationReport({ report, jwt = null, publicJwk = nul
         <>
           <div style={{ textAlign: 'center', padding: '1rem 0' }}>
             <div style={styles.bigIcon(success)}>
-              {success ? <CheckCheck size={32} /> : <Award size={32} style={{ transform: 'rotate(180deg)', color: '#ef4444' }} />}
+              {success ? <CheckCheck size={24} /> : <AlertTriangle size={24} />}
             </div>
-            <h4 style={{ fontSize: '1.25rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', marginBottom: '0.25rem' }}>
+            <h4 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }}>
               {success ? 'Verification Successful' : 'Verification Failed'}
             </h4>
-            {report.timestamp && <p style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-muted))' }}>Checked on {report.timestamp}</p>}
+            {report.timestamp && <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Checked on {report.timestamp}</p>}
           </div>
 
-          <div style={{ height: '1px', backgroundColor: 'var(--border-color)', margin: '0.5rem 0' }} />
+          <div style={{ height: '1px', backgroundColor: 'var(--border)', margin: '0.5rem 0' }} />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.5rem', textAlign: 'left' }}>
-            <div style={{ fontSize: '0.85rem', color: 'hsl(var(--color-text-primary))' }}>
+            <div style={{ fontSize: '14px', color: 'var(--text)' }}>
               <strong>Credential:</strong> {report.name}
-              <span style={{ display: 'block', fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', marginTop: '0.15rem' }}>{report.title}</span>
+              <span style={{ display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginTop: '0.15rem' }}>{report.title}</span>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.5rem' }}>
-              {checks.length === 0 && <span style={{ fontSize: '0.8rem', color: '#b45309' }}>No check was run.</span>}
+              {checks.length === 0 && <span style={{ fontSize: '13px', color: 'var(--warning-text)' }}>No check was run.</span>}
               {checks.map((chk, i) => (
                 <div key={i} data-check={chk.ok ? 'ok' : 'failed'} style={styles.check(chk.ok)}>
-                  <div style={{ marginTop: '0.15rem', color: chk.ok ? '#10b981' : '#ef4444' }}>
-                    {chk.ok ? <CheckCheck size={16} /> : <AlertTriangle size={16} style={{ color: '#ef4444' }} />}
+                  <div className={chk.ok ? 'text-ok' : 'text-err'} style={{ marginTop: '0.1rem' }}>
+                    {chk.ok ? <CheckCheck size={16} /> : <AlertTriangle size={16} />}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-                    <span style={{ fontSize: '0.85rem', fontWeight: '600', color: 'hsl(var(--color-text-primary))' }}>{chk.name}</span>
-                    <span style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.4', wordBreak: 'break-word' }}>{chk.detail}</span>
+                    <span style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text)' }}>{chk.name}</span>
+                    <span style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.4', wordBreak: 'break-word' }}>{chk.detail}</span>
                   </div>
                 </div>
               ))}
               {math?.valid === false && (
                 <div data-check="failed" style={styles.check(false)}>
-                  <AlertTriangle size={16} style={{ color: '#ef4444', marginTop: '0.15rem' }} />
-                  <span style={{ fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))' }}>
+                  <AlertTriangle size={16} style={{ color: 'var(--danger-text)', marginTop: '0.15rem' }} />
+                  <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                     The mathematical check of the signature with the public key failed: {math.reason || 'R\'.x ≠ r'}.
                   </span>
                 </div>
@@ -120,7 +120,7 @@ function EcdsaSteps({ math, signerName, keySource }) {
   if (!math.supported) {
     return (
       <div style={styles.stepBox}>
-        <h5 style={styles.stepTitle('#a78bfa')}>{math.alg || 'Unknown'} signature</h5>
+        <h5 style={styles.stepTitle('var(--text)')}>{math.alg || 'Unknown'} signature</h5>
         <p style={styles.stepText}>
           {math.reason || `The step-by-step view covers ECDSA signatures (ES256, ES384); this JWT uses ${math.alg}. The standard report shows its check.`}
         </p>
@@ -131,22 +131,22 @@ function EcdsaSteps({ math, signerName, keySource }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'left' }}>
       {/* Header and Key Context */}
-      <div style={{ backgroundColor: 'rgba(56, 189, 248, 0.05)', border: '1px solid rgba(56, 189, 248, 0.2)', borderRadius: '8px', padding: '0.75rem' }}>
+      <div style={styles.stepBox}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-          <span style={{ fontSize: '0.8rem', fontWeight: '800', color: '#0284c7' }}>🔑 VC-JWT Header & Key Definition</span>
-          <span className="badge badge-cyan" style={{ fontSize: '0.68rem' }}>{math.alg}</span>
+          <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text)' }}>VC-JWT header and key definition</span>
+          <span className="pill">{math.alg}</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', fontSize: '0.72rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', fontSize: '12px' }}>
           <div><span style={styles.muted}>Algorithm:</span> <strong>{math.alg}</strong></div>
           <div><span style={styles.muted}>Hash Algorithm:</span> <strong>{math.hashAlg}</strong></div>
-          <div style={{ gridColumn: 'span 2' }}><span style={styles.muted}>Key Identifier (kid):</span>{' '}<code style={{ fontSize: '0.68rem', color: '#0284c7', wordBreak: 'break-all' }}>{math.kid}</code></div>
-          <div style={{ gridColumn: 'span 2' }}><span style={styles.muted}>Elliptic Curve:</span>{' '}<strong style={{ color: '#8b5cf6' }}>{math.curve}</strong></div>
+          <div style={{ gridColumn: 'span 2' }}><span style={styles.muted}>Key Identifier (kid):</span>{' '}<code className="mono-id">{math.kid}</code></div>
+          <div style={{ gridColumn: 'span 2' }}><span style={styles.muted}>Elliptic Curve:</span>{' '}<strong style={{ fontWeight: 500 }}>{math.curve}</strong></div>
         </div>
       </div>
 
       {/* Step 1 */}
       <div style={styles.stepBox}>
-        <h5 style={styles.stepTitle('#a78bfa')}>Step 1: Calculate Digest of VC-JWT Signing Input ({math.hashAlg})</h5>
+        <h5 style={styles.stepTitle('var(--text)')}>Step 1: Calculate Digest of VC-JWT Signing Input ({math.hashAlg})</h5>
         <p style={styles.stepText}>
           The signing input string <code>Base64URL(Header).Base64URL(Payload)</code> is processed using the <strong>{math.hashAlg}</strong> hashing algorithm specified by the <code>alg: &quot;{math.alg}&quot;</code> header parameter.
         </p>
@@ -155,7 +155,7 @@ function EcdsaSteps({ math, signerName, keySource }) {
 
       {/* Step 2 */}
       <div style={styles.stepBox}>
-        <h5 style={styles.stepTitle('#a78bfa')}>Step 2: Signature Decomposition into ECDSA (r, s) Coordinates</h5>
+        <h5 style={styles.stepTitle('var(--text)')}>Step 2: Signature Decomposition into ECDSA (r, s) Coordinates</h5>
         <p style={styles.stepText}>
           The Base64URL digital signature from the JWT is decomposed into the two IEEE P1363 elliptic curve scalar coordinates <strong>(r, s)</strong>:
         </p>
@@ -169,41 +169,41 @@ function EcdsaSteps({ math, signerName, keySource }) {
               <Code label="Public Key Source:" value={keySource || 'not stated by the caller (unknown source)'} />
             </>
           )
-          : <p style={{ ...styles.stepText, color: '#b45309' }}>No public key was given for {signerName}: the point check below needs it (from its did.json).</p>}
+          : <p style={{ ...styles.stepText, color: 'var(--warning-text)' }}>No public key was given for {signerName}: the point check below needs it (from its did.json).</p>}
       </div>
 
       {/* Step 3 */}
       <div style={styles.stepBox3(verdict)}>
-        <h5 style={styles.stepTitle(verdict === 'ok' ? '#10b981' : verdict === 'bad' ? '#ef4444' : '#a78bfa')}>
+        <h5 style={styles.stepTitle(verdict === 'ok' ? 'var(--success-text)' : verdict === 'bad' ? 'var(--danger-text)' : 'var(--text)')}>
           Step 3: Elliptic Curve Mathematical Point Verification (R&apos; = u1·G + u2·Q)
         </h5>
         <p style={styles.stepText}>
           We verify the signature point on <strong>{math.curve}</strong> using the modular inverse of <code>s</code> and the public key <code>Q</code>:
         </p>
-        <div style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: '600', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem', lineHeight: '1.3' }}>
+        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600', fontFamily: 'var(--font-mono)', marginBottom: '0.5rem', lineHeight: '1.3' }}>
           w = s{'⁻¹'} mod n<br />
           u1 = (e · w) mod n, &nbsp; u2 = (r · w) mod n<br />
           R&apos; = (u1 · G) + (u2 · Q) &nbsp; {'⇒'} &nbsp; Check: R&apos;.x mod n == r
         </div>
         {verdict !== 'none' ? (
           <div style={styles.codePanel}>
-            <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
               <span style={styles.muted}>Calculated Curve Point R&apos;.x:</span>{' '}
-              <code style={{ color: verdict === 'ok' ? '#6be4a5' : '#f87171', wordBreak: 'break-all' }}>{math.recoveredRx || '—'}</code>
+              <code style={{ color: verdict === 'ok' ? 'var(--success-text)' : 'var(--danger-text)', wordBreak: 'break-all' }}>{math.recoveredRx || '—'}</code>
             </div>
-            <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
               <span style={styles.muted}>Signature Coordinate r:</span>{' '}
-              <code style={{ color: verdict === 'ok' ? '#6be4a5' : '#f87171', wordBreak: 'break-all' }}>{math.rHex}</code>
+              <code style={{ color: verdict === 'ok' ? 'var(--success-text)' : 'var(--danger-text)', wordBreak: 'break-all' }}>{math.rHex}</code>
             </div>
-            <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '0.25rem', marginTop: '0.25rem', fontSize: '0.7rem', fontWeight: '700', color: verdict === 'ok' ? '#10b981' : '#ef4444', fontFamily: 'var(--font-mono)' }}>
+            <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.25rem', marginTop: '0.25rem', fontSize: '12px', fontWeight: 600, color: verdict === 'ok' ? 'var(--success-text)' : 'var(--danger-text)', fontFamily: 'var(--font-mono)' }}>
               {verdict === 'ok' ? "R'.x == r  ⇒  MATCH! (ECDSA Signature VALID)" : `R'.x != r  ⇒  MISMATCH! (ECDSA Signature INVALID)${math.reason ? ` · ${math.reason}` : ''}`}
             </div>
           </div>
         ) : (
-          <p style={{ ...styles.stepText, color: '#b45309' }}>Not computed: {math.reason}</p>
+          <p style={{ ...styles.stepText, color: 'var(--warning-text)' }}>Not computed: {math.reason}</p>
         )}
         {verdict !== 'none' && (
-          <p style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))', marginTop: '0.5rem', lineHeight: '1.3' }}>
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '0.5rem', lineHeight: '1.3' }}>
             {verdict === 'ok' ? (
               <>
                 ✓ <strong>Integrity:</strong> The payload content has not been tampered with.<br />
@@ -212,8 +212,8 @@ function EcdsaSteps({ math, signerName, keySource }) {
               </>
             ) : (
               <>
-                <span style={{ color: '#ef4444' }}>✗</span> <strong>Integrity:</strong> The payload content has been tampered with or verification failed.<br />
-                <span style={{ color: '#ef4444' }}>✗</span> <strong>Authenticity:</strong> Signature does not match the public key of {signerName}.
+                <span style={{ color: 'var(--danger-text)' }}>✗</span> <strong>Integrity:</strong> The payload content has been tampered with or verification failed.<br />
+                <span style={{ color: 'var(--danger-text)' }}>✗</span> <strong>Authenticity:</strong> Signature does not match the public key of {signerName}.
               </>
             )}
           </p>
@@ -228,27 +228,27 @@ function Web3Steps({ math }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', textAlign: 'left' }}>
       <div style={styles.stepBox}>
-        <h5 style={styles.stepTitle('#a78bfa')}>Step 1: Message Digest (EIP-712 typed data, Keccak-256)</h5>
+        <h5 style={styles.stepTitle('var(--text)')}>Step 1: Message Digest (EIP-712 typed data, Keccak-256)</h5>
         <p style={styles.stepText}>The EIP-712 digest of {'{credentialId, credentialSha256, issuerDid}'} that the wallet signed (eth_signTypedData_v4).</p>
         <Code label="Typed-data Digest:" value={math.digest || '—'} />
         <Code label="credentialSha256 (signed) / recomputed:" value={`${math.signedSha || '—'} / ${math.contentSha || '—'}`} />
       </div>
       <div style={styles.stepBox}>
-        <h5 style={styles.stepTitle('#a78bfa')}>Step 2: Recover Signer Address via ecrecover</h5>
+        <h5 style={styles.stepTitle('var(--text)')}>Step 2: Recover Signer Address via ecrecover</h5>
         <p style={styles.stepText}>Perform EC recovery on curve secp256k1 using the signature to derive the public Ethereum address.</p>
-        <div style={{ fontSize: '0.75rem', color: '#fbbf24', fontWeight: '600', fontFamily: 'var(--font-mono)', marginBottom: '0.4rem' }}>Formula: Address = ecrecover(hash, v, r, s)</div>
+        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600', fontFamily: 'var(--font-mono)', marginBottom: '0.4rem' }}>Formula: Address = ecrecover(hash, v, r, s)</div>
         <Code label="Recovered Signer Address:" value={math.recovered || '—'} />
       </div>
       <div style={styles.stepBox3(ok ? 'ok' : 'bad')}>
-        <h5 style={styles.stepTitle(ok ? '#10b981' : '#ef4444')}>Step 3: Address Comparison</h5>
+        <h5 style={styles.stepTitle(ok ? 'var(--success-text)' : 'var(--danger-text)')}>Step 3: Address Comparison</h5>
         <div style={styles.codePanel}>
-          <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
-            <span style={styles.muted}>Recovered Address:</span> <code style={{ color: ok ? '#6be4a5' : '#f87171' }}>{math.recovered || '—'}</code>
+          <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
+            <span style={styles.muted}>Recovered Address:</span> <code style={{ color: ok ? 'var(--success-text)' : 'var(--danger-text)' }}>{math.recovered || '—'}</code>
           </div>
-          <div style={{ fontSize: '0.65rem', fontFamily: 'var(--font-mono)' }}>
-            <span style={styles.muted}>Expected Address (issuer did:pkh):</span> <code style={{ color: ok ? '#6be4a5' : '#f87171' }}>{math.expected || '—'}</code>
+          <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}>
+            <span style={styles.muted}>Expected Address (issuer did:pkh):</span> <code style={{ color: ok ? 'var(--success-text)' : 'var(--danger-text)' }}>{math.expected || '—'}</code>
           </div>
-          <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '0.25rem', marginTop: '0.25rem', fontSize: '0.7rem', fontWeight: '700', color: ok ? '#10b981' : '#ef4444', fontFamily: 'var(--font-mono)' }}>
+          <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.25rem', marginTop: '0.25rem', fontSize: '12px', fontWeight: 600, color: ok ? 'var(--success-text)' : 'var(--danger-text)', fontFamily: 'var(--font-mono)' }}>
             {ok ? 'Recovered Address == Expected Address ⇒ MATCH! (Signature VALID)' : `MISMATCH! (Signature INVALID)${math.reason ? ` · ${math.reason}` : ''}`}
           </div>
         </div>
@@ -260,8 +260,8 @@ function Web3Steps({ math }) {
 function Code({ label, value }) {
   return (
     <div style={{ ...styles.codePanel, marginBottom: '0.35rem' }}>
-      <div style={{ fontSize: '0.65rem', color: 'hsl(var(--color-text-muted))', fontFamily: 'var(--font-mono)' }}>{label}</div>
-      <code style={{ fontSize: '0.7rem', color: '#38bdf8', wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}>{value}</code>
+      <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{label}</div>
+      <code style={{ fontSize: '12px', color: 'var(--text)', wordBreak: 'break-all', fontFamily: 'var(--font-mono)' }}>{value}</code>
     </div>
   );
 }
@@ -358,49 +358,46 @@ function web3Walkthrough(variant) {
 const styles = {
   tab: (active) => ({
     flex: 1,
-    padding: '0.6rem',
+    padding: '0.55rem',
     background: 'none',
     border: 'none',
-    borderBottom: active ? '2px solid #8b5cf6' : '2px solid transparent',
-    color: active ? '#a78bfa' : 'hsl(var(--color-text-muted))',
-    fontWeight: '700',
+    borderBottom: active ? '2px solid var(--accent)' : '2px solid transparent',
+    color: active ? 'var(--text)' : 'var(--text-muted)',
+    fontWeight: 500,
     cursor: 'pointer',
-    fontSize: '0.8rem',
-    transition: 'all 0.2s'
+    fontSize: '13px',
+    marginBottom: '-1px'
   }),
   bigIcon: (ok) => ({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    width: '60px',
-    height: '60px',
+    width: '44px',
+    height: '44px',
     borderRadius: '50%',
-    backgroundColor: ok ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-    border: `2px solid ${ok ? '#10b981' : '#ef4444'}`,
-    color: ok ? '#10b981' : '#ef4444',
-    marginBottom: '1rem'
+    backgroundColor: ok ? 'var(--success-bg)' : 'var(--danger-bg)',
+    color: ok ? 'var(--success-text)' : 'var(--danger-text)',
+    marginBottom: '0.75rem'
   }),
-  check: (ok) => ({
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: `1px solid ${ok ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.2)'}`,
-    borderRadius: '8px',
-    padding: '0.75rem',
+  check: () => ({
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '0.65rem 0.75rem',
     display: 'flex',
-    gap: '0.75rem',
+    gap: '0.65rem',
     alignItems: 'flex-start'
   }),
-  stepBox: { backgroundColor: 'var(--bg-card-subtle)', border: '1px solid var(--border-code-panel)', borderRadius: '8px', padding: '0.75rem' },
-  stepBox3: (v) => ({
-    backgroundColor: v === 'ok' ? 'rgba(16, 185, 129, 0.05)' : v === 'bad' ? 'rgba(239, 68, 68, 0.05)' : 'var(--bg-card-subtle)',
-    border: `1px solid ${v === 'ok' ? 'rgba(16, 185, 129, 0.2)' : v === 'bad' ? 'rgba(239, 68, 68, 0.2)' : 'var(--border-code-panel)'}`,
-    borderRadius: '8px',
+  stepBox: { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '0.75rem' },
+  stepBox3: () => ({
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
     padding: '0.75rem'
   }),
-  stepTitle: (color) => ({ fontSize: '0.85rem', fontWeight: '700', color, marginBottom: '0.25rem' }),
-  stepText: { fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.4', marginBottom: '0.5rem' },
+  stepTitle: () => ({ fontSize: '13px', fontWeight: 600, color: 'var(--text)', marginBottom: '0.25rem' }),
+  stepText: { fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.45', marginBottom: '0.5rem' },
   codePanel: {
-    display: 'flex', flexDirection: 'column', gap: '0.35rem', backgroundColor: 'var(--bg-code-panel)', padding: '0.5rem', borderRadius: '4px',
-    border: '1px solid var(--border-code-panel)'
+    display: 'flex', flexDirection: 'column', gap: '0.3rem', backgroundColor: 'var(--surface-subtle)', padding: '0.5rem 0.6rem', borderRadius: '6px',
+    border: '1px solid var(--border)'
   },
-  muted: { color: 'hsl(var(--color-text-muted))' }
+  muted: { color: 'var(--text-muted)' }
 };

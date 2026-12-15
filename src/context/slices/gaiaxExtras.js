@@ -410,7 +410,7 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
     return { has: (key) => keys.has(key), add: (key) => { if (key) keys.add(key); } };
   });
   // The set ({ did, vpJwt }) of the latest Clearing House submission that ended (DidCredentialsView,
-  // whatever its outcome): it unlocks "Signed Gaia-X Credentials" for that set (credentialsStage).
+  // whatever its outcome): it unlocks "Signed credentials" for that set (credentialsStage).
   // Kept here, not in the view, for the same reason as autoPreflightRuns: going to another page and
   // back must not lock the panel again. Cleared with the set (a set shown later starts over).
   const [endedRecord, setSubmissionEnded] = useState(null);

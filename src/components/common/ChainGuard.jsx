@@ -62,15 +62,11 @@ function useChainStatus(requiredChainId) {
 /**
  * His header network pill (`b4:Header.jsx:74-117`): green dot and the app's network label always;
  * on a mismatch only the border (and a faint red fill) turns red, as in his pill. The wallet's chain
- * goes in the tooltip. Theme-aware colours are his pillBg / pillBorder / pillTextColor.
+ * goes in the tooltip. The neutral colours come from the theme tokens (light and dark).
  */
 export function ChainBadge({ requiredChainId }) {
-  const { required, chainId, chains, connected, ok, theme } = useChainStatus(requiredChainId);
+  const { required, chainId, chains, connected, ok } = useChainStatus(requiredChainId);
   const mismatch = connected && !ok;
-  const isDark = theme === 'dark';
-  const pillBg = isDark ? 'rgba(255, 255, 255, 0.08)' : '#f1f3f5';
-  const pillBorder = isDark ? 'rgba(255, 255, 255, 0.15)' : '#ced4da';
-  const pillTextColor = isDark ? '#ffffff' : '#000000';
   const tip = mismatch
     ? `Your wallet is on ${chainLabel(chainId, chains)}; ${chainLabel(required, chains)} is required`
     : chainLabel(required, chains);
@@ -81,13 +77,13 @@ export function ChainBadge({ requiredChainId }) {
       title={tip}
       style={{
         ...styles.pill,
-        borderColor: mismatch ? '#ef4444' : pillBorder,
-        backgroundColor: mismatch ? 'rgba(239, 68, 68, 0.05)' : pillBg,
-        color: pillTextColor
+        borderColor: mismatch ? 'var(--danger-border)' : 'var(--border)',
+        backgroundColor: mismatch ? 'var(--danger-bg)' : 'var(--surface-subtle)',
+        color: 'var(--text)'
       }}
     >
-      <span style={styles.dot} />
-      <span style={{ ...styles.networkLabel, color: pillTextColor }}>{chainLabel(required, chains)}</span>
+      <span className="dot dot-ok" />
+      <span style={styles.networkLabel}>{chainLabel(required, chains)}</span>
     </span>
   );
 }
@@ -139,19 +135,19 @@ export default function ChainGuard({ requiredChainId, children = null }) {
   }
 
   return (
-    <div className="glass-panel max-sm:!px-4" role="status" style={styles.banner}>
+    <div className="status-err max-sm:!px-4" role="status" style={styles.banner}>
       <div className="max-lg:min-w-0">
         <h4 style={styles.title}>{`Wrong network: chain ${required} required`}</h4>
         <p style={styles.text}>{explanation}</p>
-        {switchError && <p style={{ ...styles.text, color: '#f87171' }}>Network not switched: {switchError}</p>}
+        {switchError && <p className="text-err" style={styles.text}>Network not switched: {switchError}</p>}
       </div>
       {canSwitch && (
         <button
           type="button"
           onClick={handleSwitch}
           disabled={isSwitching}
-          className="btn-primary max-lg:min-h-[40px]"
-          style={{ ...styles.button, opacity: isSwitching ? 0.7 : 1, cursor: isSwitching ? 'wait' : 'pointer' }}
+          className="btn-secondary btn-sm max-lg:min-h-[40px]"
+          style={{ cursor: isSwitching ? 'wait' : 'pointer' }}
         >
           {isSwitching ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           <span>{isSwitching ? 'Switching…' : `Switch to ${shortName(required, chains)}`}</span>
@@ -162,41 +158,27 @@ export default function ChainGuard({ requiredChainId, children = null }) {
 }
 
 const styles = {
-  // His mismatch banner (b4:TokensView.jsx:240-250).
+  // His mismatch banner (b4:TokensView.jsx:240-250), as the one status box.
   banner: {
-    padding: '1rem 1.25rem',
-    borderLeft: '4px solid #ef4444',
-    backgroundColor: 'rgba(239, 68, 68, 0.03)',
-    display: 'flex',
+    padding: '0.85rem 1rem',
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: '1rem',
     flexWrap: 'wrap'
   },
-  title: { fontSize: '0.9rem', fontWeight: '700', color: '#f87171', margin: 0 },
-  text: { fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.15rem', marginBottom: 0, lineHeight: '1.4' },
-  button: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.4rem',
-    fontSize: '0.8rem',
-    padding: '0.5rem 1.25rem',
-    background: '#ef4444',
-    border: 'none',
-    boxShadow: 'none'
-  },
+  title: { fontSize: '14px', fontWeight: 600, color: 'var(--danger-text)', margin: 0 },
+  text: { fontSize: '13px', color: 'var(--text-secondary)', marginTop: '0.15rem', marginBottom: 0, lineHeight: '1.45' },
   // His header pill (b4:Header.jsx:96-117, styles.selectorBtn / networkLabel).
   pill: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.65rem',
-    padding: '0.45rem 1rem',
+    gap: '0.5rem',
+    padding: '0.3rem 0.75rem',
     borderWidth: '1px',
     borderStyle: 'solid',
     borderRadius: '9999px',
-    fontSize: '0.82rem',
-    fontWeight: '700'
+    fontSize: '13px',
+    fontWeight: 500
   },
-  dot: { width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, backgroundColor: '#10b981', boxShadow: '0 0 8px rgba(16, 185, 129, 0.6)' },
-  networkLabel: { letterSpacing: '-0.01em', whiteSpace: 'nowrap' }
+  networkLabel: { whiteSpace: 'nowrap' }
 };

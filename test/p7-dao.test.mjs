@@ -56,10 +56,10 @@ test('the view reaches the chain only through useApp(); it reads nothing itself 
   }
 });
 
-test('a member balance missing from daoBalances is NOT READ, never 0 or burned (I10)', () => {
+test('a member balance missing from daoBalances is "Not read", never 0 or burned (I10)', () => {
   const fn = CODE.slice(CODE.indexOf('const balanceOfMember'), CODE.indexOf('};', CODE.indexOf('const balanceOfMember')));
   assert.match(fn, /typeof n === 'number' && Number\.isFinite\(n\) \? n : null/);
-  assert.match(CODE, /tokenCount === null \? \(\s*<span className="badge badge-warning"[^>]*>NOT READ<\/span>/);
+  assert.match(CODE, /tokenCount === null \? \(\s*<span className="pill pill-warn"[^>]*>Not read<\/span>/);
 });
 
 test('applicant credential (N-A4): the claimed DID gets the Data Spaces verification beside it', () => {

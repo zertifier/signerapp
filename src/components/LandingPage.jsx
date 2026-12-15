@@ -5,98 +5,58 @@
 // sealed under a WebAuthn PRF passkey, Keystore opens or creates his keystore file. The Gaia-X
 // Terms and Conditions box only records the acceptance for this session (signing credentials needs
 // it, logging in does not); no credential is signed here.
+// Look: the calm design rules of docs/DESIGN.md (neutrals, one accent, Inter, sentence case).
 import React, { useState, useEffect } from 'react';
 import {
   ShieldAlert, ArrowRight, Fingerprint, Key, Upload, Download, ArrowLeft, Eye,
-  EyeOff, Lock, RefreshCw, X, Wallet, AlertCircle, ShieldCheck,
-  Cpu, Usb, Shield, CheckCircle, Globe, FileText
+  EyeOff, Lock, RefreshCw, X, Wallet, AlertCircle, ShieldCheck, ChevronRight,
+  Cpu, Usb, CheckCircle, Globe, FileText, FileKey
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// His texts. Credential sets live at https://<domain>/.well-known/danube/<org>/<sub>/ (OD2, 2026-12-15).
+// His texts, shortened to one sentence each (calm redesign). Credential sets live at
+// https://<domain>/.well-known/danube/<org>/<sub>/ (OD2, 2026-12-15).
 const translations = {
   en: {
-    statusPill: "Gaia-X Danube v3 Compliance Dispatcher · Notary & Registry v2",
-    trustPortalBtn: "Trust Anchor Portal",
     brandMotto: "by Zertifier",
-    heroPrefix: "Your Gateway to",
-    heroHighlight: "Sovereign Identity & Data Spaces",
-    heroSubtitle: "Transform enterprise EV-SSL certificates into sovereign W3C did:web identities, back up your keys encrypted on a smart contract, and issue Gaia-X verifiable credentials, signed with your certificate's own key, for compliance through a Gaia-X Danube v3 Compliance Dispatcher.",
-    connectBtn: "Connect Identity",
-    sectionTag: "WHAT DOES SIGNERAPP DO?",
-    sectionTitle: "Three Pillars of Sovereign Trust & Interoperability",
-    sectionDesc: "A complete toolkit connecting enterprise trust, Web3 cryptography, and European federated data ecosystems.",
-    
-    // Step 1
-    card1Category: "STEP 1",
-    card1Title: "1) Identity & Keys",
-    card1Desc: "Sign in (Passkey, Keystore, or Web3) and generate or link your private cryptographic keys.",
+    heroPrefix: "Sign Gaia-X credentials",
+    heroHighlight: "with your EV-SSL certificate",
+    heroSubtitle: "Your certificate becomes a did:web identity, and its own key signs the credential set you submit for compliance.",
+    connectBtn: "Connect identity",
 
-    // Step 2
-    card2Category: "STEP 2",
-    card2Title: "2) Corporate Data & DID",
-    card2Desc: "Upload your X.509 certificate to extract legal company data (VAT ID, company name) and publish the did.json file to your corporate web server.",
+    card1Title: "Identity & keys",
+    card1Desc: "Sign in with a passkey, a keystore or a browser wallet, and create or link your keys.",
+    card2Title: "Corporate data & DID",
+    card2Desc: "Upload your X.509 certificate to read your company data and publish did.json on your web server.",
+    card3Title: "Signature & credentials",
+    card3Desc: "Accept the Gaia-X terms and sign your verifiable credentials with your certificate's key.",
+    card4Title: "Presentation & compliance",
+    card4Desc: "Submit them as a Verifiable Presentation to a Gaia-X Danube v3 Dispatcher or a GXDCH v2 Clearing House.",
 
-    // Step 3
-    card3Category: "STEP 3",
-    card3Title: "3) Signature & Credentials",
-    card3Desc: "Sign official Gaia-X terms and conditions and generate your verifiable credentials with your certificate's own key.",
+    frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
-    // Step 4
-    card4Category: "STEP 4",
-    card4Title: "4) Presentation & Compliance",
-    card4Desc: "Bundle credentials into a Verifiable Presentation (VP) and submit it to a Gaia-X Danube v3 Compliance Dispatcher (the default) or a GXDCH v2 (Loire) Clearing House to obtain the compliance credential.",
-
-    framework1: "Gaia-X Compliance Document CD4.0.0",
-    framework2: "Danube v3 Dispatcher & Basic Functions · Notary & Registry v2",
-    framework3: "W3C Verifiable Credentials & VP",
-    framework4: "did:web",
-    framework5: "Encrypted Key Backup on Gnosis",
-    framework6: "EV-SSL (ES384) & eIDAS Compliant",
-
-    footerText: "© 2026 SignerApp Platform by Zertifier · Enabling decentralized sovereign identity and trust for European Data Spaces.",
+    footerText: "© 2026 SignerApp Platform by Zertifier",
     langToggle: "Català"
   },
   ca: {
-    statusPill: "Compliance Dispatcher Gaia-X Danube v3 · Notari i Registre v2",
-    trustPortalBtn: "Portal Trust Anchor",
     brandMotto: "per Zertifier",
-    heroPrefix: "La teva porta d'accés a la",
-    heroHighlight: "Identitat Sobirana i Espais de Dades",
-    heroSubtitle: "Transforma certificats corporatius EV-SSL en identitats sobiranes W3C did:web, fes una còpia xifrada de les teves claus en un smart contract i emet credencials verificables Gaia-X, signades amb la clau del teu certificat, per al compliance a través d'un Compliance Dispatcher Gaia-X Danube v3.",
-    connectBtn: "Connectar Identitat",
-    sectionTag: "QUÈ FA LA PLATAFORMA SIGNERAPP?",
-    sectionTitle: "Els tres pilars de confiança sobirana i interoperabilitat",
-    sectionDesc: "Una solució completa per unir confiança corporativa, criptografia Web3 i l'ecosistema federat europeu d'espais de dades.",
-    
-    // Step 1
-    card1Category: "PAS 1",
-    card1Title: "1) Identitat i Claus",
-    card1Desc: "Iniciar sessió (Passkey, Keystore o Web3) i generar o vincular les claus privades.",
+    heroPrefix: "Signa credencials Gaia-X",
+    heroHighlight: "amb el teu certificat EV-SSL",
+    heroSubtitle: "El certificat es converteix en una identitat did:web, i la seva pròpia clau signa el conjunt de credencials que envies a compliance.",
+    connectBtn: "Connectar identitat",
 
-    // Step 2
-    card2Category: "PAS 2",
-    card2Title: "2) Dades Corporatives i DID",
-    card2Desc: "Pujar el certificat X.509 per extreure les dades legals (VATID, raó social) i publicar el fitxer did.json al servidor web corporatiu.",
+    card1Title: "Identitat i claus",
+    card1Desc: "Inicia sessió amb una passkey, un keystore o un wallet del navegador, i crea o vincula les teves claus.",
+    card2Title: "Dades corporatives i DID",
+    card2Desc: "Puja el certificat X.509 per llegir les dades de l'empresa i publica did.json al teu servidor web.",
+    card3Title: "Signatura i credencials",
+    card3Desc: "Accepta els termes de Gaia-X i signa les credencials verificables amb la clau del certificat.",
+    card4Title: "Presentació i compliance",
+    card4Desc: "Envia-les com a Presentació Verificable a un Dispatcher Gaia-X Danube v3 o a un Clearing House GXDCH v2.",
 
-    // Step 3
-    card3Category: "PAS 3",
-    card3Title: "3) Signatura i Credencials",
-    card3Desc: "Signar els termes oficials de Gaia-X i generar les credencials verificables amb la clau del teu certificat.",
+    frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
-    // Step 4
-    card4Category: "PAS 4",
-    card4Title: "4) Presentació i Compliance",
-    card4Desc: "Agrupar les credencials en una Presentació Verificable (VP) i enviar-la a un Compliance Dispatcher Gaia-X Danube v3 (per defecte) o a un Clearing House GXDCH v2 (Loire) per obtenir la credencial de compliance.",
-
-    framework1: "Document de Compliance Gaia-X CD4.0.0",
-    framework2: "Dispatcher i Basic Functions Danube v3 · Notari i Registre v2",
-    framework3: "Credencials Verificables W3C i VP",
-    framework4: "did:web",
-    framework5: "Còpia xifrada de claus a Gnosis",
-    framework6: "Conforme a EV-SSL (ES384) i eIDAS",
-
-    footerText: "© 2026 Plataforma SignerApp per Zertifier · Habilitant identitat sobirana i confiança descentralitzada per als Espais de Dades europeus.",
+    footerText: "© 2026 Plataforma SignerApp per Zertifier",
     langToggle: "English"
   }
 };
@@ -143,40 +103,6 @@ function downloadText(fileName, text) {
 
 // An EIP-6963 wallet icon is a data: image URI (CSP img-src 'self' data:); anything else is not shown.
 const safeIcon = (icon) => (typeof icon === 'string' && /^data:image\/(png|svg\+xml|webp|jpeg|gif);/i.test(icon) ? icon : null);
-
-// The disabled look of his EUDI tile, for the tiles this browser cannot use.
-const disabledTileStyle = {
-  cursor: 'not-allowed',
-  opacity: 0.72,
-  position: 'relative',
-  background: '#f8fafc',
-  border: '1px solid #e2e8f0',
-  borderRadius: '20px',
-  padding: '1.5rem 1rem',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  width: '100%',
-  textAlign: 'center',
-  userSelect: 'none',
-  boxShadow: 'none'
-};
-
-const disabledBadgeStyle = {
-  position: 'absolute',
-  top: '10px',
-  right: '10px',
-  fontSize: '0.60rem',
-  fontWeight: '800',
-  padding: '0.2rem 0.55rem',
-  borderRadius: '999px',
-  background: 'rgba(245, 158, 11, 0.15)',
-  color: '#d97706',
-  border: '1px solid rgba(245, 158, 11, 0.35)',
-  textTransform: 'uppercase',
-  letterSpacing: '0.04em'
-};
 
 function LandingPage({ connectWallet }) {
   const app = useApp();
@@ -401,257 +327,207 @@ function LandingPage({ connectWallet }) {
     setIsProcessing(false);
   };
 
+
+  const steps = [
+    { Icon: Key, title: t.card1Title, desc: t.card1Desc },
+    { Icon: Globe, title: t.card2Title, desc: t.card2Desc },
+    { Icon: FileText, title: t.card3Title, desc: t.card3Desc },
+    { Icon: ShieldCheck, title: t.card4Title, desc: t.card4Desc }
+  ];
+
+  // The one error box of a view (status colour, icon + message).
+  const errorBox = errorMessage ? (
+    <div className="status-err">
+      <AlertCircle size={15} className="shrink-0" style={{ marginTop: '1px' }} />
+      <span>{errorMessage}</span>
+    </div>
+  ) : null;
+
+  const backButton = (onClick) => (
+    <button type="button" onClick={onClick} className="btn-ghost btn-sm lp-back">
+      <ArrowLeft size={14} /> Back to options
+    </button>
+  );
+
+  // One row of the login list: gray icon, name, optional one-line hint, then a chevron or a state pill.
+  const optionBody = (icon, title, hint, badge) => (
+    <>
+      <span className="lp-option-icon" aria-hidden="true">{icon}</span>
+      <span className="lp-option-text">
+        <span className="lp-option-title">{title}</span>
+        {hint && <span className="lp-option-hint">{hint}</span>}
+      </span>
+      {badge
+        ? <span className="pill">{badge}</span>
+        : <ChevronRight size={16} className="lp-option-chevron" aria-hidden="true" />}
+    </>
+  );
+
   return (
-    <div className="signerapp-landing min-h-screen text-slate-800 flex flex-col justify-between selection:bg-blue-100 selection:text-blue-900 font-sans antialiased w-full relative overflow-x-hidden">
+    <div className="signerapp-landing min-h-screen flex flex-col w-full relative overflow-x-hidden">
       <style>{`
         .signerapp-landing {
-          background-color: #f8fafc;
-          background-image: 
-            radial-gradient(at 50% 0%, rgba(224, 238, 255, 0.7) 0px, transparent 60%),
-            radial-gradient(at 100% 30%, rgba(238, 242, 255, 0.6) 0px, transparent 40%),
-            radial-gradient(at 0% 40%, rgba(239, 246, 255, 0.6) 0px, transparent 40%);
-          background-repeat: no-repeat;
-          background-attachment: fixed;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          background: var(--bg);
+          color: var(--text);
+          font-family: var(--font-sans);
+          font-size: 14px;
         }
-        .signerapp-landing *,
-        .signerapp-landing ::before,
-        .signerapp-landing ::after {
+        /* Tailwind runs without preflight: give borders a style, with no specificity so the shared classes win. */
+        :where(.signerapp-landing *, .signerapp-landing ::before, .signerapp-landing ::after) {
           border-width: 0;
           border-style: solid;
-          border-color: #e2e8f0;
+          border-color: var(--border);
         }
-        .signerapp-landing h1,
-        .signerapp-landing h2,
-        .signerapp-landing h3,
-        .signerapp-landing h4 {
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        :where(.signerapp-landing) :where(a) { color: inherit; text-decoration: none; }
+        :where(.signerapp-landing) :where(button) { font-family: inherit; cursor: pointer; background-color: transparent; }
+
+        .lp-wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 1.5rem; }
+        .lp-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-top: 1rem; padding-bottom: 1rem; }
+        .lp-brand { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+        :root:not([data-theme="light"]) .lp-brand img { filter: invert(1); } /* the black Z on the dark page */
+        .lp-brand-name { font-size: 15px; font-weight: 600; color: var(--text); }
+        .lp-brand-motto { font-size: 13px; color: var(--text-muted); }
+
+        .lp-hero { text-align: center; max-width: 640px; margin: 0 auto; padding: 4.5rem 0 3rem; }
+        .lp-hero h1 { text-wrap: balance; font-size: 34px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--text); }
+        .lp-hero p { margin: 0.9rem auto 0; max-width: 520px; font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
+        .lp-cta { margin-top: 1.75rem; min-height: 44px; padding: 0.6rem 1.25rem; font-size: 15px; }
+
+        .lp-steps { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+        .lp-step { padding: 1.25rem; }
+        .lp-step-head { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+        .lp-step-icon { color: var(--text-muted); flex-shrink: 0; }
+        .lp-step-title { font-size: 15px; font-weight: 600; color: var(--text); }
+        .lp-step-desc { margin-top: 0.5rem; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+
+        .lp-std { text-align: center; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-muted); }
+        .lp-footer { padding: 1.5rem 0; text-align: center; font-size: 13px; color: var(--text-muted); }
+
+        .lp-backdrop { background: rgba(15, 23, 42, 0.5); }
+        .lp-modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-md); }
+        .lp-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.9rem 1rem 0.9rem 1.25rem; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+        .lp-modal-body { padding: 1.25rem; overflow-y: auto; flex: 1; text-align: left; }
+        .lp-close { padding: 0.35rem; min-height: 32px; }
+
+        .lp-stack { display: flex; flex-direction: column; gap: 1rem; }
+        .lp-heading .hint { margin-top: 0.2rem; }
+        .lp-back { align-self: flex-start; margin-left: -0.5rem; }
+        .lp-block { width: 100%; min-height: 40px; }
+
+        .lp-terms { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.75rem 0.85rem; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); font-size: 13px; line-height: 1.5; color: var(--text-secondary); cursor: pointer; }
+        .lp-terms strong { font-weight: 600; color: var(--text); }
+        .lp-check { margin-top: 0.2rem; flex-shrink: 0; width: 15px; height: 15px; accent-color: var(--accent); }
+
+        .lp-options { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+        .lp-option { display: flex; align-items: center; gap: 0.75rem; width: 100%; min-height: 52px; padding: 0.65rem 0.85rem; text-align: left; background: var(--surface); color: var(--text); font-family: inherit; }
+        .lp-option + .lp-option { border-top: 1px solid var(--border); }
+        button.lp-option:hover { background: var(--surface-hover); }
+        .lp-option.is-disabled { cursor: not-allowed; user-select: none; background: var(--surface-subtle); }
+        .lp-option.is-disabled .lp-option-title { color: var(--text-secondary); }
+        .lp-option-icon { width: 22px; height: 22px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+        .lp-option-icon img { width: 22px; height: 22px; object-fit: contain; border-radius: 4px; }
+        .lp-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .lp-option-title { font-size: 14px; font-weight: 500; color: var(--text); }
+        .lp-option-hint { font-size: 12.5px; color: var(--text-muted); overflow-wrap: anywhere; }
+        .lp-option-chevron { color: var(--text-muted); flex-shrink: 0; }
+
+        .lp-tabs { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-subtle); }
+        .lp-tab { flex: 1; min-height: 32px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--text-secondary); }
+        .lp-tab:hover { color: var(--text); }
+        .lp-tab.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); border: 1px solid var(--border); }
+
+        .lp-file { display: flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 0; padding: 0.9rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-subtle); color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+        .lp-file:hover { background: var(--surface-hover); }
+        .lp-file span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .lp-pass { padding-right: 2.75rem; }
+        .lp-eye { position: absolute; right: 0.25rem; top: 50%; transform: translateY(-50%); display: flex; padding: 0.5rem; color: var(--text-muted); border-radius: 6px; }
+        .lp-eye:hover { color: var(--text); }
+        .lp-processing { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; padding: 2rem 0; color: var(--text-muted); }
+
+        .lp-kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; font-size: 13px; }
+        .lp-kv dt { color: var(--text-muted); }
+        .lp-kv dd { color: var(--text-secondary); }
+        .lp-ol { margin: 0 0 0.75rem 1.1rem; display: flex; flex-direction: column; gap: 0.3rem; }
+
+        @media (max-width: 1023px) {
+          .lp-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .lp-option, .lp-block { min-height: 48px; }
+          .lp-tab { min-height: 40px; }
+          .lp-back, .lp-close, #btn-toggle-language { min-height: 40px; }
         }
-        .signerapp-landing a {
-          color: inherit;
-          text-decoration: none;
-        }
-        .signerapp-landing button {
-          font-family: inherit;
-          cursor: pointer;
-          background-color: transparent;
-        }
-        .signerapp-landing .brand-btn-gradient {
-          background: linear-gradient(98deg, #0284c7 0%, #2563eb 52%, #6366f1 100%);
-          transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .signerapp-landing .brand-btn-gradient:hover {
-          background: linear-gradient(98deg, #0369a1 0%, #1d4ed8 52%, #4f46e5 100%);
-          transform: translateY(-1px);
-        }
-        .signerapp-landing .modal-backdrop {
-          background: rgba(15, 23, 42, 0.45);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
-        }
-        .signerapp-landing .zx-mosaic-card {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          width: 100%;
-          padding: 1.5rem 1rem;
-          background: #ffffff;
-          border: 1px solid #e2e8f0;
-          border-radius: 20px;
-          cursor: pointer;
-          text-align: center;
-          transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-          box-sizing: border-box;
-          box-shadow: 0 4px 15px -3px rgba(15, 23, 42, 0.05);
-        }
-        .signerapp-landing .zx-mosaic-card:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 12px 25px -5px rgba(37, 99, 235, 0.12);
-          border-color: #3b82f6;
-          background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
-        }
-        .signerapp-landing .zx-option-icon-wrapper {
-          width: 52px;
-          height: 52px;
-          border-radius: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .signerapp-landing .zx-option-title {
-          font-weight: 800;
-          font-size: 1.05rem;
-          color: #0f172a;
-          letter-spacing: -0.02em;
+        @media (max-width: 639px) {
+          .lp-wrap { padding-left: 1rem; padding-right: 1rem; }
+          .lp-hero { padding: 2.5rem 0 2rem; }
+          .lp-hero h1 { font-size: 26px; }
+          .lp-steps { grid-template-columns: minmax(0, 1fr); }
+          .lp-step-head { flex-direction: row; align-items: center; gap: 0.5rem; }
+          .lp-brand-motto { display: none; }
+          .lp-modal-body { padding: 1rem; }
+          .lp-kv { grid-template-columns: minmax(0, 1fr); gap: 0 0; }
+          .lp-kv dd { margin-bottom: 0.4rem; }
         }
       `}</style>
 
-      {/* Language toggle (EN / CA) */}
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-4 flex justify-end shrink-0">
+      {/* Top bar: brand and the language toggle (EN / CA) */}
+      <header className="lp-wrap lp-top">
+        <div className="lp-brand">
+          <img
+            src={`${import.meta.env.BASE_URL}zertifier-z.png`}
+            alt=""
+            style={{ width: '24px', height: '24px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
+          />
+          <span className="lp-brand-name">SignerApp</span>
+          <span className="lp-brand-motto">{t.brandMotto}</span>
+        </div>
         <button
           type="button"
           id="btn-toggle-language"
           onClick={toggleLanguage}
           title="English / Català"
-          className="max-lg:min-h-10 max-lg:px-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-slate-600 bg-white/80 border border-slate-200/80 shadow-sm hover:border-blue-300 hover:text-blue-700 transition"
+          className="btn-ghost btn-sm"
         >
-          <Globe className="w-3.5 h-3.5" />
+          <Globe size={14} />
           <span>{t.langToggle}</span>
         </button>
-      </div>
+      </header>
 
-      {/* Main Hero Container */}
-      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 flex-1 flex flex-col items-center justify-center text-center">
-
-        {/* Big Stylized Brand Logo: Full name SignerApp with vibrant cyan-blue-violet gradient */}
-        <div className="mb-4 relative flex flex-col items-center">
-          <div className="inline-flex items-center justify-center relative select-none">
-            <h2 className="text-5xl md:text-7xl font-black tracking-tight flex items-center leading-tight pt-1 pb-2">
-              <span className="bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 bg-clip-text text-transparent inline-block pb-2">Signer</span>
-              <span className="bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 bg-clip-text text-transparent inline-block pb-2">App</span>
-            </h2>
-            {/* Subtle back glow */}
-            <div className="absolute -inset-6 bg-gradient-to-r from-sky-400/15 via-blue-500/15 to-purple-500/15 blur-2xl rounded-full -z-10 pointer-events-none"></div>
-          </div>
-          
-          {/* Brand Subtitle / Naming rationale pill */}
-          <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold text-slate-500 bg-white/80 border border-slate-200/80 shadow-sm backdrop-blur">
-            <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
-            <span className="tracking-wide">{t.brandMotto}</span>
-          </div>
-        </div>
-
-        {/* Hero Title & Explanations */}
-        <div className="max-w-2xl mx-auto mb-6">
-          <h1 className="text-lg md:text-2xl font-bold text-slate-800 tracking-tight leading-snug">
+      <main className="lp-wrap flex-1">
+        {/* Hero: one title, one sentence, one action */}
+        <section className="lp-hero">
+          <h1>
             <span>{t.heroPrefix}</span>{' '}
-            <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text text-transparent font-extrabold">
-              {t.heroHighlight}
-            </span>
+            <span>{t.heroHighlight}</span>
           </h1>
-          <p className="mt-2 text-xs md:text-sm text-slate-500 font-normal leading-relaxed max-w-xl mx-auto">
-            {t.heroSubtitle}
-          </p>
-        </div>
-
-        {/* Main CTA Button */}
-        <div className="mb-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <p>{t.heroSubtitle}</p>
           <button
+            type="button"
             id="btn-open-connect-modal"
             onClick={openConnectModal}
-            className="brand-btn-gradient group px-8 py-3.5 rounded-2xl text-white font-medium text-base shadow-glow flex items-center gap-3 cursor-pointer"
+            className="btn-primary lp-cta"
           >
-            <Wallet className="w-5 h-5 text-sky-200" />
-            <span className="font-bold tracking-wide">{t.connectBtn}</span>
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            <span>{t.connectBtn}</span>
+            <ArrowRight size={16} />
           </button>
-        </div>
+        </section>
 
-        {/* 4 Step Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 xl:gap-5 w-full text-left">
-          
-          {/* Card 1: Identitat i Claus */}
-          <div className="bg-white/95 rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-card hover:shadow-soft hover:border-sky-300 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3.5">
-                <div className="w-10 h-10 rounded-xl bg-sky-100/70 text-sky-600 flex items-center justify-center">
-                  <Key className="w-5 h-5" />
-                </div>
-                <span className="max-lg:!text-xs text-[10px] font-bold tracking-wider uppercase text-sky-700 bg-sky-50 border border-sky-200/60 px-2.5 py-0.5 rounded-full">
-                  {t.card1Category}
-                </span>
+        {/* The four steps */}
+        <ol className="lp-steps">
+          {steps.map(({ Icon, title, desc }) => (
+            <li key={title} className="card lp-step">
+              <div className="lp-step-head">
+                <Icon size={16} className="lp-step-icon" aria-hidden="true" />
+                <h3 className="lp-step-title">{title}</h3>
               </div>
-              <h3 className="text-[15px] sm:text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">{t.card1Title}</h3>
-              <p className="mt-2 text-xs md:text-sm leading-relaxed text-slate-600">
-                {t.card1Desc}
-              </p>
-            </div>
-          </div>
+              <p className="lp-step-desc">{desc}</p>
+            </li>
+          ))}
+        </ol>
 
-          {/* Card 2: Dades Corporatives i DID */}
-          <div className="bg-white/95 rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-card hover:shadow-soft hover:border-blue-300 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3.5">
-                <div className="w-10 h-10 rounded-xl bg-blue-100/70 text-blue-600 flex items-center justify-center">
-                  <Globe className="w-5 h-5" />
-                </div>
-                <span className="max-lg:!text-xs text-[10px] font-bold tracking-wider uppercase text-blue-700 bg-blue-50 border border-blue-200/60 px-2.5 py-0.5 rounded-full">
-                  {t.card2Category}
-                </span>
-              </div>
-              <h3 className="text-[15px] sm:text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">{t.card2Title}</h3>
-              <p className="mt-2 text-xs md:text-sm leading-relaxed text-slate-600">
-                {t.card2Desc}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 3: Signatura i Credencials */}
-          <div className="bg-white/95 rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-card hover:shadow-soft hover:border-indigo-300 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3.5">
-                <div className="w-10 h-10 rounded-xl bg-indigo-100/70 text-indigo-600 flex items-center justify-center">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <span className="max-lg:!text-xs text-[10px] font-bold tracking-wider uppercase text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2.5 py-0.5 rounded-full">
-                  {t.card3Category}
-                </span>
-              </div>
-              <h3 className="text-[15px] sm:text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">{t.card3Title}</h3>
-              <p className="mt-2 text-xs md:text-sm leading-relaxed text-slate-600">
-                {t.card3Desc}
-              </p>
-            </div>
-          </div>
-
-          {/* Card 4: Presentació i Compliance */}
-          <div className="bg-white/95 rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-card hover:shadow-soft hover:border-purple-300 transition-all duration-300 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-3.5">
-                <div className="w-10 h-10 rounded-xl bg-purple-100/70 text-purple-600 flex items-center justify-center">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-                <span className="max-lg:!text-xs text-[10px] font-bold tracking-wider uppercase text-purple-700 bg-purple-50 border border-purple-200/60 px-2.5 py-0.5 rounded-full">
-                  {t.card4Category}
-                </span>
-              </div>
-              <h3 className="text-[15px] sm:text-base font-bold text-slate-900 tracking-tight whitespace-nowrap">{t.card4Title}</h3>
-              <p className="mt-2 text-xs md:text-sm leading-relaxed text-slate-600">
-                {t.card4Desc}
-              </p>
-            </div>
-          </div>
-
-        </div>
-
-        {/* Supported Trust Frameworks Row */}
-        <div className="mt-10 pt-6 border-t border-slate-200/60 w-full flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework1}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework2}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework3}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework4}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework5}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle className="w-4 h-4 text-emerald-500" /> {t.framework6}
-          </span>
-        </div>
-
+        {/* Supported frameworks: one muted line */}
+        <p className="lp-std">{t.frameworks}</p>
       </main>
 
-      {/* Footer Matching Reference Tone */}
-      <footer className="w-full py-4 max-lg:px-4 max-lg:pb-6 text-center text-xs text-slate-400 font-normal shrink-0">
+      <footer className="lp-wrap lp-footer">
         <p>{t.footerText}</p>
       </footer>
 
@@ -659,655 +535,427 @@ function LandingPage({ connectWallet }) {
       {/* MODAL: Identity Onboarding ("Connect Identity")          */}
       {/* ======================================================== */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 max-sm:!p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           {/* Backdrop */}
-          <div onClick={closeConnectModal} className="absolute inset-0 modal-backdrop transition-opacity"></div>
+          <div onClick={closeConnectModal} className="absolute inset-0 lp-backdrop"></div>
 
           {/* Modal Box */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative bg-slate-50/95 rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden z-10 transform transition-all flex flex-col w-full max-w-xl max-h-[90vh] max-lg:!max-h-[90dvh]"
+            className="lp-modal relative z-10 flex flex-col w-full max-w-md overflow-hidden max-h-[90vh] max-lg:!max-h-[90dvh]"
           >
-            {/* Modal Header */}
-            <div className="px-6 py-4 max-sm:!px-4 max-sm:!py-3 max-sm:gap-2 bg-white border-b border-slate-200/70 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3 text-left">
-                <div className="w-9 h-9 shrink-0 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm">
-                  <Shield className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 leading-none">
-                    Signer<span className="text-indigo-600">App</span> Identity Onboarding
-                  </h3>
-                  <span className="text-xs text-slate-500">
-                    Select an identity method to authenticate your organization
-                  </span>
-                </div>
-              </div>
+            <div className="lp-modal-head">
+              <h3 className="card-title">Connect identity</h3>
               <button
+                type="button"
                 onClick={closeConnectModal}
                 aria-label="Close"
-                className="p-1.5 max-lg:!p-2.5 max-lg:shrink-0 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
+                className="btn-ghost lp-close"
               >
-                <X className="w-5 h-5" />
+                <X size={18} />
               </button>
             </div>
 
-            {/* Modal Body */}
-            <div className={`p-5 sm:p-6 max-sm:!p-4 overflow-y-auto text-left flex-1 flex flex-col ${modalView === 'select' ? '' : 'bg-white'}`}>
+            <div className="lp-modal-body">
               {modalView === 'select' ? (
-                <div className="flex flex-col gap-4 w-full">
-                {errorMessage && (
-                  <div className="p-3 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                    <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                    <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                  </div>
-                )}
-                {/* Gaia-X Terms and Conditions (D3): unticked by default; the login options below stay greyed out until it is ticked */}
-                <label
-                  htmlFor="login-terms-accepted"
-                  className="flex items-start gap-2.5 p-3.5 bg-white border border-slate-200/80 rounded-2xl text-xs text-slate-600 leading-relaxed cursor-pointer shadow-sm"
-                >
-                  <input
-                    id="login-terms-accepted"
-                    type="checkbox"
-                    checked={Boolean(termsAccepted)}
-                    onChange={(e) => setTermsAccepted?.(e.target.checked)}
-                    className="mt-0.5 shrink-0 max-lg:w-5 max-lg:h-5"
-                  />
-                  <span>
-                    <strong className="text-slate-800">I accept the Gaia-X Terms and Conditions</strong> for the credentials
-                    my organisation signs in this session. Tick it to choose how to log in.
-                  </span>
-                </label>
-                {/* Every login option is disabled (a disabled fieldset disables its buttons) until the terms are accepted */}
-                <fieldset
-                  id="login-options"
-                  disabled={!termsAccepted}
-                  className="m-0 p-0 border-0 min-w-0 w-full"
-                  style={{ opacity: termsAccepted ? 1 : 0.45, filter: termsAccepted ? 'none' : 'grayscale(1)', pointerEvents: termsAccepted ? 'auto' : 'none', transition: 'opacity 0.2s, filter 0.2s' }}
-                >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full">
-                  
-                  {/* MetaMask */}
-                  <button 
-                    id="tile-metamask"
-                    onClick={() => handleExtensionLogin('metamask', 'select')}
-                    className="zx-mosaic-card group"
+                <div className="lp-stack">
+                  {errorBox}
+                  {/* Gaia-X Terms and Conditions (D3): unticked by default; the login options below stay greyed out until it is ticked */}
+                  <label htmlFor="login-terms-accepted" className="lp-terms">
+                    <input
+                      id="login-terms-accepted"
+                      type="checkbox"
+                      checked={Boolean(termsAccepted)}
+                      onChange={(e) => setTermsAccepted?.(e.target.checked)}
+                      className="lp-check"
+                    />
+                    <span>
+                      <strong>I accept the Gaia-X Terms and Conditions</strong> for the credentials
+                      my organisation signs in this session. Tick it to choose how to log in.
+                    </span>
+                  </label>
+                  {/* Every login option is disabled (a disabled fieldset disables its buttons) until the terms are accepted */}
+                  <fieldset
+                    id="login-options"
+                    disabled={!termsAccepted}
+                    className="m-0 p-0 border-0 min-w-0 w-full"
+                    style={{ opacity: termsAccepted ? 1 : 0.45, filter: termsAccepted ? 'none' : 'grayscale(1)', pointerEvents: termsAccepted ? 'auto' : 'none', transition: 'opacity 0.2s, filter 0.2s' }}
                   >
-                    <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ overflow: 'hidden', border: '1px solid rgba(0, 0, 0, 0.06)' }}>
-                      <img 
-                        src={`${import.meta.env.BASE_URL}metamask-logo.png`} 
-                        alt="MetaMask Logo" 
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
-                      />
-                    </div>
-                    <div className="zx-option-title">MetaMask Wallet</div>
-                  </button>
+                    <div className="lp-options">
+                      {/* MetaMask */}
+                      <button
+                        id="tile-metamask"
+                        type="button"
+                        onClick={() => handleExtensionLogin('metamask', 'select')}
+                        className="lp-option"
+                      >
+                        {optionBody(<Wallet size={20} />, 'MetaMask wallet')}
+                      </button>
 
-                  {/* Passkey (needs WebAuthn PRF, J23) */}
-                  {prfAvailable ? (
-                    <button 
-                      id="tile-passkey"
-                      onClick={() => handlePasskeyLogin('passkey', 'select')}
-                      className="zx-mosaic-card group"
-                    >
-                      <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ background: 'rgba(79, 70, 229, 0.08)', border: '1px solid rgba(79, 70, 229, 0.15)' }}>
-                        <Fingerprint size={28} style={{ color: '#4f46e5' }} />
-                      </div>
-                      <div className="zx-option-title">Passkey Session</div>
-                    </button>
-                  ) : (
-                    <div id="tile-passkey" aria-disabled="true" style={disabledTileStyle} title="Passkey Session — this browser does not offer the WebAuthn PRF extension">
-                      <div className="max-lg:!static max-lg:!mb-2 max-lg:!text-xs" style={disabledBadgeStyle}>Not supported here</div>
-                      <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ background: 'rgba(79, 70, 229, 0.08)', border: '1px solid rgba(79, 70, 229, 0.15)' }}>
-                        <Fingerprint size={28} style={{ color: '#94a3b8' }} />
-                      </div>
-                      <div className="zx-option-title" style={{ color: '#475569' }}>Passkey Session</div>
-                      <div className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem', fontWeight: '500' }}>
-                        Needs a browser with passkey PRF support
-                      </div>
-                    </div>
-                  )}
+                      {/* Passkey (needs WebAuthn PRF, J23) */}
+                      {prfAvailable ? (
+                        <button
+                          id="tile-passkey"
+                          type="button"
+                          onClick={() => handlePasskeyLogin('passkey', 'select')}
+                          className="lp-option"
+                        >
+                          {optionBody(<Fingerprint size={20} />, 'Passkey session')}
+                        </button>
+                      ) : (
+                        <div id="tile-passkey" aria-disabled="true" className="lp-option is-disabled" title="Passkey session — this browser does not offer the WebAuthn PRF extension">
+                          {optionBody(<Fingerprint size={20} />, 'Passkey session', 'Needs a browser with passkey PRF support', 'Not supported here')}
+                        </div>
+                      )}
 
-                  {/* Keystore */}
-                  <button 
-                    id="tile-keystore"
-                    onClick={() => showView('keystore')}
-                    className="zx-mosaic-card group"
-                  >
-                    <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.15)' }}>
-                      <Key size={28} style={{ color: '#06b6d4' }} />
-                    </div>
-                    <div className="zx-option-title">Keystore Backup File</div>
-                  </button>
+                      {/* Keystore */}
+                      <button
+                        id="tile-keystore"
+                        type="button"
+                        onClick={() => showView('keystore')}
+                        className="lp-option"
+                      >
+                        {optionBody(<FileKey size={20} />, 'Keystore backup file')}
+                      </button>
 
-                  {/* Trezor (his panel, now reachable): a hardware account inside a browser wallet */}
-                  <button 
-                    id="tile-trezor"
-                    onClick={() => showView('trezor')}
-                    className="zx-mosaic-card group"
-                  >
-                    <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ overflow: 'hidden', border: '1px solid rgba(0, 0, 0, 0.06)', background: '#ffffff', padding: '6px' }}>
-                      <img 
-                        src={`${import.meta.env.BASE_URL}trezor-logo.png`} 
-                        alt="Trezor Logo" 
-                        style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                      />
-                    </div>
-                    <div className="zx-option-title">Trezor Hardware Wallet</div>
-                  </button>
+                      {/* Trezor (his panel, now reachable): a hardware account inside a browser wallet */}
+                      <button
+                        id="tile-trezor"
+                        type="button"
+                        onClick={() => showView('trezor')}
+                        className="lp-option"
+                      >
+                        {optionBody(<Usb size={20} />, 'Trezor hardware wallet')}
+                      </button>
 
-                  {/* TPM (his panel, now reachable): this device's platform passkey */}
-                  {prfAvailable && platformAvailable ? (
-                    <button 
-                      id="tile-tpm"
-                      onClick={() => showView('tpm')}
-                      className="zx-mosaic-card group"
-                    >
-                      <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.15)' }}>
-                        <Cpu size={28} style={{ color: '#6366f1' }} />
-                      </div>
-                      <div className="zx-option-title">TPM 2.0 Device Passkey</div>
-                    </button>
-                  ) : (
-                    <div id="tile-tpm" aria-disabled="true" style={disabledTileStyle} title="TPM 2.0 Device Passkey — needs this device's passkey with the WebAuthn PRF extension">
-                      <div className="max-lg:!static max-lg:!mb-2 max-lg:!text-xs" style={disabledBadgeStyle}>Not supported here</div>
-                      <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ background: 'rgba(99, 102, 241, 0.08)', border: '1px solid rgba(99, 102, 241, 0.15)' }}>
-                        <Cpu size={28} style={{ color: '#94a3b8' }} />
-                      </div>
-                      <div className="zx-option-title" style={{ color: '#475569' }}>TPM 2.0 Device Passkey</div>
-                      <div className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem', fontWeight: '500' }}>
-                        Needs this device&apos;s passkey with PRF support
+                      {/* TPM (his panel, now reachable): this device's platform passkey */}
+                      {prfAvailable && platformAvailable ? (
+                        <button
+                          id="tile-tpm"
+                          type="button"
+                          onClick={() => showView('tpm')}
+                          className="lp-option"
+                        >
+                          {optionBody(<Cpu size={20} />, 'TPM 2.0 device passkey')}
+                        </button>
+                      ) : (
+                        <div id="tile-tpm" aria-disabled="true" className="lp-option is-disabled" title="TPM 2.0 device passkey — needs this device's passkey with the WebAuthn PRF extension">
+                          {optionBody(<Cpu size={20} />, 'TPM 2.0 device passkey', "Needs this device's passkey with PRF support", 'Not supported here')}
+                        </div>
+                      )}
+
+                      {/* EUDI Wallet Europa (Coming Soon - Disabled) */}
+                      <div className="lp-option is-disabled" title="EUDI Wallet Europa — Coming soon">
+                        {optionBody(
+                          <svg viewBox="0 0 60 60" width="22" height="22" aria-label="EU Stars Emblem">
+                            {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
+                              const rad = (deg * Math.PI) / 180;
+                              return <circle key={deg} cx={30 + 22 * Math.sin(rad)} cy={30 - 22 * Math.cos(rad)} r="3.6" fill="currentColor" />;
+                            })}
+                          </svg>,
+                          'EUDI Wallet Europa',
+                          'European Digital Identity Wallet (eIDAS 2.0)',
+                          'Coming soon'
+                        )}
                       </div>
                     </div>
-                  )}
-
-                  {/* EUDI Wallet Europa (Coming Soon - Disabled) */}
-                  <div 
-                    style={{
-                      cursor: 'not-allowed',
-                      opacity: 0.72,
-                      position: 'relative',
-                      background: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '20px',
-                      padding: '1.5rem 1rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '100%',
-                      textAlign: 'center',
-                      userSelect: 'none',
-                      boxShadow: 'none'
-                    }}
-                    title="EUDI Wallet Europa — Coming Soon"
-                  >
-                    <div className="max-lg:!static max-lg:!mb-2 max-lg:!text-xs" style={{
-                      position: 'absolute',
-                      top: '10px',
-                      right: '10px',
-                      fontSize: '0.60rem',
-                      fontWeight: '800',
-                      padding: '0.2rem 0.55rem',
-                      borderRadius: '999px',
-                      background: 'rgba(245, 158, 11, 0.15)',
-                      color: '#d97706',
-                      border: '1px solid rgba(245, 158, 11, 0.35)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.04em'
-                    }}>
-                      Coming Soon
-                    </div>
-
-                    <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ overflow: 'hidden', border: '1px solid rgba(0, 51, 153, 0.2)', background: '#003399', padding: '6px' }}>
-                      <svg viewBox="0 0 60 60" width="36" height="36" aria-label="EU Stars Emblem">
-                        <rect width="60" height="60" rx="10" fill="#003399" />
-                        {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
-                          const rad = (deg * Math.PI) / 180;
-                          const cx = 30 + 18 * Math.sin(rad);
-                          const cy = 30 - 18 * Math.cos(rad);
-                          return (
-                            <circle key={deg} cx={cx} cy={cy} r="2.3" fill="#FFCC00" />
-                          );
-                        })}
-                      </svg>
-                    </div>
-                    <div className="zx-option-title" style={{ color: '#475569' }}>
-                      EUDI Wallet Europa
-                    </div>
-                    <div className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem', fontWeight: '500' }}>
-                      European Digital Identity Wallet (eIDAS 2.0)
-                    </div>
-                  </div>
-
-                </div>
-                </fieldset>
+                  </fieldset>
                 </div>
               ) : modalView === 'picker' ? (
-                <div>
-                  <button 
-                    onClick={() => showView(pickerKind === 'trezor' ? 'trezor' : 'select')}
-                    className="max-lg:!text-xs max-lg:min-h-10 max-lg:!px-3.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 mb-5 cursor-pointer bg-slate-100/60 hover:bg-slate-200/60 px-2.5 py-1.5 rounded-lg border border-slate-200/30 transition-all w-fit"
-                  >
-                    <ArrowLeft size={12} /> Back to options
-                  </button>
-
-                  <h3 className="font-bold text-xl text-slate-900 mb-1 tracking-tight">
-                    Choose your browser wallet
-                  </h3>
-                  <p className="text-xs text-slate-500 mb-4">
-                    {pickerKind === 'trezor'
-                      ? 'Pick the wallet that holds your Trezor or Ledger account. It will ask you to share the account address and to sign one login message that unlocks your identity.'
-                      : 'Several wallets are installed. It will ask you to share your account address and to sign one login message that unlocks your identity.'}
-                  </p>
-
-                  {errorMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                      <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                      <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full">
+                <div className="lp-stack">
+                  {backButton(() => showView(pickerKind === 'trezor' ? 'trezor' : 'select'))}
+                  <div className="lp-heading">
+                    <h3 className="card-title">Choose your browser wallet</h3>
+                    <p className="hint">
+                      {pickerKind === 'trezor'
+                        ? 'Pick the wallet that holds your Trezor or Ledger account. It asks you to share the address and sign one login message.'
+                        : 'Several wallets are installed. The one you pick asks you to share your address and sign one login message.'}
+                    </p>
+                  </div>
+                  {errorBox}
+                  <div className="lp-options">
                     {walletChoices.map((w) => (
                       <button
                         key={w.uuid}
                         type="button"
                         onClick={() => runLogin(pickerKind === 'trezor' ? 'trezor' : 'select', () => connect(pickerKind, { uuid: w.uuid }))}
-                        className="zx-mosaic-card group"
+                        className="lp-option"
                       >
-                        <div className="zx-option-icon-wrapper shadow-sm mb-3" style={{ overflow: 'hidden', border: '1px solid rgba(0, 0, 0, 0.06)', background: '#ffffff' }}>
-                          {safeIcon(w.icon)
-                            ? <img src={safeIcon(w.icon)} alt="" style={{ width: '80%', height: '80%', objectFit: 'contain' }} />
-                            : <Wallet size={26} style={{ color: '#2563eb' }} />}
-                        </div>
-                        <div className="zx-option-title">{w.name || 'Browser wallet'}</div>
-                        {w.rdns && <div className="max-lg:!text-xs max-lg:break-all" style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem', fontWeight: '500' }}>{w.rdns}</div>}
+                        {optionBody(
+                          safeIcon(w.icon) ? <img src={safeIcon(w.icon)} alt="" /> : <Wallet size={20} />,
+                          w.name || 'Browser wallet',
+                          w.rdns ? <span className="mono-id">{w.rdns}</span> : null
+                        )}
                       </button>
                     ))}
                   </div>
                 </div>
               ) : modalView === 'passkey-notice' ? (
-                <div>
-                  <button 
-                    onClick={() => showView(passkeyKind === 'tpm' ? 'tpm' : 'select')}
-                    className="max-lg:!text-xs max-lg:min-h-10 max-lg:!px-3.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 mb-5 cursor-pointer bg-slate-100/60 hover:bg-slate-200/60 px-2.5 py-1.5 rounded-lg border border-slate-200/30 transition-all w-fit"
-                  >
-                    <ArrowLeft size={12} /> Back to options
-                  </button>
-
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-200/60">
-                      {passkeyKind === 'tpm' ? <Cpu size={22} /> : <Fingerprint size={22} />}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-xl text-slate-900 tracking-tight">
-                        Create a passkey wallet
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        {passkeyKind === 'tpm' ? "This device's passkey (TPM / platform authenticator)" : 'A passkey on this device or a security key'}
-                      </p>
-                    </div>
+                <div className="lp-stack">
+                  {backButton(() => showView(passkeyKind === 'tpm' ? 'tpm' : 'select'))}
+                  <div className="lp-heading">
+                    <h3 className="card-title">Create a passkey wallet</h3>
+                    <p className="hint">
+                      {passkeyKind === 'tpm' ? "This device's passkey (TPM / platform authenticator)" : 'A passkey on this device or a security key'}
+                    </p>
                   </div>
-
-                  <div className="p-3.5 mb-4 bg-amber-50/80 border border-amber-200/60 text-amber-800 text-xs leading-relaxed rounded-xl flex gap-2 shadow-sm">
-                    <ShieldAlert size={16} className="shrink-0 mt-0.5" />
+                  <div className="status-warn">
+                    <ShieldAlert size={15} className="shrink-0" style={{ marginTop: '1px' }} />
                     <span>{passkeyWalletNotice || 'The wallet key is kept, encrypted under your passkey, only in this browser. Download a keystore backup of this wallet before you send funds to it.'}</span>
                   </div>
-
-                  <p className="text-xs text-slate-600 mb-4">
-                    A new random wallet key is made in this page and sealed under your passkey. Your browser will ask you to
-                    create the passkey and confirm with your PIN or biometrics. After logging in, use{' '}
-                    <strong>Download keystore backup</strong> in the header.
-                  </p>
-
-                  {errorMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                      <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                      <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                    </div>
-                  )}
-
+                  <details className="details">
+                    <summary>Details</summary>
+                    <p className="hint">
+                      A new random wallet key is made in this page and sealed under your passkey. Your browser asks you to
+                      create the passkey and confirm with your PIN or biometrics. After logging in, use{' '}
+                      <strong>Backup</strong> in the header to download a keystore backup.
+                    </p>
+                  </details>
+                  {errorBox}
                   <button
                     type="button"
                     id="btn-create-passkey-wallet"
                     onClick={() => handlePasskeyLogin(passkeyKind, 'passkey-notice', { confirmed: true })}
-                    className="w-full py-3.5 brand-btn-gradient text-white font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+                    className="btn-primary lp-block"
                   >
                     {passkeyKind === 'tpm' ? <Cpu size={15} /> : <Fingerprint size={15} />}
                     I understand: create the passkey wallet
                   </button>
                 </div>
               ) : modalView === 'trezor' ? (
-                <div>
-                  <button 
-                    onClick={() => showView('select')}
-                    className="max-lg:!text-xs max-lg:min-h-10 max-lg:!px-3.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 mb-5 cursor-pointer bg-slate-100/60 hover:bg-slate-200/60 px-2.5 py-1.5 rounded-lg border border-slate-200/30 transition-all w-fit"
+                <div className="lp-stack">
+                  {backButton(() => showView('select'))}
+                  <div className="lp-heading">
+                    <h3 className="card-title">Connect Trezor cold wallet</h3>
+                    <p className="hint">Use your Trezor or Ledger as a hardware account in MetaMask, Rabby or Frame.</p>
+                  </div>
+                  <details className="details">
+                    <summary>How it works</summary>
+                    <ol className="lp-ol hint">
+                      <li>Connecta el Trezor (o Ledger) per cable USB i afegeix-lo com a compte de maquinari a MetaMask, Rabby o Frame.</li>
+                      <li>Fes clic a <strong>&quot;Connect Trezor via your wallet&quot;</strong>.</li>
+                      <li>Tria el compte al teu wallet. Per iniciar sessió no es signa res: el dispositiu només et demanarà confirmació quan enviïs una transacció.</li>
+                    </ol>
+                    <dl className="lp-kv">
+                      <dt>Device protocol</dt>
+                      <dd>Browser wallet (EIP-6963 / EIP-1193)</dd>
+                      <dt>Account</dt>
+                      <dd>Chosen in your wallet</dd>
+                      <dt>Key protection</dt>
+                      <dd>Key stays on the device (you confirm on it)</dd>
+                    </dl>
+                  </details>
+                  {errorBox}
+                  <button
+                    type="button"
+                    id="btn-connect-trezor"
+                    disabled={isTrezorConnecting}
+                    onClick={async () => {
+                      setIsTrezorConnecting(true);
+                      try {
+                        await handleExtensionLogin('trezor', 'trezor');
+                      } finally {
+                        setIsTrezorConnecting(false);
+                      }
+                    }}
+                    className="btn-primary lp-block"
                   >
-                    <ArrowLeft size={12} /> Back to options
+                    {isTrezorConnecting ? (
+                      <>
+                        <RefreshCw className="animate-spin" size={14} />
+                        Waiting for your wallet...
+                      </>
+                    ) : (
+                      <>
+                        <Usb size={15} />
+                        Connect Trezor via your wallet
+                      </>
+                    )}
                   </button>
-                  
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-12 h-12 rounded-xl overflow-hidden border border-slate-200/80 shadow-sm shrink-0 bg-white p-1 flex items-center justify-center">
-                      <img 
-                        src={`${import.meta.env.BASE_URL}trezor-logo.png`} 
-                        alt="Trezor Hardware" 
-                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                      />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-xl text-slate-900 tracking-tight">
-                        Connect Trezor Cold Wallet
-                      </h3>
-                      <p className="text-xs text-slate-500">Use your Trezor or Ledger as a hardware account in MetaMask, Rabby or Frame</p>
-                    </div>
-                  </div>
-
-                  {/* Device Visual & Protocol Info Card */}
-                  <div className="flex flex-col sm:flex-row gap-3.5 p-3.5 bg-emerald-50/60 border border-emerald-200/60 rounded-2xl my-4 items-center">
-                    <div className="w-20 h-20 rounded-xl overflow-hidden border border-slate-200/80 shrink-0 shadow-sm bg-white p-2 flex items-center justify-center">
-                      <img 
-                        src={`${import.meta.env.BASE_URL}trezor-device.png`} 
-                        alt="Trezor Official" 
-                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                      />
-                    </div>
-                    <div className="flex-1 w-full text-xs text-slate-700 space-y-1.5">
-                      <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium border-b border-emerald-100/80 pb-1">
-                        <span className="text-slate-500">Device Protocol</span>
-                        <span className="font-bold text-emerald-800">Browser wallet (EIP-6963 / EIP-1193)</span>
-                      </div>
-                      <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium border-b border-emerald-100/80 pb-1">
-                        <span className="text-slate-500">Account</span>
-                        <span className="font-bold text-slate-800">Chosen in your wallet</span>
-                      </div>
-                      <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium">
-                        <span className="text-slate-500">Key Protection</span>
-                        <span className="font-bold text-emerald-700">Key stays on the device (you confirm on it)</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {errorMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                      <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                      <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                    </div>
-                  )}
-
-                  <div className="space-y-4">
-                    <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-600 space-y-1.5">
-                      <p className="font-bold text-slate-800 flex items-center gap-1.5">
-                        <Usb size={14} className="text-emerald-600" /> Connexió amb Trezor a través del teu wallet:
-                      </p>
-                      <ol className="max-lg:!text-xs list-decimal list-inside space-y-1 text-slate-600 text-[11px]">
-                        <li>Connecta el Trezor (o Ledger) per cable USB i afegeix-lo com a compte de maquinari a MetaMask, Rabby o Frame.</li>
-                        <li>Fes clic a <strong>"Connect Trezor via your wallet"</strong>.</li>
-                        <li>Tria el compte al teu wallet. Per iniciar sessió no es signa res: el dispositiu només et demanarà confirmació quan enviïs una transacció.</li>
-                      </ol>
-                    </div>
-
-                    <button 
-                      type="button"
-                      id="btn-connect-trezor"
-                      disabled={isTrezorConnecting}
-                      onClick={async () => {
-                        setIsTrezorConnecting(true);
-                        try {
-                          await handleExtensionLogin('trezor', 'trezor');
-                        } finally {
-                          setIsTrezorConnecting(false);
-                        }
-                      }}
-                      className="w-full py-3.5 bg-gradient-to-r from-emerald-600 to-teal-700 hover:shadow-lg hover:shadow-emerald-500/20 text-white font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
-                    >
-                      {isTrezorConnecting ? (
-                        <>
-                          <RefreshCw className="animate-spin" size={14} />
-                          Waiting for your wallet...
-                        </>
-                      ) : (
-                        <>
-                          <Usb size={15} />
-                          Connect Trezor via your wallet
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </div>
               ) : modalView === 'tpm' ? (
-                <div>
-                  <button 
-                    onClick={() => showView('select')}
-                    className="max-lg:!text-xs max-lg:min-h-10 max-lg:!px-3.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 mb-5 cursor-pointer bg-slate-100/60 hover:bg-slate-200/60 px-2.5 py-1.5 rounded-lg border border-slate-200/30 transition-all w-fit"
+                <div className="lp-stack">
+                  {backButton(() => showView('select'))}
+                  <div className="lp-heading">
+                    <h3 className="card-title">Authenticate with TPM 2.0</h3>
+                    <p className="hint">This device&apos;s platform passkey (Windows Hello, Touch ID, Android screen lock).</p>
+                  </div>
+                  <details className="details">
+                    <summary>Details</summary>
+                    <dl className="lp-kv">
+                      <dt>Authenticator</dt>
+                      <dd>Platform passkey (WebAuthn PRF)</dd>
+                      <dt>User verification</dt>
+                      <dd>PIN or biometrics at every login</dd>
+                      <dt>Wallet key</dt>
+                      <dd>Random key, encrypted in this browser under the passkey</dd>
+                    </dl>
+                  </details>
+                  {errorBox}
+                  <button
+                    type="button"
+                    id="btn-connect-tpm"
+                    disabled={isTpmConnecting || !prfAvailable || !platformAvailable}
+                    onClick={async () => {
+                      setIsTpmConnecting(true);
+                      try {
+                        await handlePasskeyLogin('tpm', 'tpm');
+                      } finally {
+                        setIsTpmConnecting(false);
+                      }
+                    }}
+                    className="btn-primary lp-block"
                   >
-                    <ArrowLeft size={12} /> Back to options
+                    {isTpmConnecting ? (
+                      <>
+                        <RefreshCw className="animate-spin" size={14} />
+                        Waiting for your device passkey...
+                      </>
+                    ) : (
+                      <>
+                        <Cpu size={15} />
+                        Authenticate with device passkey (TPM)
+                      </>
+                    )}
                   </button>
-                  
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-200/60">
-                      <Cpu size={22} />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-xl text-slate-900 tracking-tight">
-                        Authenticate with TPM 2.0
-                      </h3>
-                      <p className="text-xs text-slate-500">This device&apos;s platform passkey (Windows Hello, Touch ID, Android screen lock)</p>
-                    </div>
-                  </div>
-
-                  <div className="p-4 bg-indigo-50/50 border border-indigo-200/50 rounded-xl my-4 text-xs text-slate-700 space-y-2">
-                    <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium border-b border-indigo-100/80 pb-2">
-                      <span className="text-slate-500">Authenticator</span>
-                      <span className="font-bold text-indigo-800">Platform passkey (WebAuthn PRF)</span>
-                    </div>
-                    <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium border-b border-indigo-100/80 pb-2">
-                      <span className="text-slate-500">User Verification</span>
-                      <span className="font-bold text-emerald-600">PIN or biometrics at every login</span>
-                    </div>
-                    <div className="max-lg:!text-xs max-lg:gap-3 max-lg:[&>span:first-child]:shrink-0 max-lg:[&>span:last-child]:text-right flex items-center justify-between text-[11px] font-medium">
-                      <span className="text-slate-500">Wallet Key</span>
-                      <span className="font-bold text-slate-800">Random key, encrypted in this browser under the passkey</span>
-                    </div>
-                  </div>
-
-                  {errorMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                      <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                      <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                    </div>
-                  )}
-
-                  <div className="space-y-4">
-                    <button 
-                      type="button"
-                      id="btn-connect-tpm"
-                      disabled={isTpmConnecting || !prfAvailable || !platformAvailable}
-                      onClick={async () => {
-                        setIsTpmConnecting(true);
-                        try {
-                          await handlePasskeyLogin('tpm', 'tpm');
-                        } finally {
-                          setIsTpmConnecting(false);
-                        }
-                      }}
-                      className="w-full py-3.5 bg-gradient-to-r from-indigo-600 to-sky-700 hover:shadow-lg hover:shadow-indigo-500/20 text-white font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
-                    >
-                      {isTpmConnecting ? (
-                        <>
-                          <RefreshCw className="animate-spin" size={14} />
-                          Waiting for your device passkey...
-                        </>
-                      ) : (
-                        <>
-                          <Cpu size={15} />
-                          Authenticate with Device Passkey (TPM)
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </div>
               ) : (
-                <div>
-                  <button 
-                    onClick={() => {
-                      showView('select');
-                      setPassword('');
-                      setConfirmPassword('');
-                      setKeystoreFileName('');
-                      setKeystoreJson('');
-                    }}
-                    className="max-lg:!text-xs max-lg:min-h-10 max-lg:!px-3.5 flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-slate-800 mb-5 cursor-pointer bg-slate-100/60 hover:bg-slate-200/60 px-2.5 py-1.5 rounded-lg border border-slate-200/30 transition-all w-fit"
-                  >
-                    <ArrowLeft size={12} /> Back to options
-                  </button>
-                  
-                  <h3 className="font-bold text-xl text-slate-900 mb-4 tracking-tight">
-                    Connect with Keystore
-                  </h3>
+                <div className="lp-stack">
+                  {backButton(() => {
+                    showView('select');
+                    setPassword('');
+                    setConfirmPassword('');
+                    setKeystoreFileName('');
+                    setKeystoreJson('');
+                  })}
+
+                  <h3 className="card-title">Connect with keystore</h3>
 
                   {/* Tabs */}
-                  <div className="flex bg-slate-100/80 p-1 rounded-xl mb-5">
-                    <button 
+                  <div className="lp-tabs">
+                    <button
+                      type="button"
                       onClick={() => { setKeystoreTab('import'); setErrorMessage(''); setSuccessMessage(''); }}
-                      className={`max-lg:min-h-10 flex-1 py-2 text-xs font-bold text-center rounded-lg transition-all cursor-pointer ${keystoreTab === 'import' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`lp-tab${keystoreTab === 'import' ? ' is-active' : ''}`}
                     >
-                      Import Keystore
+                      Import keystore
                     </button>
-                    <button 
+                    <button
+                      type="button"
                       onClick={() => { setKeystoreTab('create'); setErrorMessage(''); setSuccessMessage(''); }}
-                      className={`max-lg:min-h-10 flex-1 py-2 text-xs font-bold text-center rounded-lg transition-all cursor-pointer ${keystoreTab === 'create' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-700'}`}
+                      className={`lp-tab${keystoreTab === 'create' ? ' is-active' : ''}`}
                     >
-                      Create Keystore
+                      Create keystore
                     </button>
                   </div>
 
-                  {errorMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-red-50 border border-red-200 rounded-xl flex gap-2">
-                      <AlertCircle size={14} className="shrink-0 mt-0.5" style={{ color: '#ef4444' }} />
-                      <span style={{ color: '#ef4444' }}>{errorMessage}</span>
-                    </div>
-                  )}
-                  
+                  {errorBox}
+
                   {successMessage && (
-                    <div className="p-3 mb-4 text-xs font-medium bg-green-50 border border-green-200 rounded-xl flex gap-2">
-                      <ShieldCheck size={14} className="shrink-0 mt-0.5" style={{ color: '#10b981' }} />
-                      <span style={{ color: '#10b981' }}>{successMessage}</span>
+                    <div className="status-ok">
+                      <CheckCircle size={15} className="shrink-0" style={{ marginTop: '1px' }} />
+                      <span>{successMessage}</span>
                     </div>
                   )}
 
                   {isProcessing ? (
-                    <div className="flex flex-col items-center justify-center py-8 gap-3">
-                      <RefreshCw className="animate-spin text-indigo-600" size={32} />
-                      <span className="text-xs font-semibold text-slate-600">
+                    <div className="lp-processing">
+                      <RefreshCw className="animate-spin" size={24} />
+                      <span className="hint">
                         {keystoreTab === 'create' ? 'Encrypting and downloading locally...' : 'Decrypting keystore locally...'}
                       </span>
                     </div>
                   ) : (
                     <>
                       {keystoreTab === 'import' ? (
-                        <form onSubmit={handleImportKeystore} className="flex flex-col gap-4">
+                        <form onSubmit={handleImportKeystore} className="lp-stack">
                           <div>
-                            <label className="max-lg:!text-xs block text-[10px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Keystore File</label>
-                            <div className="relative">
-                              <input 
-                                type="file" 
-                                onChange={handleFileChange}
-                                className="hidden" 
-                                id="keystore-file-input"
-                                accept="*"
-                              />
-                              <label 
-                                htmlFor="keystore-file-input"
-                                className="flex items-center justify-center gap-2 border border-dashed border-slate-300 hover:border-blue-400 p-4 rounded-xl cursor-pointer bg-slate-50/70 hover:bg-blue-50/40 transition-all shadow-sm"
-                              >
-                                <Upload size={16} className="text-slate-500" />
-                                <span className="text-xs font-semibold text-slate-600 truncate max-w-[250px] max-lg:min-w-0">
-                                  {keystoreFileName ? keystoreFileName : 'Select KEYSTORE file'}
-                                </span>
-                              </label>
-                            </div>
+                            <label className="form-label">Keystore file</label>
+                            <input
+                              type="file"
+                              onChange={handleFileChange}
+                              className="hidden"
+                              id="keystore-file-input"
+                              accept="*"
+                            />
+                            <label htmlFor="keystore-file-input" className="lp-file">
+                              <Upload size={16} className="shrink-0" />
+                              <span>{keystoreFileName ? keystoreFileName : 'Select keystore file'}</span>
+                            </label>
                           </div>
-                          
+
                           <div>
-                            <label className="max-lg:!text-xs block text-[10px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Keystore Password</label>
+                            <label className="form-label">Keystore password</label>
                             <div className="relative">
-                              <input 
-                                type={showPassword ? 'text' : 'password'} 
+                              <input
+                                type={showPassword ? 'text' : 'password'}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="Enter your password"
-                                className="max-lg:!pr-12 w-full border border-slate-200 p-3.5 rounded-xl pr-10 text-xs bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all font-sans font-medium"
+                                className="form-input lp-pass"
                               />
                               <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
-                                className="max-lg:!p-3 max-lg:!right-0.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                className="lp-eye"
                               >
                                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                               </button>
                             </div>
                           </div>
-                          
-                          <button 
-                            type="submit"
-                            className="w-full py-3.5 brand-btn-gradient text-white font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-                          >
-                            <Lock size={14} />
-                            Unlock & Connect
+
+                          <button type="submit" className="btn-primary lp-block">
+                            <Lock size={15} />
+                            Unlock & connect
                           </button>
                         </form>
                       ) : (
-                        <form onSubmit={handleCreateKeystore} className="flex flex-col gap-4">
-                          <div className="p-3 bg-amber-50/80 border border-amber-200/60 text-amber-800 text-[10px] max-lg:!text-xs leading-relaxed rounded-xl flex gap-2 shadow-sm">
-                            <ShieldAlert size={14} className="shrink-0 mt-0.5" />
-                            <span>This password is critical. If you forget it, you will not be able to recover the wallet generated below. Everything is encrypted locally in your browser.</span>
+                        <form onSubmit={handleCreateKeystore} className="lp-stack">
+                          <div className="status-warn">
+                            <ShieldAlert size={15} className="shrink-0" style={{ marginTop: '1px' }} />
+                            <span>If you forget this password, the wallet cannot be recovered. It is encrypted in your browser.</span>
                           </div>
-                          
+
                           <div>
-                            <label className="max-lg:!text-xs block text-[10px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider">New Password</label>
+                            <label className="form-label">New password</label>
                             <div className="relative">
-                              <input 
-                                type={showPassword ? 'text' : 'password'} 
+                              <input
+                                type={showPassword ? 'text' : 'password'}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="Minimum 12 characters"
-                                className="max-lg:!pr-12 w-full border border-slate-200 p-3.5 rounded-xl pr-10 text-xs bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all font-sans font-medium"
+                                className="form-input lp-pass"
                               />
                               <button
                                 type="button"
                                 onClick={() => setShowPassword(!showPassword)}
-                                className="max-lg:!p-3 max-lg:!right-0.5 absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                className="lp-eye"
                               >
                                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                               </button>
                             </div>
                             {strength && (
-                              <span className="max-lg:!text-xs block mt-1.5 text-[10px] font-semibold text-slate-500">
+                              <span className="hint block mt-1.5">
                                 Strength: {strength.label}
                                 {strength.reasons[0] ? ` · ${strength.reasons[0]}` : ''}
                               </span>
                             )}
                           </div>
-                          
+
                           <div>
-                            <label className="max-lg:!text-xs block text-[10px] font-bold text-slate-500 mb-1.5 uppercase tracking-wider">Confirm Password</label>
-                            <input 
-                              type="password" 
+                            <label className="form-label">Confirm password</label>
+                            <input
+                              type="password"
                               value={confirmPassword}
                               onChange={(e) => setConfirmPassword(e.target.value)}
                               placeholder="Repeat password"
-                              className="w-full border border-slate-200 p-3.5 rounded-xl text-xs bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all font-sans font-medium"
+                              className="form-input"
                             />
                           </div>
-                          
-                          <button 
-                            type="submit"
-                            className="w-full py-3.5 brand-btn-gradient text-white font-bold rounded-xl text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
-                          >
-                            <Download size={14} />
-                            Generate & Download KEYSTORE
+
+                          <button type="submit" className="btn-primary lp-block">
+                            <Download size={15} />
+                            Generate & download keystore
                           </button>
                         </form>
                       )}
@@ -1319,8 +967,6 @@ function LandingPage({ connectWallet }) {
           </div>
         </div>
       )}
-
-
     </div>
   );
 }

@@ -262,7 +262,7 @@ test('his setKey: one click through runTx (TxConfirmModal), recovered in a fresh
   // His own code opens what this app wrote: the PKCS#8 PEM of the key.
   assert.match(b4.decryptAes256(keyData, signature, null), /^-----BEGIN PRIVATE KEY-----/);
 
-  // A fresh tab, same wallet: "Recover from Smart Contract" loads it (his "Smart Contract" badge).
+  // A fresh tab, same wallet: "Recover from smart contract" loads it (his "Smart Contract" badge).
   chainKey.clearSessionKey();
   const fresh = controller({ chain, keepStores: true });
   await assert.rejects(fresh.api.recoverKeyFromChain(), /not unlocked/);

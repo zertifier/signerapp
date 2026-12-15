@@ -73,23 +73,23 @@ const collapse = (s) => s.replace(/\s+/g, ' ').trim();
 test('first render: his header and four guide titles, all guides collapsed', () => {
   const text = textOf(renderWithApp(h(HowToView, { setCurrentView: () => {} })));
   for (const label of [
-    'How-To & Guides',
+    'How-to guides',
     'Data Spaces.',
-    'How to Request an EV SSL Certificate & Generate fullchain.pem',
-    'How to Configure your Domain & Publish did.json',
-    'How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)',
-    'Digitization of the Adhesion Contract & Data Space DAO Governance'
+    'Request an EV SSL certificate and generate fullchain.pem',
+    'Configure your domain and publish did.json',
+    'Encrypt, save and recover keys (Vault Key and Gnosis Chain)',
+    'Adhesion contract and Data Space DAO governance'
   ]) assert.ok(text.includes(label), `missing ${label}`);
-  assert.doesNotMatch(text, /Step 1 · Certificate Authority/);
-  assert.doesNotMatch(text, /Go to Keys Vault/);
+  assert.doesNotMatch(text, /1\. Request the EV SSL certificate with your key/);
+  assert.doesNotMatch(text, /Open Keys to export/);
 });
 
 test('the chevron-only toggles have an accessible name with the plain guide title', () => {
   const html = renderWithApp(h(HowToView, { setCurrentView: () => {} }));
-  assert.match(html, /aria-label="Expand guide: How to Request an EV SSL Certificate &amp; Generate fullchain.pem"/);
-  assert.match(html, /aria-label="Expand guide: How to Configure your Domain &amp; Publish did.json"/);
-  assert.match(html, /aria-label="Expand guide: How to Encrypt, Save &amp; Recover Keys \(Vault Key &amp; Gnosis Chain\)"/);
-  assert.match(html, /aria-label="Expand guide: Digitization of the Adhesion Contract &amp; Data Space DAO Governance"/);
+  assert.match(html, /aria-label="Expand guide: Request an EV SSL certificate and generate fullchain.pem"/);
+  assert.match(html, /aria-label="Expand guide: Configure your domain and publish did.json"/);
+  assert.match(html, /aria-label="Expand guide: Encrypt, save and recover keys \(Vault Key and Gnosis Chain\)"/);
+  assert.match(html, /aria-label="Expand guide: Adhesion contract and Data Space DAO governance"/);
   assert.equal((html.match(/aria-expanded="false"/g) || []).length, 4);
 });
 
@@ -107,9 +107,9 @@ test('the navigation buttons go to views App.jsx routes (H1x, H3x)', () => {
     nav.set(label, calls[0]);
   }
   assert.deepEqual(Object.fromEntries(nav), {
-    'Go to Keys Vault to export your Public Key →': 'keys',
-    'Go to Certificate Management to upload & generate fullchain.pem →': 'certificate',
-    'DAO Governance Portal →': 'dao'
+    'Open Keys to export your public key →': 'keys',
+    'Open Certificate to upload and generate fullchain.pem →': 'certificate',
+    'Open DAO governance →': 'dao'
   });
   for (const id of nav.values()) {
     const routed = APP_SOURCE.includes(`currentView === '${id}'`)
@@ -126,19 +126,20 @@ test('without setCurrentView no navigation button is rendered', () => {
 
 test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () => {
   const text = collapse(treeText(openTree({ setCurrentView: () => {} })));
-  // His structure, kept.
+  // His structure, kept: the numbered steps (sentence case since the calm redesign, docs/DESIGN.md;
+  // his coloured "Step n ·" badges were dropped as they repeated the step titles).
   for (const s of [
-    'Step 1 · Certificate Authority (CA)', 'Step 2 · Receive .cer Chain File', 'Step 3 · Generate fullchain.pem',
-    '1. Required Web Server Path (W3C did:web)', '2. Mandatory HTTP Headers (CORS & HTTPS)', 'Nginx Configuration Example',
-    '1. Vault Encryption Key & AES-256-GCM Protection', '2. Three Methods to Sourcing & Managing Your Private Key',
-    'Recovered from Smart Contract', 'Keystore File on Hard Drive (.vault.json)',
-    'Step 1 · Mandatory Prerequisites', 'Step 2 · Contract Digitization', 'Step 3 · Initial Governance Phase',
-    'Step 4 · Decentralized Governance', 'Gaia-X Ecosystem Discussion Note:', 'UNE 0087:2025', 'gx:DataSpaceAdhesionContract',
-    'gx:DataSpaceGovernanceApproval'
+    '1. Request the EV SSL certificate with your key', '2. Receive certificate_ssl_ev.cer', '3. Upload it on the Certificate page and export fullchain.pem',
+    '1. Web server path (W3C did:web)', '2. HTTP headers (CORS and HTTPS)', 'Nginx configuration example',
+    '1. Vault Encryption Key and AES-256-GCM', '2. Three ways to get and keep your private key',
+    'Generated or imported on the Keys page', 'Recovered from Smart Contract', 'Keystore file on hard drive (.vault.json)',
+    '1. Prerequisites: Web3 identity and Clearing House credentials', '2. Sign the adhesion contract (UNE 0087:2025)',
+    '3. Approval by the Data Space Manager and DAO token', '4. DAO admission mode', 'Gaia-X discussion note', 'UNE 0087:2025',
+    'gx:DataSpaceAdhesionContract', 'gx:DataSpaceGovernanceApproval'
   ]) assert.ok(text.includes(s), `missing ${s}`);
   // The real buttons the guides point to (Keys and Data Spaces labels in test/parity.test.mjs).
-  for (const s of ['Generate Random Key', 'Import Raw PEM / JWK', 'Load .pem / .key File', 'Save to Hard Drive',
-    'Load from Hard Drive', 'Recover from Smart Contract', 'Delete On-Chain', 'Sign with my Gaia-X Identity and Request Access',
+  for (const s of ['Generate random key', 'Import raw PEM / JWK', 'Load .pem / .key file', 'Save to hard drive',
+    'Load from hard drive', 'Recover from smart contract', 'Delete on-chain', 'Sign with my Gaia-X Identity and Request Access',
     'Approve & Co-sign']) assert.ok(text.includes(s), `missing button reference ${s}`);
   // Guide 2 (OD2, 2026-12-15): his danube/<org>/<sub>/ folders under /.well-known/, never docs/.
   assert.ok(text.includes('did:web:yourcompany.com:.well-known:danube:yourcompany:main'));
@@ -159,7 +160,7 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   assert.match(text, /Every later login with the same wallet reads it and loads it by itself/);
   assert.match(text, /\.vault\.json file encrypted with your Vault Encryption Key/);
   assert.doesNotMatch(text, /recovery code|never derived from a wallet signature|treat those keys as exposed|cannot be opened|passphrase/i);
-  const guide3 = text.slice(text.indexOf('1. Vault Encryption Key'), text.indexOf('Keystore File on Hard Drive (.vault.json)') + 400);
+  const guide3 = text.slice(text.indexOf('1. Vault Encryption Key'), text.indexOf('Keystore file on hard drive (.vault.json)') + 400);
   assert.doesNotMatch(guide3, /public and permanent/);
   // Guide 4 (D14, J8, J20): the Authority decides by default; the DAO only in DAO admission mode;
   // polls execute nothing; the Trezor is not a Gaia-X signing key.
@@ -170,7 +171,7 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   assert.doesNotMatch(text, /P-384 \/ Trezor|quorums|processed automatically/);
   assert.doesNotMatch(text, /Aire Networks|Gaia-X Lab\)/);
   // Guide 1: the Keys Vault exports a public key, not a CSR; the guide says how to make the CSR.
-  assert.match(text, /The Keys Vault does not create the CSR itself/);
+  assert.match(text, /The Keys page does not create the CSR itself/);
   assert.match(text, /openssl req -new -key <file>\.pem -out request\.csr/);
   // Guide 4 Step 4 (DataSpaceDao.sol): a member opens the proposal; quorum; nobody voted → pending.
   assert.match(text, /a DAO member opens an Admission proposal/);

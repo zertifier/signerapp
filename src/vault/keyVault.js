@@ -21,7 +21,7 @@ import {
 export const KEYVAULT_DB = 'signerapp-keyvault-v2';
 export const KEYVAULT_STORE = 'keys';
 export const MIN_PASSPHRASE_LENGTH = 12;
-export const LEGACY_FILE_MESSAGE = 'This .vault.json is encrypted with a Vault Encryption Key: open it with "Load from Hard Drive" while logged in with the wallet that saved it.';
+export const LEGACY_FILE_MESSAGE = 'This .vault.json is encrypted with a Vault Encryption Key: open it with "Load from hard drive" while logged in with the wallet that saved it.';
 
 const defaults = () => ({
   store: null,

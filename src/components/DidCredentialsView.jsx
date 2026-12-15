@@ -506,7 +506,7 @@ export default function DidCredentialsView({ setCurrentView }) {
   // arrive late are not appended to a newer submission's log.
   const [submissions] = useState(submissionCounter);
   // The set ({ did, vpJwt }) of the latest submission that ended (whatever its outcome): it unlocks
-  // "Signed Gaia-X Credentials" for that set (credentialsStage). Kept in the extras slice, which
+  // "Signed credentials" for that set (credentialsStage). Kept in the extras slice, which
   // outlives this view (leaving the page and coming back keeps the panel open); a view-local
   // fallback only when the context has none.
   const [localSubmissionEnded, setLocalSubmissionEnded] = useState(null);
@@ -661,7 +661,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       setComplianceVC({ ...issued.payload, _jwt: { jwt: issued.jwt, header: issued.header, payload: issued.payload } });
       setSubmissionJwt(issued.jwt);
       setSubmissionIssued(true);
-      celebrate({ particleCount: 120 });
+      celebrate();
       // The Danube v3 / GXDCH v2 classification (Basic Functions v3 asked through the relay) starts
       // only now that the credential is accepted; it is kept whatever the classification says. Its
       // result is logged when it comes.
@@ -879,9 +879,9 @@ export default function DidCredentialsView({ setCurrentView }) {
       <style>{NARROW_FONTS}</style>
       {/* Header */}
       <div>
-        <h1 className="max-sm:!text-[1.55rem] max-sm:!leading-tight" style={styles.title}>Credentials Management</h1>
-        <p className="max-sm:!text-[0.9rem]" style={styles.subtitle}>
-          Configure the identity of the participant, sign the Gaia-X terms and conditions, and generate or manage your signed Verifiable Credentials.
+        <h1 className="page-title" style={{ margin: 0 }}>Credentials management</h1>
+        <p className="page-intro" style={{ margin: '0.25rem 0 0' }}>
+          Accept the Gaia-X terms, sign your credential set, publish it and submit it for compliance.
         </p>
       </div>
 
@@ -904,7 +904,7 @@ export default function DidCredentialsView({ setCurrentView }) {
         pem={pemPanel}
       >
         {location?.legacy && (
-          <div style={styles.noticeLine}>
+          <div className="text-warn" style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
             <span className="min-w-0 [overflow-wrap:anywhere]">
               This set uses the legacy layout <code>credentials/&lt;n&gt;/</code>: it is shown and verified only, not exported, submitted,
@@ -916,28 +916,28 @@ export default function DidCredentialsView({ setCurrentView }) {
           </div>
         )}
         {signedMonthsDiffer && (
-          <div style={styles.noticeLine}>The expiry setting changed: sign again to apply it.</div>
+          <div className="text-warn" style={styles.noticeLine}>The expiry setting changed: sign again to apply it.</div>
         )}
         {credentialNotice && (
-          <div style={styles.noticeLine}>
+          <div className="text-warn" style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>{credentialNotice}</span>
           </div>
         )}
         {credentialError && (
-          <div style={styles.errorLine}>
-            <XCircle size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+          <div className="status-err">
+            <XCircle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
             <span className="min-w-0 [overflow-wrap:anywhere]">Credentials not signed: {credentialError}</span>
           </div>
         )}
         {pemRecord && !pemRecord.empty && pemRecord.did && pemRecord.did !== didWeb && (
-          <div style={styles.noticeLine}>
+          <div className="text-warn" style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
             <span className="min-w-0 [overflow-wrap:anywhere]">Your record on Gnosis Chain names {pemRecord.did}, not {didWeb || 'this certificate'}: update it if this is now your set.</span>
           </div>
         )}
         {pemRecord && !pemRecord.empty && pemRecord.readable === false && (
-          <div style={styles.noticeLine}>
+          <div className="text-warn" style={styles.noticeLine}>
             <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
             <span className="min-w-0 [overflow-wrap:anywhere]">Your fullchain.pem &amp; DID record on Gnosis Chain was encrypted by another wallet: it cannot be read with this login.</span>
           </div>
@@ -954,9 +954,9 @@ export default function DidCredentialsView({ setCurrentView }) {
               onClick={handleLoadPublishedSet}
               disabled={isLoadingPublished || CREDENTIAL_FILES.some(f => hosting[f]?.status !== 'found')}
               title="Downloads the published files, verifies every signature and shows them here (nothing is signed)"
-              style={styles.miniBtn}
+              className="btn-secondary btn-sm"
             >
-              <Download size={11} />
+              <Download size={12} />
               <span>{isLoadingPublished ? 'Loading...' : 'Load published set'}</span>
             </button>
           )}
@@ -965,17 +965,17 @@ export default function DidCredentialsView({ setCurrentView }) {
 
       <div style={styles.workspace}>
         {/* Left Form Panel */}
-        <div className="glass-panel max-sm:!p-4" style={styles.formPanel}>
+        <div className="card max-sm:!p-4" style={styles.formPanel}>
           <div>
-            <h2 style={styles.sectionTitle}>
-              <KeyRound size={20} className="shrink-0" style={{ color: 'hsl(var(--color-secondary))' }} />
+            <h2 className="card-title" style={styles.sectionTitle}>
+              <KeyRound size={18} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
               Certificate and signing key
             </h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.75rem' }}>
               <StatusLine ok={Boolean(x509Cert?.content)} text={x509Cert ? `Certificate: ${x509Cert.filename}${x509Cert.isEvSsl ? ' (EV-SSL)' : ' (no EV-SSL OID: Clearing Houses will reject it)'}` : 'No certificate loaded'} />
               <StatusLine ok={Boolean(activeSigningKey)} text={keySourceText} />
               {(!x509Cert || !activeSigningKey) && setCurrentView && (
-                <button type="button" className="btn-secondary" onClick={() => setCurrentView('certificate')} style={{ alignSelf: 'flex-start', fontSize: '0.8rem' }}>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => setCurrentView('certificate')} style={{ alignSelf: 'flex-start' }}>
                   Go to Certificate →
                 </button>
               )}
@@ -985,7 +985,7 @@ export default function DidCredentialsView({ setCurrentView }) {
           {/* Terms & conditions */}
           <div>
             <TermsDetails termsHash={termsHash} termsAccepted={termsAccepted} tcJwt={setJwts.termsAndConditions} onOpenLab={() => setShowLab(true)}>
-              <p style={{ fontSize: '0.82rem', lineHeight: 1.5, margin: '0 0 0.6rem', color: 'hsl(var(--color-text-secondary))' }}>
+              <p style={{ fontSize: '14px', lineHeight: 1.55, margin: '0 0 0.6rem', color: 'var(--text-secondary)' }}>
                 The issuer of Gaia-X credentials agrees to keep them up to date with any technical, organisational or legal change,
                 and accepts that its certificate or key is marked untrusted if Gaia-X finds inaccurate statements in them.
                 {' '}<a href={TERMS_URL} target="_blank" rel="noopener noreferrer" className="max-lg:relative max-lg:after:absolute max-lg:after:inset-x-0 max-lg:after:-inset-y-2.5 max-lg:after:content-['']" style={styles.link}>Official text</a>
@@ -1001,10 +1001,10 @@ export default function DidCredentialsView({ setCurrentView }) {
           </div>
 
           <div>
-            <div onClick={() => setIsOrgDataExpanded(!isOrgDataExpanded)} style={{ ...styles.sectionTitle, cursor: 'pointer' }}>
-              <Building size={20} className="shrink-0" style={{ color: '#0284c7' }} />
+            <div className="card-title" onClick={() => setIsOrgDataExpanded(!isOrgDataExpanded)} style={{ ...styles.sectionTitle, cursor: 'pointer' }}>
+              <Building size={18} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
               <span style={{ flex: 1 }}>Organisation data (from the certificate)</span>
-              {isOrgDataExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              {isOrgDataExpanded ? <ChevronUp size={16} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={16} style={{ color: 'var(--text-muted)' }} />}
             </div>
             {isOrgDataExpanded && (
               <div className="max-sm:!grid-cols-1" style={{ ...styles.formGrid, marginTop: '1rem' }}>
@@ -1023,7 +1023,7 @@ export default function DidCredentialsView({ setCurrentView }) {
                 </div>
                 <div style={styles.formGroup}>
                   <label className="form-label">Registration number</label>
-                  <input className="form-input mono-display" value={lrnValue} onChange={(e) => setLrnValue(e.target.value)} placeholder="ESB05303755" />
+                  <input className="form-input" value={lrnValue} onChange={(e) => setLrnValue(e.target.value)} placeholder="ESB05303755" />
                 </div>
                 <div className="max-sm:!col-span-1" style={styles.formGroupFull}>
                   <label className="form-label">Country (headquarters and legal address)</label>
@@ -1044,15 +1044,15 @@ export default function DidCredentialsView({ setCurrentView }) {
         {/* Right Output Panel: its cards unlock one by one as the steps are done (credentialsStage) */}
         {stageReached(stage, 'notary') && (
           <div style={styles.outputPanel}>
-            {/* Gaia-X Registration Notary Service: the notary's credential, then the set signed with the certificate's key */}
+            {/* Registration notary: the notary's credential, then the set signed with the certificate's key */}
             <div className="stage-unlock">
               <NotaryCard notaries={notaries} selectedNotary={selectedNotary} onSelect={setSelectedNotary} {...actorProps}>
                 <button
                   type="button"
                   onClick={handleSign}
                   disabled={isSigning || missing.length > 0}
-                  className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
-                  style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
+                  className="btn-primary max-sm:!h-auto max-sm:min-h-[44px] max-sm:!py-2"
+                  style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.5 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
                   title="Asks the notary for the registration number credential, then signs legal person, terms and presentation with the certificate's key"
                 >
                   {isSigning ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} className="shrink-0" />}
@@ -1061,20 +1061,20 @@ export default function DidCredentialsView({ setCurrentView }) {
                 {missing.length > 0 && (
                   <p style={styles.hint}>Needs {missing.join(', ')}.</p>
                 )}
-                <button type="button" onClick={() => setShowNotaryPaste(v => !v)} style={{ ...styles.linkBtn, marginTop: '0.5rem' }}>
+                <button type="button" className="btn-link" onClick={() => setShowNotaryPaste(v => !v)} style={{ marginTop: '0.75rem', fontSize: '13px' }}>
                   {showNotaryPaste ? 'Hide' : 'Use a notary credential I already have'}
                 </button>
                 {showNotaryPaste && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
                     <textarea
-                      className="form-input mono-display"
+                      className="form-input"
                       rows={3}
                       value={notaryPaste}
                       onChange={(e) => setNotaryPaste(e.target.value)}
                       placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
-                      style={{ fontSize: '0.72rem' }}
+                      style={{ fontSize: '12px', fontFamily: 'var(--font-mono)' }}
                     />
-                    <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem', opacity: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 0.55 : 1, cursor: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 'not-allowed' : 'pointer' }}>
+                    <button type="button" className="btn-secondary btn-sm" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', opacity: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 0.55 : 1, cursor: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 'not-allowed' : 'pointer' }}>
                       Verify it and sign the set
                     </button>
                     {/* Say why the button is disabled right under it (a user clicked it without the Terms ticked and saw nothing). */}
@@ -1118,26 +1118,29 @@ export default function DidCredentialsView({ setCurrentView }) {
                   <SubmitPresentationButton
                     readiness={submitState}
                     onClick={submitPublishedPresentation}
-                    style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)' }}
+                    style={styles.bigBtn}
                     title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
                   />
-                  <p style={styles.hint}>
-                    First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
-                    the VAT number to VIES; a result from the last 5 minutes is reused). They run on their own once the set is published or loaded from its URL
-                    (the button shows a spinner meanwhile). The button is ready once the set is marked published or a pre-flight finds the published set;
-                    only the published-set and same-presentation lines can hold it back, the others are information only. Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
-                    after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
-                  </p>
+                  <details className="details" style={{ marginTop: '0.75rem' }}>
+                    <summary>How the submission works</summary>
+                    <p style={{ ...styles.hint, marginTop: 0 }}>
+                      First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
+                      the VAT number to VIES; a result from the last 5 minutes is reused). They run on their own once the set is published or loaded from its URL
+                      (the button shows a spinner meanwhile). The button is ready once the set is marked published or a pre-flight finds the published set;
+                      only the published-set and same-presentation lines can hold it back, the others are information only. Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
+                      after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
+                    </p>
+                  </details>
                   {x509Cert && !x509Cert.isEvSsl && (
-                    <div style={styles.warnBox}>
-                      <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                      <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1). This is a local check of the certificate only: the Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate, so they are likely to reject the submission.</span>
+                    <div className="status-warn" style={{ marginTop: '0.75rem' }} title="A local check of the certificate only: the Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate.">
+                      <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: '1px' }} />
+                      <span>This certificate has no EV-SSL OID (2.23.140.1.1): the Clearing Houses are likely to reject the submission.</span>
                     </div>
                   )}
                   {complianceVC && (
-                    <div style={styles.complianceAlert}>
-                      <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--color-success-text)' }} />
-                      <span style={{ fontSize: '0.8rem', color: 'var(--color-success-text)', fontWeight: '600' }}>
+                    <div className="status-ok" style={{ marginTop: '0.75rem' }}>
+                      <CheckCircle2 size={15} className="shrink-0" style={{ marginTop: '1px' }} />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
                         Compliance credential for {location?.complianceVcId}: it is in the ZIP as compliance.jwt.
                       </span>
                     </div>
@@ -1153,9 +1156,8 @@ export default function DidCredentialsView({ setCurrentView }) {
                         {!assessment && !isAssessingCompliance && assessCompliance && (
                           <button
                             type="button"
-                            className="btn-secondary"
+                            className="btn-secondary btn-sm"
                             onClick={() => assessCompliance(shownJwt, { route: null }).catch(() => {})}
-                            style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem' }}
                             title="Sends this compliance.jwt to the Basic Functions v3 nodes (compliance-verification) through the SignerApp server"
                           >
                             Classify: {RELEASE_LABELS.danubeCredential} or {RELEASE_LABELS.loireCompliance}
@@ -1170,11 +1172,11 @@ export default function DidCredentialsView({ setCurrentView }) {
                         {assessment && needsReclassification(assessment) && assessCompliance && (
                           <button
                             type="button"
-                            className="btn-secondary"
+                            className="btn-secondary btn-sm"
                             data-classify-again=""
                             disabled={isAssessingCompliance}
                             onClick={() => assessCompliance(shownJwt, { route: assessment.route ?? null }).catch(() => {})}
-                            style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', marginTop: '0.5rem', opacity: isAssessingCompliance ? 0.6 : 1 }}
+                            style={{ marginTop: '0.5rem' }}
                             title="Asks the Basic Functions v3 nodes (compliance-verification) again through the SignerApp server"
                           >
                             {isAssessingCompliance ? 'Classifying…' : 'Classify again'}
@@ -1189,7 +1191,7 @@ export default function DidCredentialsView({ setCurrentView }) {
 
             {/* Credentials Visualization: once a submission of the set ended, or it has a compliance credential */}
             {stageReached(stage, 'credentials') && (
-              <div className="glass-panel stage-unlock max-sm:!p-4" style={{ flex: 1 }}>
+              <div className="card stage-unlock max-sm:!p-4" style={{ flex: 1 }}>
                 <CredentialsToolbar
                   signed={isCredentialsSigned}
                   readyCount={readyCount}
@@ -1206,10 +1208,9 @@ export default function DidCredentialsView({ setCurrentView }) {
                       type="button"
                       onClick={() => setShowPublish(true)}
                       title={`Uploads the set to ${location.baseUrl} on your server over FTPS or SFTP, authorised with your certificate's key`}
-                      className="max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
-                      style={styles.publishBtn}
+                      className="btn-secondary btn-sm max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
                     >
-                      <Server size={15} className="shrink-0" />
+                      <Server size={14} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
                       <span>Publish to your server (FTPS / SFTP)</span>
                     </button>
                   </div>
@@ -1248,21 +1249,21 @@ export default function DidCredentialsView({ setCurrentView }) {
                       )}
                   </div>
                 </Web3Tab>
-                {web3Notice && activeCredTab === 'web3' && <p style={{ ...styles.hint, color: 'var(--color-success-text)' }}>{web3Notice}</p>}
+                {web3Notice && activeCredTab === 'web3' && <p className="text-ok" style={{ ...styles.hint, color: undefined }}>{web3Notice}</p>}
 
                 {/* On-chain registration of the published credentials (C21, D27) */}
-                <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border)', paddingTop: '1rem' }}>
                   <div
                     role="button"
                     tabIndex={0}
                     aria-expanded={showOnChain}
                     onClick={() => setShowOnChain(v => !v)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOnChain(v => !v); } }}
-                    style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, cursor: 'pointer', fontSize: '0.95rem' }}
+                    style={{ ...styles.sectionTitle, cursor: 'pointer', fontSize: '14px', fontWeight: 500, color: 'var(--text-secondary)' }}
                   >
-                    <Blocks size={17} className="shrink-0" style={{ color: '#8b5cf6' }} />
+                    <Blocks size={16} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
                     <span style={{ flex: 1 }}>On-chain registration (GaiaXCredentialRegistry)</span>
-                    {showOnChain ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                    {showOnChain ? <ChevronUp size={16} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={16} style={{ color: 'var(--text-muted)' }} />}
                   </div>
                   {showOnChain && (
                     <div style={{ marginTop: '0.85rem' }}>
@@ -1444,8 +1445,8 @@ export default function DidCredentialsView({ setCurrentView }) {
 
 function StatusLine({ ok, text }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.84rem', fontWeight: '600', color: ok ? 'var(--color-success-text)' : '#b45309' }}>
-      {ok ? <CheckCircle2 size={16} className="shrink-0" /> : <AlertTriangle size={16} className="shrink-0" />}
+    <div className={ok ? 'text-ok' : 'text-warn'} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '14px', fontWeight: 500 }}>
+      {ok ? <CheckCircle2 size={15} className="shrink-0" /> : <AlertTriangle size={15} className="shrink-0" />}
       <span>{text}</span>
     </div>
   );
@@ -1469,39 +1470,14 @@ const NARROW_FONTS = `@media (max-width: 1023.98px) {
 
 const styles = {
   noticeLine: {
-    fontSize: '0.78rem',
-    color: '#b45309',
+    fontSize: '13px',
     display: 'flex',
     gap: '0.4rem'
-  },
-  publishBtn: {
-    height: '36px',
-    padding: '0 1rem',
-    fontSize: '0.8rem',
-    fontWeight: '700',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    background: 'linear-gradient(98deg, #2563eb 0%, #7c3aed 100%)',
-    color: '#ffffff',
-    border: 'none'
   },
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '2rem',
-  },
-  title: {
-    fontSize: '2rem',
-    fontWeight: '800',
-    fontFamily: 'var(--font-display)',
-    marginBottom: '0.5rem',
-  },
-  subtitle: {
-    color: 'hsl(var(--color-text-secondary))',
-    fontSize: '1rem',
+    gap: '1.5rem',
   },
   workspace: {
     display: 'flex',
@@ -1514,7 +1490,7 @@ const styles = {
     width: '100%',
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.5rem',
+    gap: '1.75rem',
   },
   outputPanel: {
     width: '100%',
@@ -1523,14 +1499,10 @@ const styles = {
     gap: '1.5rem',
   },
   sectionTitle: {
-    fontSize: '1.15rem',
-    fontWeight: '700',
-    fontFamily: 'var(--font-display)',
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    borderBottom: '1px solid var(--border-color)',
-    paddingBottom: '0.75rem',
+    margin: 0
   },
   formGrid: {
     display: 'grid',
@@ -1546,479 +1518,45 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
   },
-  certMeta: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.25rem',
-  },
-  metaLabel: {
-    fontSize: '0.75rem',
-    color: 'hsl(var(--color-text-secondary))',
-    fontWeight: '600',
-  },
-  metaVal: {
-    fontSize: '0.8rem',
-    padding: '0.25rem 0.5rem',
-    borderRadius: '4px',
-    backgroundColor: 'var(--bg-mono)',
-  },
-  termsBox: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    padding: '1rem',
-  },
   credentialsList: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1rem',
+    gap: '0.75rem',
     marginTop: '1rem',
   },
-  credCard: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    padding: '1rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.75rem',
-  },
-  credCardHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: '1rem',
-  },
-  credCardTitle: {
-    fontSize: '0.9rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-primary))',
-  },
-  credCardType: {
-    fontSize: '0.75rem',
-    color: 'hsl(var(--color-text-secondary))',
-    display: 'block',
-    marginTop: '0.15rem',
-  },
-  credCardIssuer: {
-    fontSize: '0.7rem',
-    color: 'hsl(var(--color-text-muted))',
-    display: 'block',
-    marginTop: '0.15rem',
-    fontFamily: 'var(--font-mono)',
-  },
-  credCardRight: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-    gap: '0.5rem',
-  },
-  cardActions: {
-    display: 'flex',
-    gap: '0.35rem',
-  },
-  actionBtn: {
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '4px',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer',
-    padding: '0.3rem',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  complianceAlert: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    marginTop: '0.75rem',
-    backgroundColor: 'var(--bg-success-badge)',
-    border: '1px solid var(--border-success-badge)',
-    padding: '0.5rem 0.75rem',
-    borderRadius: '6px',
-    justifyContent: 'center',
-  },
-  modalOverlay: {
-    position: 'fixed',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    backdropFilter: 'blur(8px)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 1000,
-  },
-  modalContent: {
-    backgroundColor: 'hsl(var(--bg-card))',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
-    width: '90%',
-    maxWidth: '520px',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(139, 92, 246, 0.15)',
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-  },
-  modalHeader: {
-    padding: '1.25rem 1.5rem',
-    borderBottom: '1px solid var(--border-color)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalTitle: {
-    fontSize: '1.15rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-primary))',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    fontFamily: 'var(--font-display)',
-  },
-  modalCloseBtn: {
-    background: 'none',
-    border: 'none',
-    color: 'hsl(var(--color-text-muted))',
-    fontSize: '1.5rem',
-    cursor: 'pointer',
-    padding: 0,
-    lineHeight: 1,
-  },
-  modalBody: {
-    padding: '1.5rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '1.25rem',
-    maxHeight: '400px',
-    overflowY: 'auto',
-    textAlign: 'left',
-  },
-  banner: {
-    padding: '1.2rem 1.4rem',
-    backgroundColor: 'rgba(56, 189, 248, 0.05)',
-    border: '1px solid rgba(56, 189, 248, 0.3)',
-    borderRadius: '16px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.85rem'
-  },
-  inlineLabel: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    flex: '1 1 260px',
-    fontSize: '0.82rem',
-    fontWeight: '700',
-    color: '#334155'
-  },
-  expiryBox: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    backgroundColor: '#ffffff',
-    padding: '3px 8px',
-    borderRadius: '10px',
-    border: '1px solid #cbd5e1',
-    height: '40px',
-    justifyContent: 'space-between'
-  },
-  expiryBtn: {
-    border: 'none',
-    outline: 'none',
-    padding: '0.24rem 0.65rem',
-    borderRadius: '5px',
-    fontSize: '0.76rem',
-    cursor: 'pointer',
-    whiteSpace: 'nowrap'
-  },
-  statusBanner: {
-    padding: '0.5rem 0.85rem',
-    borderRadius: '8px',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
-    color: '#047857',
-    fontSize: '0.78rem',
-    fontWeight: '600',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem'
-  },
-  didBox: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.45rem',
-    backgroundColor: '#ffffff',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    fontSize: '0.8rem',
-    border: '1px solid #e2e8f0'
-  },
-  didRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.6rem',
-    wordBreak: 'break-all',
-    flexWrap: 'wrap'
-  },
-  didLabel: {
-    color: '#475569',
-    minWidth: '150px'
-  },
   link: {
-    color: '#0284c7',
-    fontWeight: '600',
+    color: 'var(--accent)',
+    fontWeight: 500,
     textDecoration: 'underline',
     display: 'inline-flex',
     alignItems: 'center',
     gap: '0.25rem',
     wordBreak: 'break-all'
   },
-  errorLine: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '0.5rem',
-    color: '#dc2626',
-    fontSize: '0.8rem',
-    fontWeight: '600'
-  },
-  hostedBox: {
-    borderRadius: '10px',
-    border: '1px solid #e2e8f0',
-    background: '#ffffff',
-    overflow: 'hidden'
-  },
-  hostedHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: '0.6rem',
-    padding: '0.55rem 0.9rem',
-    background: '#f8fafc',
-    borderBottom: '1px solid #e2e8f0'
-  },
-  countPill: {
-    fontSize: '0.68rem',
-    fontWeight: '700',
-    padding: '0.14rem 0.5rem',
-    borderRadius: '999px',
-    background: 'rgba(245, 158, 11, 0.14)',
-    color: '#b45309',
-    border: '1px solid rgba(245, 158, 11, 0.35)'
-  },
-  countPillOk: {
-    background: 'rgba(16, 185, 129, 0.12)',
-    color: '#047857',
-    border: '1px solid rgba(16, 185, 129, 0.3)'
-  },
-  miniBtn: {
-    height: '26px',
-    padding: '0 0.65rem',
-    fontSize: '0.71rem',
-    fontWeight: '600',
-    borderRadius: '6px',
-    border: '1px solid #cbd5e1',
-    background: '#ffffff',
-    color: '#334155',
-    cursor: 'pointer',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.3rem'
-  },
-  pills: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: '0.35rem',
-    padding: '0.6rem 0.8rem'
-  },
-  pill: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.28rem',
-    padding: '0.28rem 0.48rem',
-    borderRadius: '6px',
-    background: '#f8fafc',
-    border: '1px solid #e2e8f0',
-    color: '#334155',
-    textDecoration: 'none',
-    whiteSpace: 'nowrap'
-  },
-  pillFound: {
-    background: 'rgba(16, 185, 129, 0.06)',
-    border: '1px solid rgba(16, 185, 129, 0.28)',
-    color: '#0f172a'
-  },
-  pillMissing: {
-    background: 'rgba(239, 68, 68, 0.06)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
-    color: '#b91c1c'
-  },
-  pillRateLimited: {
-    background: 'rgba(245, 158, 11, 0.08)',
-    border: '1px solid rgba(245, 158, 11, 0.4)',
-    color: '#b45309'
-  },
   checkboxRow: {
     display: 'flex',
     alignItems: 'flex-start',
     gap: '0.6rem',
-    marginTop: '0.85rem',
-    fontSize: '0.84rem',
-    lineHeight: 1.45,
+    marginTop: '0.75rem',
+    fontSize: '14px',
+    lineHeight: 1.5,
     cursor: 'pointer'
   },
   bigBtn: {
     width: '100%',
     justifyContent: 'center',
     marginTop: '1.25rem',
-    height: '50px',
-    fontSize: '0.84rem',
-    fontWeight: '700',
+    minHeight: '44px',
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem'
   },
   hint: {
-    fontSize: '0.74rem',
-    color: 'hsl(var(--color-text-muted))',
+    fontSize: '13px',
+    color: 'var(--text-muted)',
     marginTop: '0.5rem',
     marginBottom: 0,
-    lineHeight: 1.45,
+    lineHeight: 1.5,
     wordBreak: 'break-word'
-  },
-  linkBtn: {
-    background: 'none',
-    border: 'none',
-    padding: 0,
-    color: '#0284c7',
-    fontSize: '0.78rem',
-    fontWeight: '600',
-    textDecoration: 'underline',
-    cursor: 'pointer'
-  },
-  credHeaderRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: '1rem',
-    borderBottom: '1px solid var(--border-color)',
-    paddingBottom: '0.85rem',
-    marginBottom: '1.5rem'
-  },
-  zipBtn: {
-    height: '38px',
-    padding: '0 1.1rem',
-    fontSize: '0.8rem',
-    fontWeight: '700',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    background: 'linear-gradient(135deg, #0284c7 0%, #06b6d4 100%)',
-    color: '#ffffff',
-    border: 'none'
-  },
-  trashBtn: {
-    height: '38px',
-    width: '38px',
-    padding: 0,
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    color: '#ef4444',
-    border: '1px solid rgba(239, 68, 68, 0.25)'
-  },
-  placeholderCard: {
-    padding: '1rem 1.25rem',
-    borderRadius: '10px',
-    backgroundColor: '#f8fafc',
-    border: '1px dashed #cbd5e1',
-    color: '#475569',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: '1rem',
-    flexWrap: 'wrap'
-  },
-  placeholderCardError: {
-    backgroundColor: 'rgba(239, 68, 68, 0.06)',
-    border: '1px solid rgba(239, 68, 68, 0.35)',
-    borderLeft: '4px solid #ef4444',
-    color: '#991b1b'
-  },
-  warnBox: {
-    marginTop: '0.75rem',
-    padding: '0.65rem 0.9rem',
-    borderRadius: '8px',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
-    color: '#ef4444',
-    fontSize: '0.78rem',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem'
-  },
-  codeBlock: {
-    margin: 0,
-    padding: '0.75rem 1rem',
-    borderRadius: '8px',
-    backgroundColor: '#0f172a',
-    border: '1px solid #334155',
-    color: '#e2e8f0',
-    fontSize: '0.72rem',
-    lineHeight: '1.45',
-    fontFamily: 'var(--font-mono)',
-    whiteSpace: 'pre-wrap',
-    wordBreak: 'break-all',
-    maxHeight: '200px',
-    overflowY: 'auto'
-  },
-  checkRow: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '0.6rem',
-    padding: '0.6rem 0.8rem',
-    borderRadius: '8px',
-    border: '1px solid'
-  },
-  logBox: {
-    backgroundColor: '#020617',
-    borderRadius: '8px',
-    padding: '0.85rem 1rem',
-    fontFamily: 'var(--font-mono)',
-    fontSize: '0.74rem',
-    lineHeight: 1.55,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.35rem',
-    minHeight: '120px'
-  },
-  actorBox: {
-    border: '1px solid rgba(139, 92, 246, 0.25)',
-    borderRadius: '10px',
-    padding: '0.6rem 0.9rem',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.65rem',
-    marginTop: '0.6rem'
-  },
-  actorHeader: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: '0.5rem',
-    cursor: 'pointer',
-    userSelect: 'none'
   }
 };

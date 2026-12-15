@@ -22,20 +22,20 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
     <div style={styles.box}>
       <div style={styles.head}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <ListChecks size={16} style={{ color: '#0284c7' }} />
-          <strong style={{ fontSize: '0.86rem' }}>Pre-flight check</strong>
+          <ListChecks size={16} style={{ color: 'var(--text-muted)' }} />
+          <span style={{ fontSize: '14px', fontWeight: 500 }}>Pre-flight check</span>
         </div>
         {onRun && (
-          <button type="button" className="btn-secondary" onClick={onRun} disabled={disabled || isRunning} style={styles.runBtn}>
-            {isRunning ? <RefreshCw size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <ListChecks size={12} />}
+          <button type="button" className="btn-secondary btn-sm" onClick={onRun} disabled={disabled || isRunning}>
+            {isRunning ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <ListChecks size={13} style={{ color: 'var(--text-muted)' }} />}
             <span>{isRunning ? 'Checking...' : checks.length ? 'Run again' : 'Run pre-flight check'}</span>
           </button>
         )}
       </div>
-      <p style={styles.lead}>
-        Read-only checks of the published set before you submit it. Only the published-set and same-presentation lines hold the submit button back; the others are information only: the Clearing House decides.
+      <p className="hint" style={{ margin: 0 }}>
+        Read-only checks of the published set; only the published-set lines hold the submit button back, the Clearing House decides.
       </p>
-      {error && <div style={styles.error}>{error}</div>}
+      {error && <div className="status-err">{error}</div>}
       {checks.length > 0 && (
         <>
           <ul style={styles.list}>
@@ -43,7 +43,7 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
               <li key={c.id || i} data-status={c.status} style={styles.item}>
                 <StatusIcon status={c.status} />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem', minWidth: 0 }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: '600' }}>{c.name}</span>
+                  <span style={{ fontSize: '13px', fontWeight: 500 }}>{c.name}</span>
                   {c.detail && <span style={styles.detail}>{c.detail}</span>}
                   {(c.source || c.httpStatus) && (
                     <span style={styles.source}>
@@ -55,7 +55,7 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
             ))}
           </ul>
           {!isRunning && done.length > 0 && (
-            <div style={styles.summary(passed === done.length)}>
+            <div className={passed === done.length ? 'text-ok' : 'muted'} style={styles.summary}>
               {passed} of {done.length} checks passed (only the published-set lines gate the submit button — the Clearing House decides){ranAt ? ` · ${ranAt}` : ''}
             </div>
           )}
@@ -66,25 +66,18 @@ export default function Preflight({ preflight = null, onRun, isRunning = false, 
 }
 
 function StatusIcon({ status }) {
-  if (status === 'ok') return <CheckCircle2 size={15} style={{ color: '#10b981', flexShrink: 0, marginTop: '0.1rem' }} aria-label="passed" />;
-  if (status === 'fail' || status === 'error') return <XCircle size={15} style={{ color: '#ef4444', flexShrink: 0, marginTop: '0.1rem' }} aria-label={status === 'fail' ? 'failed' : 'error'} />;
-  if (status === 'running') return <RefreshCw size={14} style={{ color: '#0284c7', flexShrink: 0, marginTop: '0.1rem', animation: 'spin 1s linear infinite' }} aria-label="running" />;
-  return <CircleDashed size={15} style={{ color: '#94a3b8', flexShrink: 0, marginTop: '0.1rem' }} aria-label="not run" />;
+  if (status === 'ok') return <CheckCircle2 size={15} className="text-ok" style={{ flexShrink: 0, marginTop: '0.1rem' }} aria-label="passed" />;
+  if (status === 'fail' || status === 'error') return <XCircle size={15} className="text-err" style={{ flexShrink: 0, marginTop: '0.1rem' }} aria-label={status === 'fail' ? 'failed' : 'error'} />;
+  if (status === 'running') return <RefreshCw size={14} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: '0.1rem', animation: 'spin 1s linear infinite' }} aria-label="running" />;
+  return <CircleDashed size={15} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: '0.1rem' }} aria-label="not run" />;
 }
 
 const styles = {
-  box: { border: '1px solid var(--border-color)', borderRadius: '10px', padding: '0.85rem 1rem', backgroundColor: 'var(--bg-card-subtle)', display: 'flex', flexDirection: 'column', gap: '0.5rem' },
+  box: { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '0.85rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' },
-  runBtn: { padding: '0.3rem 0.75rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' },
-  lead: { fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', margin: 0 },
-  error: { fontSize: '0.76rem', color: '#b91c1c', background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '6px', padding: '0.5rem 0.7rem' },
-  list: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '0.45rem' },
+  list: { listStyle: 'none', margin: '0.25rem 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' },
   item: { display: 'flex', gap: '0.55rem', alignItems: 'flex-start' },
-  detail: { fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-word' },
-  source: { fontSize: '0.68rem', fontFamily: 'var(--font-mono)', color: 'hsl(var(--color-text-muted))', wordBreak: 'break-all' },
-  summary: (ok) => ({
-    fontSize: '0.76rem', fontWeight: '700', padding: '0.5rem 0.7rem', borderRadius: '6px',
-    color: ok ? '#047857' : '#b45309', background: ok ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)',
-    border: `1px solid ${ok ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
-  })
+  detail: { fontSize: '13px', color: 'var(--text-secondary)', wordBreak: 'break-word' },
+  source: { fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', wordBreak: 'break-all' },
+  summary: { fontSize: '13px', fontWeight: 500, paddingTop: '0.5rem', borderTop: '1px solid var(--border)' }
 };

@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   FileText, Upload, CheckCircle2, ChevronDown, ChevronUp, Download,
-  Shield, AlertTriangle, Copy, Check, Sparkles, Trash2, Database, Fingerprint, RefreshCw, XCircle
+  Shield, AlertTriangle, Copy, Check, Trash2, Database, Fingerprint, RefreshCw, XCircle
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -249,58 +249,68 @@ export default function CertificateManagementView({ setCurrentView }) {
   };
   const mydidResult = mydid.forCert === (x509Cert?.fingerprint ?? null) ? mydid : { running: false, result: null, error: null };
 
+  const keyTypeLabel = (() => {
+    if (!x509Cert) return 'Unknown';
+    if (x509Cert.keyType === 'EC') {
+      const crv = (x509Cert.curve || '').toUpperCase();
+      if (crv.includes('384')) return 'ECDSA P-384 (ES384)';
+      if (crv.includes('521')) return 'ECDSA P-521 (ES512)';
+      return 'ECDSA P-256 (ES256)';
+    }
+    const rsaSize = (x509Cert.curve || '2048').replace(/[^0-9]/g, '') || '2048';
+    return `RSA ${rsaSize} (PS256)`;
+  })();
+
   return (
     <div style={styles.container}>
       {/* Page Header */}
       <div>
-        <h1 className="max-sm:!text-[1.5rem] max-sm:!leading-tight" style={styles.title}>Certificate Management</h1>
-        <p style={styles.subtitle}>
-          Upload your X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>), generate your public <code>fullchain.pem</code> without private keys, and verify your organization data.
+        <h1 className="page-title" style={styles.title}>Certificate</h1>
+        <p className="page-intro" style={styles.subtitle}>
+          Upload your X.509 / EV SSL certificate to get your public <code className="mono-id">fullchain.pem</code>.
         </p>
       </div>
 
       {statusBanner && (
-        <div className="max-lg:!items-start" style={styles.successBanner}>
-          <CheckCircle2 size={18} className="max-lg:mt-px" style={{ color: '#10b981', flexShrink: 0 }} />
+        <div role="status" className="status-ok" style={styles.banner}>
+          <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
           <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">{statusBanner}</span>
         </div>
       )}
       {loadError && (
-        <div role="alert" className="max-lg:!items-start" style={{ ...styles.successBanner, backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
-          <AlertTriangle size={18} className="max-lg:mt-px" style={{ color: '#dc2626', flexShrink: 0 }} />
+        <div role="alert" className="status-err" style={styles.banner}>
+          <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
           <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">{loadError}</span>
         </div>
       )}
 
       {/* His on-chain certificate record (C3): a suggestion only */}
       {showOffer && (
-        <div role="status" className="max-sm:!items-start" style={{ ...styles.successBanner, backgroundColor: offer.usable ? 'rgba(2, 132, 199, 0.06)' : 'rgba(245, 158, 11, 0.08)', border: offer.usable ? '1px solid rgba(2, 132, 199, 0.3)' : '1px solid rgba(245, 158, 11, 0.35)', flexWrap: 'wrap' }}>
-          <Database size={18} className="max-sm:mt-px" style={{ color: offer.usable ? '#0284c7' : '#d97706', flexShrink: 0 }} />
+        <div role="status" className={`${offer.usable ? 'status-info' : 'status-warn'} max-sm:!items-start`} style={{ ...styles.banner, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Database size={16} style={{ flexShrink: 0 }} />
           <span className="max-sm:!min-w-0 max-sm:!basis-[calc(100%-2rem)] max-sm:[overflow-wrap:anywhere]" style={{ flex: 1, minWidth: '240px' }}>
             {offer.usable
-              ? <>A certificate (fullchain.pem) and the DID <code>{offer.did}</code> are stored on Gnosis Chain for your wallet (CredentialsStorage). Load it?</>
+              ? <>A certificate and the DID <code className="mono-id">{offer.did}</code> are stored on Gnosis Chain for your wallet. Load it?</>
               : <>A certificate record is stored on Gnosis Chain for your wallet, but it is not offered: {offer.reason}</>}
           </span>
           {offer.usable && (
-            <button type="button" className="btn-primary max-lg:min-h-10" onClick={handleLoadOnChain} style={styles.smallBtn}>
+            <button type="button" className="btn-primary btn-sm max-lg:min-h-10" onClick={handleLoadOnChain}>
               <Download size={13} />
               <span>Load it</span>
             </button>
           )}
-          <button type="button" className="btn-secondary max-lg:min-h-10" onClick={() => setDismissedOffer(pemKey)} style={styles.smallBtn}>
+          <button type="button" className="btn-ghost btn-sm max-lg:min-h-10" onClick={() => setDismissedOffer(pemKey)}>
             Dismiss
           </button>
         </div>
       )}
 
-      {/* X.509 / EV SSL Certificate Upload & fullchain.pem Generator Card */}
-      <div className="glass-panel max-sm:!p-4" style={styles.card}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
-          <h2 className="max-lg:!block max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ ...styles.sectionTitle, margin: 0 }}>
-            <Upload size={20} className="max-lg:!inline-block max-lg:mr-2 max-lg:align-[-3px]" style={{ color: 'hsl(var(--color-secondary))' }} />
-            X.509 / EV SSL Certificate Upload & <code>fullchain.pem</code> Generator
-          </h2>
-        </div>
+      {/* Upload card (his X.509 / EV SSL upload and fullchain.pem Generator Card) */}
+      <div className="card max-sm:!p-4" style={styles.card}>
+        <h2 className="card-title max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={styles.sectionTitle}>
+          <Upload size={16} className="max-lg:!inline-block max-lg:mr-2 max-lg:align-[-2px]" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+          Upload certificate
+        </h2>
 
         <input
           type="file"
@@ -315,13 +325,7 @@ export default function CertificateManagementView({ setCurrentView }) {
             className="max-sm:!px-4 max-sm:!py-6"
             style={{
               ...styles.dropzone,
-              ...(isDragging
-                ? {
-                    borderColor: 'hsl(var(--color-primary))',
-                    backgroundColor: 'rgba(139, 92, 246, 0.08)',
-                    boxShadow: '0 0 15px rgba(139, 92, 246, 0.2)'
-                  }
-                : {})
+              ...(isDragging ? { borderColor: 'var(--accent)', backgroundColor: 'var(--accent-subtle)' } : {})
             }}
             onDragOver={(e) => {
               e.preventDefault();
@@ -336,251 +340,144 @@ export default function CertificateManagementView({ setCurrentView }) {
               }
             }}
           >
-            <FileText
-              size={36}
-              style={{
-                color: isDragging ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))',
-                marginBottom: '0.75rem'
-              }}
-            />
-            <p style={{ fontSize: '0.95rem', fontWeight: '700', marginBottom: '0.35rem', color: 'hsl(var(--color-text-primary))' }}>
-              Drag or select your digital X.509 / EV SSL certificate (e.g. <code>certificate_ssl_ev.cer</code>)
+            <FileText size={28} style={{ color: isDragging ? 'var(--accent)' : 'var(--text-muted)', marginBottom: '0.6rem' }} />
+            <p style={{ fontSize: '0.875rem', fontWeight: '500', margin: '0 0 0.25rem', color: 'var(--text)' }}>
+              Drag your certificate here, or upload it
             </p>
-            <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-muted))', marginBottom: '0.9rem' }}>
-              Supported formats: <strong>.cer</strong>, <strong>.crt</strong>, <strong>.pem</strong>, <strong>.der</strong> (DER Binary or Base64/PEM)
+            <p className="hint" style={{ margin: '0 0 1rem' }}>
+              .cer, .crt, .pem or .der (DER or Base64/PEM)
             </p>
-            <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="btn-secondary max-lg:min-h-10"
-                style={{ padding: '0.65rem 1.35rem', fontSize: '0.85rem', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
-              >
-                <Upload size={15} />
-                <span>Upload Certificate</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-secondary max-lg:min-h-10"
+            >
+              <Upload size={15} />
+              <span>Choose file</span>
+            </button>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
-            {/* Top Status & Quick Actions Bar */}
-            <div className="max-sm:!p-3" style={{
-              padding: '1.1rem 1.25rem',
-              borderRadius: '14px',
-              background: x509Cert.isEvSsl
-                ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.06) 0%, rgba(255, 255, 255, 0.95) 60%)'
-                : 'rgba(245, 158, 11, 0.06)',
-              border: x509Cert.isEvSsl ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
-              borderLeft: x509Cert.isEvSsl ? '4px solid #10b981' : '4px solid #f59e0b',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '1rem'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem' }}>
-                <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-                  <CheckCircle2 size={20} style={{ color: x509Cert.isEvSsl ? '#10b981' : '#f59e0b', flexShrink: 0 }} />
-                  <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ fontWeight: '800', fontSize: '0.96rem', color: 'hsl(var(--color-text-primary))' }}>
-                    {x509Cert.filename}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {/* Loaded certificate: name, state and actions */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div className="max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <FileText size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]" style={{ fontWeight: '600', fontSize: '0.875rem', color: 'var(--text)' }}>
+                  {x509Cert.filename}
+                </span>
+                {x509Cert.isEvSsl ? (
+                  <span className="pill pill-ok" title="EV-SSL OID 2.23.140.1.1 found in the certificate">
+                    <Shield size={12} />
+                    EV-SSL validated
                   </span>
-                  {x509Cert.isEvSsl ? (
-                    <span className="max-sm:!ml-0 max-lg:!text-xs" style={styles.evValidBadge}>
-                      <Shield size={12} />
-                      ✓ EV-SSL Validated (OID 2.23.140.1.1)
-                    </span>
-                  ) : (
-                    <span className="max-sm:!ml-0 max-lg:!text-xs" style={styles.evWarnBadge}>
-                      <AlertTriangle size={12} />
-                      No EV-SSL OID (Sandbox Only)
-                    </span>
-                  )}
-                  <span className="badge badge-cyan max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', padding: '0.22rem 0.65rem', borderRadius: '12px' }}>
-                    {(() => {
-                      if (!x509Cert) return 'Unknown';
-                      if (x509Cert.keyType === 'EC') {
-                        const crv = (x509Cert.curve || '').toUpperCase();
-                        if (crv.includes('384')) return 'ECDSA P-384 (ES384)';
-                        if (crv.includes('521')) return 'ECDSA P-521 (ES512)';
-                        return 'ECDSA P-256 (ES256)';
-                      }
-                      const rsaSize = (x509Cert.curve || '2048').replace(/[^0-9]/g, '') || '2048';
-                      return `RSA ${rsaSize} (PS256)`;
-                    })()}
+                ) : (
+                  <span className="pill pill-warn">
+                    <AlertTriangle size={12} />
+                    No EV-SSL OID (Sandbox Only)
                   </span>
-                  {parsedChain.items.length > 0 && (
-                    <span className="badge max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', background: 'rgba(99, 102, 241, 0.1)', color: '#4338ca', border: '1px solid rgba(99, 102, 241, 0.25)' }}>
-                      {parsedChain.items.length} Certs in Chain
-                    </span>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={handleDownloadFullchainPem}
-                    className="btn-primary max-lg:min-h-10"
-                    style={{
-                      ...styles.smallBtn,
-                      background: 'linear-gradient(98deg, #2563eb 0%, #7c3aed 100%)',
-                      color: '#ffffff',
-                      border: 'none',
-                      fontWeight: '700',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem'
-                    }}
-                    title="Download public fullchain.pem"
-                  >
-                    <Download size={13} />
-                    <span>fullchain.pem</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleDownloadFullchainJson}
-                    className="btn-secondary max-lg:min-h-10"
-                    style={{ ...styles.smallBtn, display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
-                    title="Download public fullchain.json"
-                  >
-                    <Download size={13} />
-                    <span>JSON</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="btn-secondary max-lg:min-h-10"
-                    style={{ ...styles.smallBtn }}
-                  >
-                    Change
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm('Do you want to remove the current certificate and reset organization data?')) {
-                        clearCredentials();
-                      }
-                    }}
-                    className="max-lg:min-h-10 max-lg:!text-xs"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.3rem',
-                      padding: '0.35rem 0.65rem',
-                      borderRadius: '8px',
-                      fontSize: '0.74rem',
-                      fontWeight: '700',
-                      color: '#ef4444',
-                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      cursor: 'pointer'
-                    }}
-                    title="Remove certificate"
-                  >
-                    <Trash2 size={13} />
-                    <span>Remove</span>
-                  </button>
-                </div>
+                )}
+                <span className="pill">{keyTypeLabel}</span>
+                {parsedChain.items.length > 0 && (
+                  <span className="hint">
+                    {parsedChain.items.length} {parsedChain.items.length === 1 ? 'certificate' : 'certificates'} in chain
+                  </span>
+                )}
               </div>
 
-              {/* Clean Extracted Legal Identity Rows */}
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.45rem',
-                paddingTop: '0.75rem',
-                borderTop: '1px solid rgba(148, 163, 184, 0.2)'
-              }}>
-                {[
-                  { label: 'Organization', value: orgName || '—', bold: true },
-                  { label: 'Registration (VAT / LRN)', value: lrnValue || '—', mono: true },
-                  { label: 'Domain', value: certDomain || '—', mono: true, accent: '#0369a1' },
-                  { label: 'Location', value: [certLocality, hqCountry || legalCountry].filter(Boolean).join(', ') || '—' },
-                  { label: 'Issuer CA', value: certIssuer || '—', muted: true }
-                ].map(row => (
-                  <div
-                    key={row.label}
-                    className="max-sm:!px-2.5"
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                      padding: '0.45rem 0.75rem',
-                      borderRadius: '8px',
-                      background: 'rgba(255, 255, 255, 0.85)',
-                      border: '1px solid rgba(148, 163, 184, 0.18)',
-                      fontSize: '0.8rem'
-                    }}
-                  >
-                    <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', fontWeight: '700', color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      {row.label}
-                    </span>
-                    <span
-                      className={`${row.mono ? 'mono-display ' : ''}max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]`}
-                      style={{
-                        fontWeight: row.bold || row.mono ? '700' : '600',
-                        color: row.accent || (row.muted ? '#64748b' : 'hsl(var(--color-text-primary))'),
-                        wordBreak: 'break-word',
-                        textAlign: 'right'
-                      }}
-                    >
-                      {row.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handleDownloadFullchainPem}
+                  className="btn-secondary btn-sm max-lg:min-h-10"
+                  title="Download public fullchain.pem"
+                >
+                  <Download size={13} />
+                  <span>fullchain.pem</span>
+                </button>
 
-              {!x509Cert.isEvSsl && (
-                <div style={styles.evWarningBox}>
-                  <strong>EV-SSL Warning:</strong> This certificate DOES NOT contain the EV-SSL OID (<code>2.23.140.1.1</code>). This is a local check of the certificate only. Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an Extended Validation (EV-SSL) Secure Server certificate issued by an accredited CA, so they are likely to reject it in production.
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={handleDownloadFullchainJson}
+                  className="btn-secondary btn-sm max-lg:min-h-10"
+                  title="Download public fullchain.json"
+                >
+                  <Download size={13} />
+                  <span>JSON</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="btn-secondary btn-sm max-lg:min-h-10"
+                >
+                  Change
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('Do you want to remove the current certificate and reset organization data?')) {
+                      clearCredentials();
+                    }
+                  }}
+                  className="btn-ghost btn-sm max-lg:min-h-10"
+                  title="Remove certificate"
+                >
+                  <Trash2 size={13} />
+                  <span>Remove</span>
+                </button>
+              </div>
             </div>
 
+            {/* Organization data read from the certificate */}
+            <dl style={styles.dataList}>
+              {[
+                { label: 'Organization', value: orgName || '—' },
+                { label: 'Registration (VAT / LRN)', value: lrnValue || '—', mono: Boolean(lrnValue) },
+                { label: 'Domain', value: certDomain || '—', mono: Boolean(certDomain) },
+                { label: 'Location', value: [certLocality, hqCountry || legalCountry].filter(Boolean).join(', ') || '—' },
+                { label: 'Issuer CA', value: certIssuer || '—' }
+              ].map(row => (
+                <div key={row.label} className="max-sm:!flex-col max-sm:!gap-0.5" style={styles.dataRow}>
+                  <dt style={styles.dataLabel}>{row.label}</dt>
+                  <dd className={`${row.mono ? 'mono-id ' : ''}max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]`} style={styles.dataValue}>
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            {!x509Cert.isEvSsl && (
+              <div className="status-warn" style={styles.evWarningBox}>
+                <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                <span title="This is a local check of the certificate only. Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an Extended Validation (EV-SSL) Secure Server certificate issued by an accredited CA.">
+                  <strong style={{ fontWeight: '600' }}>EV-SSL Warning:</strong> no EV-SSL OID (<code className="mono-id">2.23.140.1.1</code>) in this certificate. Gaia-X Clearing Houses are likely to reject it in production.
+                </span>
+              </div>
+            )}
+
             {/* Collapsible PEM / JSON Chain Inspector */}
-            <div style={{
-              borderRadius: '12px',
-              border: '1px solid var(--border-color)',
-              background: 'var(--bg-card-subtle)',
-              overflow: 'hidden'
-            }}>
+            <div style={styles.inspector}>
               <button
                 type="button"
                 onClick={() => setIsChainInspectorOpen(prev => !prev)}
+                aria-expanded={isChainInspectorOpen}
                 className="max-sm:!px-3 max-lg:gap-2 max-lg:min-h-11"
-                style={{
-                  width: '100%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.8rem 1.15rem',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'hsl(var(--color-text-primary))',
-                  fontWeight: '700',
-                  fontSize: '0.85rem',
-                  textAlign: 'left'
-                }}
+                style={styles.inspectorToggle}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <FileText size={16} style={{ color: '#2563eb' }} />
-                  <span>Inspect Public Certificate Chain (PEM / JSON)</span>
-                  <span className="max-lg:!text-xs" style={{ fontSize: '0.7rem', fontWeight: '600', color: '#10b981', background: 'rgba(16, 185, 129, 0.1)', padding: '1px 7px', borderRadius: '999px' }}>
-                    Public certificates only
-                  </span>
+                  <span>Inspect public certificate chain (PEM / JSON)</span>
+                  <span className="hint">Public certificates only</span>
                 </span>
-                {isChainInspectorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                {isChainInspectorOpen ? <ChevronUp size={16} style={{ color: 'var(--text-muted)' }} /> : <ChevronDown size={16} style={{ color: 'var(--text-muted)' }} />}
               </button>
 
               {isChainInspectorOpen && (
-                <div className="max-sm:!px-3 max-sm:!pb-3" style={{ padding: '0 1.15rem 1.15rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.9rem' }}>
+                <div className="max-sm:!px-3 max-sm:!pb-3" style={{ padding: '0.9rem 1rem 1rem', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '0.65rem' }}>
                     {/* Certificate Chain Tabs */}
                     {parsedChain.items.length > 0 && (
-                      <div style={{ ...styles.certTabsBar, marginBottom: 0 }}>
+                      <div style={styles.certTabsBar}>
                         {parsedChain.items.map((item, idx) => (
                           <button
                             key={idx}
@@ -605,7 +502,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                       </div>
                     )}
 
-                    <div className="max-lg:flex-wrap" style={{ display: 'flex', gap: '0.45rem', alignItems: 'center' }}>
+                    <div className="max-lg:flex-wrap" style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
                       <div style={styles.formatToggleGroup}>
                         <button
                           type="button"
@@ -624,8 +521,8 @@ export default function CertificateManagementView({ setCurrentView }) {
                           JSON
                         </button>
                       </div>
-                      <button type="button" onClick={handleCopyFullchainPem} className="btn-secondary max-lg:min-h-10" style={styles.smallBtn}>
-                        {copiedPem ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
+                      <button type="button" onClick={handleCopyFullchainPem} className="btn-secondary btn-sm max-lg:min-h-10">
+                        {copiedPem ? <Check size={14} className="text-ok" /> : <Copy size={14} />}
                         <span>{copiedPem ? 'Copied!' : `Copy ${certViewFormat.toUpperCase()}`}</span>
                       </button>
                     </div>
@@ -635,7 +532,7 @@ export default function CertificateManagementView({ setCurrentView }) {
                     readOnly
                     value={displayedContent}
                     style={styles.pemTextarea}
-                    className="mono-display max-lg:!text-xs max-lg:max-w-full"
+                    className="max-lg:!text-xs max-lg:max-w-full"
                   />
                 </div>
               )}
@@ -646,348 +543,221 @@ export default function CertificateManagementView({ setCurrentView }) {
 
       {/* mydid DID creation (C4, D23): opt-in, public certificates only; nothing when not enabled */}
       {x509Cert && mydidEnabled && (
-        <div className="glass-panel max-sm:!p-4" style={styles.card}>
-          <h2 style={{ ...styles.sectionTitle, marginBottom: '0.75rem' }}>
-            <Fingerprint size={20} style={{ color: '#7c3aed' }} />
+        <div className="card max-sm:!p-4" style={styles.card}>
+          <h2 className="card-title" style={styles.sectionTitle}>
+            <Fingerprint size={16} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
             Create a DID with mydid (optional, third-party service)
           </h2>
-          <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5, margin: '0 0 0.75rem' }}>
-            Uploads your <strong>public</strong> certificate chain (fullchain.pem, no private key) to the mydid DID service, operated by a third party,
-            which creates a DID for it. That DID is an <strong>alternative DID (not usable for Gaia-X signing)</strong>: your Gaia-X credentials are
-            always issued as <code>did:web:&lt;your domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt;</code>. Nothing is uploaded until you tick the box and press the button.
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 0.5rem' }}>
+            Uploads your <strong style={{ fontWeight: '600' }}>public</strong> certificate chain (no private key) to the third-party mydid service, which returns an alternative DID (not usable for Gaia-X signing).
           </p>
-          <label className="max-lg:min-h-10" style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.82rem', cursor: 'pointer' }}>
-            <input type="checkbox" checked={mydidConsent} onChange={(e) => setMydidConsent(e.target.checked)} />
+          <details className="details" style={{ margin: '0 0 0.75rem' }}>
+            <summary>Details</summary>
+            <p className="hint" style={{ margin: 0 }}>
+              Your Gaia-X credentials are always issued as <code className="mono-id">did:web:&lt;your domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt;</code>. Nothing is uploaded until you tick the box and press the button.
+            </p>
+          </details>
+          <label className="max-lg:min-h-10" style={{ display: 'flex', gap: '0.55rem', alignItems: 'flex-start', fontSize: '0.875rem', cursor: 'pointer' }}>
+            <input type="checkbox" checked={mydidConsent} onChange={(e) => setMydidConsent(e.target.checked)} style={{ marginTop: '0.2rem' }} />
             <span>I agree to upload my public certificate chain to the mydid service.</span>
           </label>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.75rem' }}>
             <button
               type="button"
-              className="btn-secondary max-lg:min-h-10 max-lg:text-left"
+              className="btn-secondary btn-sm max-lg:min-h-10 max-lg:text-left"
               onClick={handleCreateMydid}
               disabled={!mydidConsent || mydidResult.running}
-              style={{ ...styles.smallBtn, opacity: (!mydidConsent || mydidResult.running) ? 0.55 : 1 }}
             >
               {mydidResult.running ? <RefreshCw size={13} style={{ animation: 'spin 1s linear infinite' }} /> : <Fingerprint size={13} />}
               <span>{mydidResult.running ? 'Uploading the public chain...' : 'Upload the public chain and create a DID'}</span>
             </button>
           </div>
           {mydidResult.error && (
-            <div role="alert" className="max-lg:!items-start" style={{ ...styles.successBanner, marginTop: '0.75rem', backgroundColor: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)' }}>
-              <XCircle size={16} className="max-lg:mt-0.5" style={{ color: '#dc2626', flexShrink: 0 }} />
+            <div role="alert" className="status-err" style={{ ...styles.banner, marginTop: '0.75rem' }}>
+              <XCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
               <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">No DID created: {mydidResult.error}</span>
             </div>
           )}
           {mydidResult.result && (
-            <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.8rem' }}>
+            <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.875rem' }}>
               <div>
-                <strong>{mydidResult.result.match === 'match' ? 'Alternative DID (not usable for Gaia-X signing):' : 'DID returned (not matching this certificate, not used):'}</strong>{' '}
-                <code className="mono-display" style={{ wordBreak: 'break-all' }}>{mydidResult.result.did}</code>
+                <span style={{ fontWeight: '500' }}>{mydidResult.result.match === 'match' ? 'Alternative DID (not usable for Gaia-X signing):' : 'DID returned (not matching this certificate, not used):'}</span>{' '}
+                <code className="mono-id" style={{ wordBreak: 'break-all' }}>{mydidResult.result.did}</code>
               </div>
-              <div style={{ color: mydidResult.result.match === 'match' ? 'var(--color-success-text)' : '#b45309' }}>{mydidResult.result.detail}</div>
-              {mydidResult.result.upstream && <div style={{ color: 'hsl(var(--color-text-muted))' }}>Created by {mydidResult.result.upstream}.</div>}
+              <div className={mydidResult.result.match === 'match' ? 'text-ok' : 'text-warn'}>{mydidResult.result.detail}</div>
+              {mydidResult.result.upstream && <div className="hint">Created by {mydidResult.result.upstream}.</div>}
             </div>
           )}
         </div>
       )}
 
-      {/* Centered Action Button: Generate Credentials -> Credentials Management */}
-      <div style={{ display: 'flex', justifyContent: 'center', margin: '0.25rem 0 1rem' }}>
+      {/* Next step: the Credentials page */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
         <button
           type="button"
           onClick={handleGoToGenerateCredentials}
           title="Opens Credentials Management: the set is signed there, with your certificate's key, after you accept the Gaia-X Terms and Conditions"
-          className="max-sm:!w-full max-sm:justify-center max-sm:!px-4 max-sm:text-center"
-          style={styles.generateCredsBtn}
+          className={`${x509Cert ? 'btn-primary' : 'btn-secondary'} max-sm:!w-full max-sm:text-center`}
         >
-          <Sparkles size={17} />
-          <span>Generate Credentials (Go to Credentials Management) →</span>
+          <span>Go to Credentials →</span>
         </button>
       </div>
     </div>
   );
 }
 
+// Neutrals and the one accent (docs/DESIGN.md); buttons, pills and status boxes use the shared classes.
 const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.5rem',
+    gap: '1.25rem',
     width: '100%'
   },
   title: {
-    fontSize: '1.85rem',
-    fontWeight: '800',
-    fontFamily: 'var(--font-display)',
-    marginBottom: '0.35rem'
+    margin: 0
   },
   subtitle: {
-    color: 'hsl(var(--color-text-secondary))',
-    fontSize: '0.92rem',
-    lineHeight: '1.45'
+    margin: '0.25rem 0 0'
+  },
+  banner: {
+    alignItems: 'flex-start'
   },
   card: {
-    padding: '1.5rem 1.75rem',
     width: '100%',
     boxSizing: 'border-box'
   },
   sectionTitle: {
-    fontSize: '1.05rem',
-    fontWeight: '700',
     display: 'flex',
     alignItems: 'center',
-    gap: '0.6rem',
-    marginBottom: '1rem',
-    paddingBottom: '0.75rem',
-    borderBottom: '1px solid var(--border-color)'
+    gap: '0.5rem',
+    margin: '0 0 1rem'
   },
   dropzone: {
-    border: '2px dashed var(--border-color)',
-    borderRadius: '14px',
-    padding: '2.25rem 1.5rem',
-    textAlign: 'center',
-    backgroundColor: 'var(--bg-card-subtle)',
-    transition: 'all 0.2s ease'
-  },
-  certDetails: {
-    padding: '1.1rem 1.25rem',
-    borderRadius: '12px',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)'
-  },
-  certHeader: {
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: '0.6rem',
-    flexWrap: 'wrap'
+    border: '1px dashed var(--border-strong)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '2rem 1.5rem',
+    textAlign: 'center',
+    backgroundColor: 'var(--surface-subtle)',
+    transition: 'border-color 0.15s ease, background-color 0.15s ease'
   },
-  evValidBadge: {
-    marginLeft: 'auto',
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    color: '#10b981',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
-    borderRadius: '12px',
-    padding: '3px 10px',
-    fontSize: '0.72rem',
-    fontWeight: '700',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem'
+  dataList: {
+    display: 'flex',
+    flexDirection: 'column',
+    margin: 0,
+    borderTop: '1px solid var(--border)'
   },
-  evWarnBadge: {
-    marginLeft: 'auto',
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
-    color: '#f59e0b',
-    border: '1px solid rgba(245, 158, 11, 0.3)',
-    borderRadius: '12px',
-    padding: '3px 10px',
-    fontSize: '0.72rem',
-    fontWeight: '700',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem'
-  },
-  evWarningBox: {
-    marginTop: '0.65rem',
-    padding: '0.65rem 0.85rem',
-    borderRadius: '8px',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    border: '1px solid rgba(239, 68, 68, 0.25)',
-    fontSize: '0.76rem',
-    color: '#f87171',
-    lineHeight: '1.4'
-  },
-  certMeta: {
+  dataRow: {
     display: 'flex',
     justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: '1rem',
+    padding: '0.55rem 0',
+    borderBottom: '1px solid var(--border)',
+    fontSize: '0.875rem'
+  },
+  dataLabel: {
+    color: 'var(--text-muted)',
+    fontSize: '0.8125rem',
+    flexShrink: 0
+  },
+  dataValue: {
+    margin: 0,
+    color: 'var(--text)',
+    textAlign: 'right',
+    wordBreak: 'break-word'
+  },
+  evWarningBox: {
+    alignItems: 'flex-start'
+  },
+  inspector: {
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)',
+    overflow: 'hidden'
+  },
+  inspectorToggle: {
+    width: '100%',
+    display: 'flex',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: '0.5rem',
-    padding: '0.35rem 0',
-    borderBottom: 'none'
-  },
-  metaLabel: {
-    fontSize: '0.76rem',
-    fontWeight: '600',
-    color: 'hsl(var(--color-text-muted))'
-  },
-  metaVal: {
-    fontSize: '0.76rem',
-    color: 'hsl(var(--color-text-primary))',
-    wordBreak: 'break-all'
-  },
-  fullchainBox: {
-    padding: '1.1rem 1.25rem',
-    borderRadius: '12px',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid rgba(16, 185, 129, 0.3)'
+    justifyContent: 'space-between',
+    padding: '0.7rem 1rem',
+    background: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    color: 'var(--text)',
+    fontWeight: '500',
+    fontSize: '0.875rem',
+    textAlign: 'left'
   },
   pemTextarea: {
     width: '100%',
     height: '240px',
-    backgroundColor: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
     padding: '0.75rem',
-    fontSize: '0.74rem',
-    color: 'var(--color-mono)',
+    fontFamily: 'var(--font-mono)',
+    fontSize: '0.75rem',
+    color: 'var(--text-secondary)',
     resize: 'vertical',
     outline: 'none'
   },
   certTabsBar: {
     display: 'flex',
     flexWrap: 'wrap',
-    gap: '0.45rem',
-    marginBottom: '0.65rem',
-    paddingBottom: '0.5rem',
-    borderBottom: '1px solid var(--border-color)'
+    gap: '0.35rem'
   },
   certTabBtn: {
-    padding: '0.35rem 0.85rem',
-    fontSize: '0.74rem',
-    fontWeight: '700',
-    borderRadius: '8px',
-    border: '1px solid var(--border-color)',
-    backgroundColor: 'var(--bg-mono)',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer',
-    transition: 'all 0.15s ease'
+    padding: '0.3rem 0.7rem',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid transparent',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    cursor: 'pointer'
   },
   certTabBtnActive: {
-    padding: '0.35rem 0.85rem',
-    fontSize: '0.74rem',
-    fontWeight: '800',
-    borderRadius: '8px',
-    border: '1px solid rgba(16, 185, 129, 0.45)',
-    backgroundColor: 'rgba(16, 185, 129, 0.14)',
-    color: '#10b981',
-    cursor: 'pointer',
-    boxShadow: '0 2px 8px rgba(16, 185, 129, 0.15)'
-  },
-  smallBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    padding: '0.4rem 0.75rem',
-    fontSize: '0.75rem',
-    fontWeight: '700'
+    padding: '0.3rem 0.7rem',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--surface-subtle)',
+    color: 'var(--text)',
+    cursor: 'pointer'
   },
   formatToggleGroup: {
     display: 'inline-flex',
     alignItems: 'center',
-    backgroundColor: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '8px',
-    padding: '2px'
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '2px',
+    gap: '2px'
   },
   formatToggleBtn: {
-    padding: '0.28rem 0.65rem',
-    fontSize: '0.72rem',
-    fontWeight: '700',
+    padding: '0.22rem 0.6rem',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
     borderRadius: '6px',
-    border: 'none',
+    border: '1px solid transparent',
     background: 'transparent',
-    color: 'hsl(var(--color-text-secondary))',
+    color: 'var(--text-muted)',
     cursor: 'pointer'
   },
   formatToggleBtnActive: {
-    padding: '0.28rem 0.65rem',
-    fontSize: '0.72rem',
-    fontWeight: '800',
+    padding: '0.22rem 0.6rem',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
     borderRadius: '6px',
-    border: 'none',
-    background: 'linear-gradient(135deg, #2563eb 0%, #4f46e5 100%)',
-    color: '#ffffff',
+    border: '1px solid var(--border)',
+    background: 'var(--surface)',
+    color: 'var(--text)',
+    boxShadow: 'var(--shadow-sm)',
     cursor: 'pointer'
-  },
-  clearBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.5rem 0.95rem',
-    borderRadius: '10px',
-    fontSize: '0.8rem',
-    fontWeight: '700',
-    color: '#ef4444',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    border: '1px solid rgba(239, 68, 68, 0.25)',
-    cursor: 'pointer'
-  },
-  successBanner: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.65rem',
-    padding: '0.85rem 1.15rem',
-    borderRadius: '12px',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
-    color: 'hsl(var(--color-text-primary))',
-    fontSize: '0.84rem',
-    fontWeight: '600'
-  },
-  evTag: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    color: '#10b981',
-    borderRadius: '4px',
-    padding: '1px 6px',
-    fontSize: '0.7rem',
-    fontWeight: '600',
-    border: '1px solid rgba(16, 185, 129, 0.2)'
-  },
-  formGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-    gap: '1rem'
-  },
-  formGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.35rem'
-  },
-  formGroupFull: {
-    gridColumn: '1 / -1',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.35rem'
-  },
-  radioGroup: {
-    display: 'flex',
-    gap: '1rem',
-    flexWrap: 'wrap',
-    marginTop: '0.25rem'
-  },
-  radioLabel: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    fontSize: '0.82rem',
-    cursor: 'pointer'
-  },
-  radioInput: {
-    cursor: 'pointer'
-  },
-  readOnlyInput: {
-    backgroundColor: 'var(--bg-mono)',
-    opacity: 0.85,
-    cursor: 'not-allowed'
-  },
-  readOnlySelect: {
-    backgroundColor: 'var(--bg-mono)',
-    opacity: 0.85,
-    cursor: 'not-allowed'
-  },
-  generateCredsBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.6rem',
-    padding: '0.9rem 2rem',
-    borderRadius: '12px',
-    fontSize: '0.95rem',
-    fontWeight: '800',
-    color: '#ffffff',
-    background: 'linear-gradient(98deg, #0284c7 0%, #2563eb 52%, #6366f1 100%)',
-    border: 'none',
-    cursor: 'pointer',
-    boxShadow: '0 8px 20px -6px rgba(37, 99, 235, 0.45)'
   }
 };

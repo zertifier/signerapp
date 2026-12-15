@@ -15,9 +15,9 @@ export default function ClearingHouseCard({ clearingHouses = [], selectedCH, onS
   return (
     <ActorPanel
       kind="ch"
-      title="Select Gaia-X Clearing House"
-      icon={<Landmark size={18} style={{ color: '#06b6d4' }} />}
-      endpointLabel="Compliance Endpoint"
+      title="Gaia-X Clearing House"
+      icon={<Landmark size={18} style={{ color: 'var(--text-muted)' }} />}
+      endpointLabel="Compliance endpoint"
       actors={clearingHouses}
       groups={clearingHouseGroups(clearingHouses)}
       optionLabel={clearingHouseOptionLabel}

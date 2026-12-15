@@ -1,4 +1,4 @@
-// Josep's header (b4290ec) restored by P1 (docs/RESTORE-SPEC.md §9.1 S14, D11, D21, D31), merged with
+// Josep's header (b4290ec) restored by P1, restyled to the calm shell of docs/DESIGN.md (docs/RESTORE-SPEC.md §9.1 S14, D11, D21, D31), merged with
 // HEAD's safety pills: the DID the credentials are signed for and the signing key in use, told
 // truthfully (tab-only key vs vault key, .cr/F1.md). Everything shown comes from real state: the
 // session (wallet, chain), balances read through /signerapp/api/rpc (null until read: shown as "—"),
@@ -8,29 +8,9 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Menu,
-  ChevronDown, Check, Usb, Cpu, Fingerprint, Key, Fuel, KeyRound, ShieldCheck, X, LogOut, Download, AlertTriangle
+  ChevronDown, Check, CircleUser, Usb, Cpu, Fingerprint, Key, Fuel, KeyRound, ShieldCheck, X, LogOut, Download, AlertTriangle
 } from 'lucide-react';
 import GasRequestModal from './GasRequestModal';
-
-// Conic-gradient web3 avatar blockie
-const ConicAvatar = ({ address, className }) => {
-  const hash = address || "0x0000000000000000000000000000000000000000";
-  const c1 = `#${hash.slice(2, 8)}`;
-  const c2 = `#${hash.slice(8, 14)}`;
-  const c3 = `#${hash.slice(14, 20)}`;
-
-  return (
-    <div className={className} style={{
-      width: '26px',
-      height: '26px',
-      borderRadius: '50%',
-      background: `conic-gradient(${c1}, ${c2}, ${c3}, ${c1})`,
-      border: '1.5px solid rgba(255, 255, 255, 0.25)',
-      boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
-      flexShrink: 0
-    }} />
-  );
-};
 
 const EXTENSION_KINDS = ['metamask', 'trezor'];
 const EXTENSION_CONNECTED = Symbol('extension-connected');
@@ -39,10 +19,10 @@ const EXTENSION_CONNECTED = Symbol('extension-connected');
 // browser-wallet (EIP-6963) account, which this app cannot check is held on a hardware device, so
 // the label names the route, not a hardware claim (I10, §11.2).
 const METHOD = {
-  trezor: { label: 'Trezor login', Icon: Usb, color: '#10b981', title: 'Connected through the Trezor tile. This app cannot verify that the account is held on a hardware device.' },
-  tpm: { label: 'TPM Device Passkey', Icon: Cpu, color: '#6366f1' },
-  passkey: { label: 'Passkey Account', Icon: Fingerprint, color: '#8b5cf6' },
-  keystore: { label: 'Keystore Account', Icon: Key, color: '#06b6d4' }
+  trezor: { label: 'Trezor login', Icon: Usb, title: 'Connected through the Trezor tile. This app cannot verify that the account is held on a hardware device.' },
+  tpm: { label: 'TPM device passkey', Icon: Cpu },
+  passkey: { label: 'Passkey account', Icon: Fingerprint },
+  keystore: { label: 'Keystore account', Icon: Key }
 };
 
 function chainName(chains, id) {
@@ -79,12 +59,6 @@ function gasFigure(balance) {
   return Number.isFinite(n) ? n.toFixed(4) : '—';
 }
 
-// Narrow screens (< 1024 px, the drawer layout): tighter chips, about 38 px high, text at 12 px.
-// The inline styles stay the desktop look; these utilities only apply below lg.
-const CHIP = 'max-lg:min-h-[38px] max-lg:!py-0 max-lg:!px-3 max-lg:!text-xs';
-const ICON_CHIP = 'max-lg:min-h-[38px] max-lg:min-w-[38px] max-lg:justify-center max-lg:!py-0';
-const SAFETY_PILL = 'max-lg:!shrink-0 max-lg:min-h-[34px] max-lg:!py-0 max-lg:!px-3 max-lg:!text-xs max-lg:!max-w-[min(340px,100%)]';
-
 function download(fileName, text) {
   const blob = new Blob([text], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -100,7 +74,7 @@ function download(fileName, text) {
 export default function Header({ onOpenNav, isNavOpen = false } = {}) {
   const app = useApp();
   const {
-    walletAddress, walletType, chainId, connectWallet, switchToGnosis, logout, disconnectWallet, theme,
+    walletAddress, walletType, chainId, connectWallet, switchToGnosis, logout, disconnectWallet,
     xDaiBalance, childXDaiBalance, usdcBalance, childUsdcBalance,
     didWeb, activeSigningKey, signingKey, clearSigningKey
   } = app;
@@ -114,6 +88,9 @@ export default function Header({ onOpenNav, isNavOpen = false } = {}) {
   const providerName = (app.providerInfo ?? sessionSlice.providerInfo)?.name || null;
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  // Phones (< 768 px): the status and the chain/gas/account controls fold into one panel behind the
+  // account button, so the header is one row before the page content.
+  const [isAccountPanelOpen, setIsAccountPanelOpen] = useState(false);
   const [isFaucetModalOpen, setIsFaucetModalOpen] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
   const [networkMessage, setNetworkMessage] = useState('');
@@ -221,29 +198,7 @@ export default function Header({ onOpenNav, isNavOpen = false } = {}) {
     }
   };
 
-  // Theme-aware variables for pill styles to support both light and dark mode seamlessly
-  const isDark = theme === 'dark';
-  const pillBg = isDark ? 'rgba(255, 255, 255, 0.08)' : '#f1f3f5';
-  const pillBorder = isDark ? 'rgba(255, 255, 255, 0.15)' : '#ced4da';
-  const pillTextColor = isDark ? '#ffffff' : '#000000';
-  const innerPillBg = isDark ? 'rgba(255, 255, 255, 0.12)' : '#e2e8f0';
-  const innerPillTextColor = isDark ? '#d1d5db' : '#4b5563';
-  const smallPill = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    backgroundColor: pillBg,
-    border: `1px solid ${pillBorder}`,
-    borderRadius: '9999px',
-    padding: '0.4rem 0.9rem',
-    fontSize: '0.78rem',
-    fontWeight: '700',
-    color: pillTextColor,
-    minWidth: 0,
-    maxWidth: '340px'
-  };
-
-  const baseMethod = METHOD[walletType] ?? { label: 'Web3 Account', Icon: null, color: '' };
+  const baseMethod = METHOD[walletType] ?? { label: 'Web3 account', Icon: null };
   const method = walletType === 'trezor'
     ? { ...baseMethod, label: `${baseMethod.label} via ${providerName || 'browser wallet'}` }
     : baseMethod;
@@ -253,231 +208,185 @@ export default function Header({ onOpenNav, isNavOpen = false } = {}) {
   const dropdownChains = headerChainIds(chains, defaultChainId);
 
   return (
-    <header className="max-lg:!mb-4 max-lg:!gap-2 max-lg:!pt-0" style={styles.header}>
-      <div className="max-lg:!gap-2" style={styles.row}>
-        {/* Left Brand and logo */}
-        <div className="max-lg:!gap-2.5" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          {onOpenNav && (
-            <button
-              type="button"
-              className="nav-toggle"
-              onClick={onOpenNav}
-              aria-label="Open menu"
-              aria-controls="app-sidebar"
-              aria-expanded={isNavOpen}
-              title="Menu"
-            >
-              <Menu size={20} />
-            </button>
-          )}
-          <span className="max-lg:!text-[1.05rem]" style={{ fontSize: '1.2rem', fontWeight: '800', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em', color: 'hsl(var(--color-text-primary))' }}>
-            Gaia-X DANUBE
+    <header className="max-lg:!mb-4" style={styles.header}>
+      {/* Narrow screens (< 1024 px): menu button and product name. On desktop the sidebar shows the name. */}
+      <div className="lg:!hidden" style={styles.mobileBar}>
+        {onOpenNav && (
+          <button
+            type="button"
+            className="nav-toggle"
+            onClick={onOpenNav}
+            aria-label="Open menu"
+            aria-controls="app-sidebar"
+            aria-expanded={isNavOpen}
+            title="Menu"
+          >
+            <Menu size={18} />
+          </button>
+        )}
+        <span style={styles.brand}>Gaia-X DANUBE</span>
+        <span className="md:!hidden" style={styles.mobileRight}>
+          <span
+            className={`dot ${key ? 'dot-ok' : ''}`}
+            title={keyLabel}
+            aria-hidden="true"
+          />
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setIsAccountPanelOpen((open) => !open)}
+            aria-label="Account and network"
+            aria-controls="header-account-panel"
+            aria-expanded={isAccountPanelOpen}
+            title="Account and network"
+          >
+            <CircleUser size={18} style={styles.icon} />
+          </button>
+        </span>
+      </div>
+
+      <div
+        id="header-account-panel"
+        className={isAccountPanelOpen
+          ? 'max-md:!flex-col max-md:!items-start max-md:!p-3 max-md:!gap-2 max-md:border max-md:border-solid max-md:border-[color:var(--border)] max-md:rounded-lg max-md:bg-[var(--surface)]'
+          : 'max-md:!hidden xl:!flex-nowrap'}
+        style={styles.bar}
+      >
+        {/* What signs: the DID the credentials are signed for, and the key that signs (HEAD's safety pills) */}
+        <div className="max-xl:!basis-full max-md:!flex-wrap max-md:!overflow-visible" style={styles.status}>
+          <span style={{ ...styles.statusItem, minWidth: '7rem' }} title="The DID the credentials are signed for">
+            <ShieldCheck size={14} style={styles.icon} />
+            {didWeb
+              ? <span className="mono-id" style={styles.text} title={didWeb}>{didWeb}</span>
+              : <span style={styles.text}>No certificate loaded</span>}
           </span>
+
+          <span
+            style={{ ...styles.statusItem, flexShrink: 0.2 }}
+            title={keyFromVault
+              ? 'The certificate key from the key vault signs the credentials.'
+              : 'Software key held in this browser tab only; it is not stored and is lost on reload.'}
+          >
+            <KeyRound size={14} style={styles.icon} />
+            {key && <span className="dot dot-ok" />}
+            <span style={styles.text} title={keyLabel}>{keyLabel}</span>
+            {key && typeof forgetKey === 'function' && (
+              <button type="button" onClick={forgetKey} className="btn-ghost" style={styles.forget} title="Forget the private key now" aria-label="Forget the private key now">
+                <X size={13} />
+              </button>
+            )}
+          </span>
+
+          {networkMessage && (
+            <span className="text-warn" style={styles.statusItem}>
+              <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+              <span style={styles.wrapText}>{networkText}</span>
+            </span>
+          )}
         </div>
 
-        {/* Network Selector & Wallet Box flex container */}
-        <div className="max-lg:!w-full max-lg:!justify-start max-lg:!gap-1.5" style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-
-          {/* Network indicator + dropdown (chains of /signerapp/api/config) + Add to MetaMask Button */}
-          <div className="max-lg:!gap-1.5 max-lg:flex-wrap max-lg:max-w-full max-lg:min-w-0" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <div ref={dropdownRef} className="max-lg:max-w-full max-lg:min-w-0" style={styles.networkSelectorContainer}>
-              <button
-                type="button"
-                id="header-network"
-                className={`${CHIP} max-lg:!gap-2 max-lg:max-w-full max-lg:min-w-0`}
-                onClick={() => setIsDropdownOpen((open) => !open)}
-                title={walletAddress && chainId ? `Wallet on chain ${chainId}; this app uses chain ${defaultChainId}` : `This app uses chain ${defaultChainId}`}
-                style={{
-                  ...styles.selectorBtn,
-                  borderColor: isNetworkMismatch ? '#ef4444' : pillBorder,
-                  backgroundColor: isNetworkMismatch ? 'rgba(239, 68, 68, 0.05)' : pillBg,
-                  color: pillTextColor,
-                  borderRadius: '9999px',
-                  padding: '0.45rem 1rem',
-                }}
-              >
-                <span style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  backgroundColor: isNetworkMismatch ? '#ef4444' : '#10b981',
-                  boxShadow: isNetworkMismatch ? '0 0 8px rgba(239, 68, 68, 0.6)' : '0 0 8px rgba(16, 185, 129, 0.6)',
-                }} />
-                <span className="max-lg:min-w-0 max-lg:overflow-hidden max-lg:text-ellipsis" style={{ ...styles.networkLabel, color: isNetworkMismatch ? '#ef4444' : pillTextColor }}>
-                  {networkLabel}
-                </span>
-                <ChevronDown size={14} className="shrink-0" />
-              </button>
-
-              {isDropdownOpen && (
-                <div className="max-lg:max-w-[calc(100vw-2rem)]" style={styles.dropdownMenu} role="menu">
-                  {dropdownChains.map((id) => {
-                    const usable = id === defaultChainId;
-                    const active = walletAddress ? chainId === id : usable;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        role="menuitem"
-                        disabled={!usable}
-                        onClick={() => handleNetworkSelect(id)}
-                        style={{
-                          ...styles.dropdownItem,
-                          ...(active ? styles.dropdownItemActive : {}),
-                          cursor: usable ? 'pointer' : 'not-allowed',
-                          opacity: usable ? 1 : 0.6
-                        }}
-                      >
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: '700' }}>
-                          {active && <Check size={12} />}
-                          {chainName(chains, id)}
-                        </span>
-                        <span className="max-lg:!text-xs" style={styles.networkInfoText}>
-                          Chain ID {id}
-                          {usable
-                            ? (hasExtension && chainId !== id ? ' · click to switch your wallet' : ' · used by this app')
-                            : ' · test deployment, not used for signing here' /* only Chiado, D31 */}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {!hasExtension && walletAddress && (
-                    <span className="max-lg:!text-xs" style={{ ...styles.networkInfoText, padding: '0.4rem 0.85rem' }}>
-                      Your software wallet always signs for chain {defaultChainId}.
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
+        {/* Chain, browser wallet, gas, account */}
+        <div className="max-xl:!ml-0 lg:!flex-nowrap" style={styles.controls}>
+          {/* Network indicator + dropdown (chains of /signerapp/api/config) */}
+          <div ref={dropdownRef} style={styles.networkSelectorContainer}>
             <button
               type="button"
-              id="header-add-metamask"
-              className={CHIP}
-              onClick={handleAddMetaMask}
-              title={hasExtension
-                ? 'Canviar o afegir la xarxa Gnosis Chain a MetaMask (EIP-3085)'
-                : 'Connectar MetaMask (o un altre wallet del navegador) com a compte principal'}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                backgroundColor: pillBg,
-                border: `1px solid ${pillBorder}`,
-                borderRadius: '9999px',
-                padding: '0.45rem 0.85rem',
-                fontSize: '0.78rem',
-                fontWeight: '700',
-                color: pillTextColor,
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                whiteSpace: 'nowrap'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = '#f97316';
-                e.currentTarget.style.backgroundColor = isDark ? 'rgba(249, 115, 22, 0.12)' : 'rgba(249, 115, 22, 0.08)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = pillBorder;
-                e.currentTarget.style.backgroundColor = pillBg;
-              }}
+              id="header-network"
+              className="btn-ghost"
+              onClick={() => setIsDropdownOpen((open) => !open)}
+              title={walletAddress && chainId ? `Wallet on chain ${chainId}; this app uses chain ${defaultChainId}` : `This app uses chain ${defaultChainId}`}
+              style={isNetworkMismatch ? { color: 'var(--danger-text)' } : undefined}
             >
-              <span style={{ fontSize: '0.85rem', lineHeight: '1' }}>🦊</span>
-              <span>+ MetaMask</span>
+              <span className={`dot ${isNetworkMismatch ? 'dot-err' : 'dot-ok'}`} />
+              <span style={styles.text}>{networkLabel}</span>
+              <ChevronDown size={14} style={styles.icon} />
             </button>
+
+            {isDropdownOpen && (
+              <div className="max-lg:max-w-[calc(100vw-2rem)]" style={styles.dropdownMenu} role="menu">
+                {dropdownChains.map((id) => {
+                  const usable = id === defaultChainId;
+                  const active = walletAddress ? chainId === id : usable;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="menuitem"
+                      disabled={!usable}
+                      onClick={() => handleNetworkSelect(id)}
+                      style={{
+                        ...styles.dropdownItem,
+                        ...(active ? styles.dropdownItemActive : {}),
+                        cursor: usable ? 'pointer' : 'not-allowed',
+                        opacity: usable ? 1 : 0.6
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 500, color: 'var(--text)' }}>
+                        {chainName(chains, id)}
+                        {active && <Check size={13} style={{ color: 'var(--accent)' }} />}
+                      </span>
+                      <span style={styles.networkInfoText}>
+                        Chain ID {id}
+                        {usable
+                          ? (hasExtension && chainId !== id ? ' · click to switch your wallet' : ' · used by this app')
+                          : ' · test deployment, not used for signing here' /* only Chiado, D31 */}
+                      </span>
+                    </button>
+                  );
+                })}
+                {!hasExtension && walletAddress && (
+                  <span style={{ ...styles.networkInfoText, padding: '0.4rem 0.6rem' }}>
+                    Your software wallet always signs for chain {defaultChainId}.
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Gas Balance Pill (4 Decimals): opens his gas request form (D21) */}
+          {/* "+ MetaMask": switch (or add) the configured chain in the browser wallet, or connect it */}
+          <button
+            type="button"
+            id="header-add-metamask"
+            className="btn-secondary btn-sm"
+            onClick={handleAddMetaMask}
+            title={hasExtension
+              ? 'Canviar o afegir la xarxa Gnosis Chain a MetaMask (EIP-3085)'
+              : 'Connectar MetaMask (o un altre wallet del navegador) com a compte principal'}
+            style={styles.nowrap}
+          >
+            + MetaMask
+          </button>
+
+          {/* Gas balance (4 decimals): opens his gas request form (D21) */}
           {walletAddress && (
             <button
               type="button"
               id="header-gas-pill"
-              className={`${CHIP} max-lg:!gap-1.5`}
+              className="btn-ghost"
               onClick={() => setIsFaucetModalOpen(true)}
               title={`Available Gas Balance: ${gasUnits} ${gasSymbol}${usdc !== null && usdc !== undefined ? ` · USDC ${usdc}` : ''} — click to request xDAI`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                backgroundColor: pillBg,
-                border: `1px solid ${pillBorder}`,
-                borderRadius: '9999px',
-                padding: '0.45rem 1rem',
-                fontSize: '0.82rem',
-                fontWeight: '700',
-                color: pillTextColor,
-                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-              }}
+              style={styles.nowrap}
             >
-              <Fuel size={14} style={{ color: '#10b981' }} />
-              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', textTransform: 'uppercase', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '700' }}>
-                Gas:
-              </span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontWeight: '800', letterSpacing: '-0.01em', color: '#10b981' }}>
-                {gasUnits}
-              </span>
-              <span className="max-lg:!text-xs" style={{ fontSize: '0.72rem', color: isDark ? 'rgba(255, 255, 255, 0.6)' : '#64748b', fontWeight: '600' }}>
-                {gasSymbol}
-              </span>
+              <Fuel size={14} style={styles.icon} />
+              <span className="max-xl:hidden">Gas:</span>
+              <span style={{ color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>{gasUnits}</span>
+              <span>{gasSymbol}</span>
             </button>
           )}
 
-          {/* Wallet Box */}
+          {/* Account: login method and short address; click copies the address */}
           {walletAddress && (
-            <div
-              className="max-lg:min-h-[38px] max-lg:!py-0 max-lg:!pl-1.5 max-lg:!pr-1 max-lg:!gap-2 max-lg:max-w-full max-lg:min-w-0"
-              style={{
-                ...styles.walletBox,
-                backgroundColor: pillBg,
-                borderColor: pillBorder,
-                borderRadius: '9999px',
-                padding: '0.3rem 0.3rem 0.3rem 0.4rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.65rem',
-              }}
-              onClick={handleCopy}
-              title="Copy the address"
-            >
-              <ConicAvatar address={walletAddress} className="max-lg:!w-[22px] max-lg:!h-[22px]" />
-              <span className="max-lg:!text-xs max-lg:min-w-0" style={{
-                fontSize: '0.85rem',
-                fontWeight: '700',
-                color: pillTextColor,
-                whiteSpace: 'nowrap',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem'
-              }} title={method.title}>
-                {method.Icon && <method.Icon size={14} style={{ color: method.color }} />}
-                <span className="max-lg:min-w-0 max-lg:overflow-hidden max-lg:text-ellipsis">{method.label}</span>
-              </span>
-
-              <div style={{
-                backgroundColor: innerPillBg,
-                color: innerPillTextColor,
-                borderRadius: '9999px',
-                padding: '0.2rem 0.6rem',
-                fontSize: '0.75rem',
-                fontWeight: '600',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                whiteSpace: 'nowrap',
-              }} className="shrink-0 max-lg:!text-xs">
-                {truncateAddress(walletAddress)}
-              </div>
-
+            <div className="btn-ghost" style={styles.account} onClick={handleCopy} title={`${method.label}: copy the address`}>
+              {method.Icon && <method.Icon size={14} style={styles.icon} />}
+              <span className="max-2xl:hidden" style={{ ...styles.text, color: 'var(--text)' }} title={method.title}>{method.label}</span>
+              <span className="mono-id" style={styles.nowrap}>{truncateAddress(walletAddress)}</span>
               <div style={{
                 ...styles.copyIndicator,
                 opacity: isCopied ? 1 : 0,
-                transform: isCopied ? 'scale(1)' : 'scale(0.8)',
+                transform: isCopied ? 'translateX(-50%) scale(1)' : 'translateX(-50%) scale(0.95)',
               }}>
-                <Check size={12} style={{ color: '#10b981', marginRight: '4px' }} />
-                <span style={{ color: '#10b981', fontSize: '0.75rem', fontWeight: '700' }}>Copied</span>
+                <Check size={12} style={{ color: 'var(--success-text)' }} />
+                <span>Copied</span>
               </div>
             </div>
           )}
@@ -487,13 +396,12 @@ export default function Header({ onOpenNav, isNavOpen = false } = {}) {
             <button
               type="button"
               id="header-passkey-backup"
-              className={ICON_CHIP}
+              className="btn-ghost"
               onClick={() => { setIsBackupOpen((open) => !open); setBackupMessage(''); }}
               title="Download keystore backup of this passkey wallet"
-              style={{ ...styles.iconBtn, borderColor: pillBorder, backgroundColor: pillBg, color: pillTextColor }}
             >
               <Download size={14} />
-              <span style={{ fontSize: '0.75rem', fontWeight: '700' }} className="max-lg:!text-xs">Backup</span>
+              <span>Backup</span>
             </button>
           )}
 
@@ -503,64 +411,30 @@ export default function Header({ onOpenNav, isNavOpen = false } = {}) {
               onClick={logout || disconnectWallet}
               title="Disconnect"
               aria-label="Disconnect"
-              className={ICON_CHIP}
-              style={{ ...styles.iconBtn, borderColor: pillBorder, backgroundColor: pillBg, color: pillTextColor }}
+              className="btn-ghost"
             >
-              <LogOut size={14} />
+              <LogOut size={15} />
             </button>
           )}
         </div>
-      </div>
-
-      {/* HEAD's safety pills: the DID signed for, and the key that signs */}
-      <div className="max-lg:!gap-1.5 max-lg:max-w-full" style={{ ...styles.row, justifyContent: 'flex-start' }}>
-        <div className={SAFETY_PILL} style={smallPill} title="The DID the credentials are signed for">
-          <ShieldCheck size={15} style={{ color: 'hsl(var(--color-primary))', flexShrink: 0 }} />
-          <span className="mono-display" style={styles.text}>{didWeb || 'No certificate loaded'}</span>
-        </div>
-
-        <div
-          className={SAFETY_PILL}
-          style={{ ...smallPill, borderColor: key ? 'rgba(16, 185, 129, 0.45)' : pillBorder }}
-          title={keyFromVault
-            ? 'The certificate key from the key vault signs the credentials.'
-            : 'Software key held in this browser tab only; it is not stored and is lost on reload.'}
-        >
-          <KeyRound size={15} style={{ color: key ? '#10b981' : 'hsl(var(--color-text-muted))', flexShrink: 0 }} />
-          <span style={styles.text}>{keyLabel}</span>
-          {key && typeof forgetKey === 'function' && (
-            <button type="button" onClick={forgetKey} className="max-lg:min-w-[36px] max-lg:min-h-[34px] max-lg:justify-center max-lg:!-my-2 max-lg:!-mr-3" style={styles.forget} title="Forget the private key now">
-              <X size={13} />
-            </button>
-          )}
-        </div>
-
-        {networkMessage && (
-          <span className={`${SAFETY_PILL} max-lg:!py-1.5 max-lg:!rounded-2xl`} style={{ ...smallPill, color: '#d97706', borderColor: 'rgba(245, 158, 11, 0.45)' }}>
-            <AlertTriangle size={14} style={{ flexShrink: 0 }} />
-            <span className="max-lg:!whitespace-normal max-lg:[overflow-wrap:anywhere]" style={styles.text}>{networkText}</span>
-          </span>
-        )}
       </div>
 
       {isBackupOpen && isPasskeyLogin && (
-        <form onSubmit={handleBackup} className="max-lg:!p-3" style={{ ...styles.backupPanel, borderColor: pillBorder }}>
-          <strong style={{ fontSize: '0.82rem' }}>Download keystore backup</strong>
-          <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))' }}>
-            This passkey wallet exists only in this browser. The backup is a keystore file (scrypt + AES-128-CTR, Web3 Secret Storage), opened with the
-            password you choose here (at least 12 characters, not a common one).
+        <form onSubmit={handleBackup} className="max-lg:!p-3" style={styles.backupPanel}>
+          <strong style={{ fontSize: '14px', fontWeight: 600 }} title="Keystore file: scrypt + AES-128-CTR, Web3 Secret Storage">Download keystore backup</strong>
+          <span className="hint">
+            This passkey wallet exists only in this browser. The backup opens with the password you choose here (at least 12 characters, not a common one).
           </span>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <input type="password" className="form-input" placeholder="New password" value={backupPassword}
-              onChange={(e) => setBackupPassword(e.target.value)} style={{ flex: '1 1 160px', fontSize: '0.8rem' }} />
+              onChange={(e) => setBackupPassword(e.target.value)} style={{ flex: '1 1 160px' }} />
             <input type="password" className="form-input" placeholder="Repeat password" value={backupConfirm}
-              onChange={(e) => setBackupConfirm(e.target.value)} style={{ flex: '1 1 160px', fontSize: '0.8rem' }} />
-            <button type="submit" className="btn-primary max-lg:min-h-[40px] max-sm:!w-full max-sm:justify-center" disabled={isBackingUp || !backupPassword}
-              style={{ fontSize: '0.8rem', padding: '0.45rem 1rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              onChange={(e) => setBackupConfirm(e.target.value)} style={{ flex: '1 1 160px' }} />
+            <button type="submit" className="btn-primary max-sm:!w-full" disabled={isBackingUp || !backupPassword}>
               <Download size={14} /> {isBackingUp ? 'Encrypting...' : 'Download'}
             </button>
           </div>
-          {backupMessage && <span style={{ fontSize: '0.75rem' }}>{backupMessage}</span>}
+          {backupMessage && <span className="hint">{backupMessage}</span>}
         </form>
       )}
 
@@ -577,150 +451,165 @@ const styles = {
   header: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.6rem',
+    gap: '0.5rem',
     width: '100%',
-    padding: '0.5rem 0',
-    marginBottom: '2rem',
-    borderBottom: '1px solid var(--border-color)',
+    paddingBottom: '0.75rem',
+    marginBottom: '1.75rem',
+    borderBottom: '1px solid var(--border)',
     position: 'relative',
-    minHeight: '56px',
     boxSizing: 'border-box',
   },
-  row: {
+  mobileBar: {
     display: 'flex',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: '0.75rem',
+    gap: '0.6rem',
+  },
+  mobileRight: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.35rem',
+    marginLeft: 'auto',
+  },
+  brand: {
+    fontSize: '15px',
+    fontWeight: 600,
+    color: 'var(--text)',
+    whiteSpace: 'nowrap',
+  },
+  bar: {
+    display: 'flex',
+    alignItems: 'center',
     flexWrap: 'wrap',
+    gap: '0.5rem 1.25rem',
     width: '100%',
+    minWidth: 0,
+  },
+  status: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'nowrap',
+    flex: '1 1 0',
+    gap: '0.25rem 1.25rem',
+    minWidth: 0,
+    maxWidth: '100%',
+    overflow: 'hidden',
+    fontSize: '13px',
+    color: 'var(--text-secondary)',
+  },
+  statusItem: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '0.4rem',
+    minWidth: 0,
+    maxWidth: '100%',
+    fontSize: '13px',
+  },
+  controls: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    flex: '0 1 auto',
+    gap: '0.25rem',
+    marginLeft: 'auto',
+    minWidth: 0,
+    maxWidth: '100%',
+  },
+  icon: {
+    flexShrink: 0,
+    color: 'var(--text-muted)',
+  },
+  text: {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    minWidth: 0,
+  },
+  wrapText: {
+    minWidth: 0,
+    overflowWrap: 'anywhere',
+  },
+  nowrap: {
+    whiteSpace: 'nowrap',
   },
   networkSelectorContainer: {
     position: 'relative',
-  },
-  selectorBtn: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.65rem',
-    padding: '0.45rem 1rem',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderRadius: '12px',
-    cursor: 'pointer',
-    color: 'hsl(var(--color-text-primary))',
-    fontSize: '0.82rem',
-    fontWeight: '700',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    outline: 'none',
-  },
-  networkLabel: {
-    letterSpacing: '-0.01em',
-    whiteSpace: 'nowrap',
+    minWidth: 0,
+    maxWidth: '100%',
   },
   dropdownMenu: {
     position: 'absolute',
-    top: 'calc(100% + 8px)',
+    top: 'calc(100% + 6px)',
     left: 0,
     width: '260px',
-    background: 'var(--glass-bg)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    boxShadow: 'var(--card-shadow)',
-    padding: '0.4rem',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
+    boxShadow: 'var(--shadow-md)',
+    padding: '0.25rem',
     zIndex: 9999,
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.2rem',
-    backdropFilter: 'blur(16px)',
-    WebkitBackdropFilter: 'blur(16px)',
+    gap: '2px',
   },
   dropdownItem: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'flex-start',
     width: '100%',
-    padding: '0.6rem 0.85rem',
+    padding: '0.5rem 0.6rem',
     background: 'none',
     border: 'none',
-    borderRadius: '8px',
+    borderRadius: '6px',
     cursor: 'pointer',
-    color: 'hsl(var(--color-text-secondary))',
+    color: 'var(--text-secondary)',
     textAlign: 'left',
-    transition: 'all 0.15s ease',
-    fontSize: '0.8rem',
+    fontSize: '13px',
   },
   dropdownItemActive: {
-    backgroundColor: 'rgba(139, 92, 246, 0.12)',
-    color: 'hsl(var(--color-primary))',
+    backgroundColor: 'var(--surface-hover)',
   },
   networkInfoText: {
-    fontSize: '0.65rem',
-    color: 'hsl(var(--color-text-muted))',
-    paddingLeft: '1rem',
+    fontSize: '12px',
+    color: 'var(--text-muted)',
     marginTop: '0.1rem',
   },
-  walletBox: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.75rem',
-    padding: '0.45rem 1rem',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    cursor: 'pointer',
+  account: {
     position: 'relative',
-    transition: 'all 0.2s ease',
+    minWidth: 0,
+    maxWidth: '100%',
     userSelect: 'none',
-  },
-  iconBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderRadius: '9999px',
-    padding: '0.45rem 0.7rem',
-    cursor: 'pointer',
   },
   backupPanel: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.5rem',
-    padding: '0.85rem 1rem',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderRadius: '12px',
-    background: 'var(--bg-card-subtle)',
-  },
-  text: {
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
+    padding: '1rem',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
+    background: 'var(--surface)',
   },
   forget: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    border: 'none',
-    background: 'transparent',
-    color: 'hsl(var(--color-text-muted))',
-    cursor: 'pointer',
-    padding: 0,
+    minHeight: 0,
+    padding: '0.15rem',
+    color: 'var(--text-muted)',
   },
   copyIndicator: {
     position: 'absolute',
     left: '50%',
     top: 'calc(100% + 6px)',
-    transform: 'translateX(-50%)',
-    background: 'var(--glass-bg)',
-    border: '1px solid var(--border-color)',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
     borderRadius: '6px',
-    padding: '0.25rem 0.6rem',
+    padding: '0.2rem 0.5rem',
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: 'var(--card-shadow)',
+    gap: '0.25rem',
+    boxShadow: 'var(--shadow-md)',
     pointerEvents: 'none',
-    transition: 'all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+    transition: 'opacity 0.15s ease, transform 0.15s ease',
     zIndex: 10,
     whiteSpace: 'nowrap',
+    fontSize: '12px',
+    color: 'var(--success-text)',
   }
 };

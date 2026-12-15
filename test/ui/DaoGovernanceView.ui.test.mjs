@@ -1,4 +1,4 @@
-// P7: Josep's DAO Governance Portal restored on the DataSpaceDao contract (§7.3 P7, §9.7 D1–D4).
+// P7: Josep's DAO governance restored on the DataSpaceDao contract (§7.3 P7, §9.7 D1–D4).
 // Proposals come from DAO events decoded by the real F6 binding (a recording transport stands in for
 // /signerapp/api/rpc), so the results the view prints are the decoded events, not view state.
 // Run with `npm run test:ui`.
@@ -99,20 +99,20 @@ const render = (ctx, props = {}) => renderWithApp(h(View, props), ctx);
 
 /** The HTML of one proposal card, found by its title. */
 function cardOf(html, title) {
-  // Split on the class prefix: the cards also carry responsive classes ("glass-panel max-md:!p-4").
-  const cards = html.split(/class="glass-panel(?:\s[^"]*)?"/);
+  // Split on the class prefix: the cards also carry responsive classes ("card max-md:!p-4").
+  const cards = html.split(/class="card(?:\s[^"]*)?"/);
   const card = cards.find((c) => c.includes(`>${title}<`));
   assert.ok(card, `no card for ${title}`);
   return card;
 }
 
-test('not configured: his "DAO Smart Contract Not Active" panel, truthful copy, Deploy opens steps (no deployment from the browser)', () => {
+test('not configured: his "DAO smart contract not active" panel, truthful copy, Deploy opens steps (no deployment from the browser)', () => {
   const html = render({ walletAddress: ALICE, daoContractAddress: null, adhesionSpaces: {}, adhesionRequests: [] });
   const text = textOf(html);
-  assert.match(text, /DAO Governance Portal/);
-  assert.match(text, /DAO Smart Contract Not Active/);
+  assert.match(text, /DAO governance/);
+  assert.match(text, /DAO smart contract not active/);
   assert.match(text, /no DataSpaceDao address is configured on chain 100/);
-  assert.match(text, /Deploy DAO Smart Contract/);
+  assert.match(text, /Deploy DAO smart contract/);
   assert.doesNotMatch(text, /Deploying DAO\.\.\./);
   assert.doesNotMatch(text, /Decisions & Proposals/, 'no tabs while the contract is not configured');
   assert.doesNotMatch(text, /batchchain\.eth/, 'hard-coded ENS name removed (D30)');
@@ -128,16 +128,16 @@ test('not configured, known Space Creator who is not this wallet: waits for the 
   const text = textOf(render({ walletAddress: ALICE, daoContractAddress: null, adhesionSpaces: SPACES, adhesionRequests: [], isGovernanceAuthority: () => false }));
   assert.match(text, /Waiting for Space Creator/);
   assert.match(text, /0xa07000\.\.\.0000a1/);
-  assert.doesNotMatch(text, /Deploy DAO Smart Contract/);
+  assert.doesNotMatch(text, /Deploy DAO smart contract/);
   const creator = textOf(render({ walletAddress: AUTHORITY, daoContractAddress: null, adhesionSpaces: SPACES, adhesionRequests: [], isGovernanceAuthority: () => true }));
-  assert.match(creator, /Deploy DAO Smart Contract/);
+  assert.match(creator, /Deploy DAO smart contract/);
 });
 
 test('active: contract, token name/supply and balance from chain; tabs with counts', async () => {
   const proposals = await decodedProposals();
   const html = render(active({ daoProposals: proposals }));
   const text = textOf(html);
-  assert.match(text, /DAO Smart Contract Active/);
+  assert.match(text, /DAO smart contract active/);
   assert.match(text, /Contract: /);
   assert.ok(html.toLowerCase().includes(DAO.slice(0, 10).toLowerCase()), 'the configured DataSpaceDao address is shown');
   assert.match(text, /EMPOWER-X DAO \(EMPX-DAO\) · total supply 3/);
@@ -171,9 +171,9 @@ test('results equal the decoded events: tally, percentages and the vote ledger',
   assert.match(openText, /0xa11ce0\.\.\.000001 voted Yes/);
   assert.match(openText, /0xb0b000\.\.\.000002 voted No/);
   assert.match(openText, /Proposed by: You/);
-  assert.match(openText, /ACTIVE/);
+  assert.match(openText, /Active/);
   const closed = textOf(cardOf(html, 'Old poll'));
-  assert.match(closed, /CLOSED/);
+  assert.match(closed, /Closed/);
   assert.match(closed, /Voting Closed/);
   assert.match(closed, /B 1 vote \(100%\)/);
 });
@@ -230,10 +230,10 @@ test('Members & Ledgers: authorities and approved members from registry events, 
   const text = textOf(html);
   assert.match(text, /DAO Token Ledger & Members/);
   assert.match(text, /Members & Ledgers \(4\)/);
-  assert.match(text, /did:web:authority\.example .*Space Creator · EMPOWER-X, REGENAG-X 0 DAO NO TOKEN/);
-  assert.match(text, /did:web:alice\.example .*Participant Member · EMPOWER-X 1 DAO ACTIVE/);
-  assert.match(text, /did:web:carol\.example .*Participant Member · REGENAG-X 1 DAO ACTIVE Removal vote open \(#5\) · REGENAG-X/);
-  assert.match(text, /did:web:bob\.example .*Participant Member · REGENAG-X 1 DAO ACTIVE Propose Removal \(REGENAG-X\)/);
+  assert.match(text, /did:web:authority\.example .*Space Creator · EMPOWER-X, REGENAG-X 0 DAO No token/);
+  assert.match(text, /did:web:alice\.example .*Participant Member · EMPOWER-X 1 DAO Active/);
+  assert.match(text, /did:web:carol\.example .*Participant Member · REGENAG-X 1 DAO Active Removal vote open \(#5\) · REGENAG-X/);
+  assert.match(text, /did:web:bob\.example .*Participant Member · REGENAG-X 1 DAO Active Propose Removal \(REGENAG-X\)/);
   assert.doesNotMatch(text, /batchchain/);
 });
 
@@ -303,7 +303,7 @@ test('loading or failed reads are not shown as empty data or a zero balance (I10
   const members = textOf(renderWithApp(h(View, { initialTab: 'members' }), {
     ...active({ daoBalances: { [AUTHORITY]: 0, [CAROL]: 1, [BOB]: 1 } }), daoTokenBalance: 0, ...chain({ errors: { daoTokenBalance: 'relay down' } })
   }));
-  assert.match(members, /0xa11ce00000000000000000000000000000000001 Claimed DID: did:web:alice\.example .*Participant Member · EMPOWER-X … NOT READ/);
+  assert.match(members, /0xa11ce00000000000000000000000000000000001 Claimed DID: did:web:alice\.example .*Participant Member · EMPOWER-X … Not read/);
   assert.doesNotMatch(members, /did:web:alice\.example[^·]*· EMPOWER-X 0 DAO/);
 });
 
@@ -321,12 +321,12 @@ test('the DAO address is useApp().daoContractAddress only (compat.js), never rea
     slices: { chain: { chainId: 100, contracts: { dataSpaceDao: DAO }, errors: {} } }
   });
   const text = textOf(html);
-  assert.match(text, /DAO Smart Contract Not Active/);
-  assert.doesNotMatch(text, /DAO Smart Contract Active/);
+  assert.match(text, /DAO smart contract not active/);
+  assert.doesNotMatch(text, /DAO smart contract active/);
   const mapped = textOf(renderWithApp(h(View, { initialTab: 'members' }), { ...ctx, daoContractAddress: DAO }));
-  assert.match(mapped, /DAO Smart Contract Active/);
+  assert.match(mapped, /DAO smart contract active/);
   // No daoBalances in the context: nothing is read by the view and nothing is invented.
-  assert.match(mapped, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example .*… NOT READ/);
+  assert.match(mapped, /0xca401000000000000000000000000000000000c3 Claimed DID: did:web:carol\.example .*… Not read/);
 });
 
 test('balances and snapshot balances come only through the context (daoBalances, proposal.snapshotBalance); the view reads nothing', async () => {
@@ -337,7 +337,7 @@ test('balances and snapshot balances come only through the context (daoBalances,
   // A rendering with no reads possible: the balances are the ones given, keyed by lowercase address.
   const daoBalances = { [AUTHORITY]: 0, [ALICE]: 1, [CAROL]: 2, [BOB]: 1 };
   const text = textOf(render(active({ daoBalances, daoProposals: proposals }), { initialTab: 'members' }));
-  assert.match(text, /did:web:carol\.example .*Participant Member · REGENAG-X 2 DAO ACTIVE/);
+  assert.match(text, /did:web:carol\.example .*Participant Member · REGENAG-X 2 DAO Active/);
   // snapshotBalance per proposal decides the vote buttons (J6), whatever the current balance.
   const withSnap = proposals.map((p) => (p.id === 5 ? { ...p, snapshotBalance: 0 } : p));
   const card = cardOf(render(active({ walletAddress: CAROL, daoTokenBalance: 3, daoBalances, daoProposals: withSnap })), 'Remove Carol?');
@@ -348,14 +348,14 @@ test('balances and snapshot balances come only through the context (daoBalances,
 test('a removed member whose tokens were burned shows BURNED / REMOVED', () => {
   const requests = [...REQUESTS, { id: 11, spaceName: 'empower-x', participantAddress: CAROL.replace('c3', 'c4'), participantDid: 'did:web:erin.example', status: 'Removed' }];
   const text = textOf(render(active({ adhesionRequests: requests, daoBalances: {} }), { initialTab: 'members' }));
-  assert.match(text, /did:web:erin\.example .*Participant Member · EMPOWER-X \(removed\) … NOT READ/);
+  assert.match(text, /did:web:erin\.example .*Participant Member · EMPOWER-X \(removed\) … Not read/);
   const burned = textOf(render(active({ adhesionRequests: requests, daoBalances: { [CAROL.replace('c3', 'c4')]: 0 } }), { initialTab: 'members' }));
-  assert.match(burned, /did:web:erin\.example .*EMPOWER-X \(removed\) 0 DAO BURNED \/ REMOVED/);
+  assert.match(burned, /did:web:erin\.example .*EMPOWER-X \(removed\) 0 DAO Burned \/ removed/);
 });
 
 test('a balance that could not be read is shown as not read, never as burned', () => {
   const text = textOf(render(active({ daoBalances: {} }), { initialTab: 'members' }));
-  assert.match(text, /did:web:carol\.example .*… NOT READ/);
+  assert.match(text, /did:web:carol\.example .*… Not read/);
 });
 
 test('read errors from the chain slice are shown, not hidden', () => {
@@ -424,7 +424,7 @@ test('applicant adhesion credential: verified, or "invalid credential (not count
   const proposalsText = textOf(render(ctx));
   assert.match(proposalsText, /#21 · REGENAG-X · 0xe41e000000000000000000000000000000000005 · claimed DID did:web:erin\.example\.test:\.well-known:danube:example:main adhesion credential: invalid credential \(not counted\) Propose Admission Vote/);
   const membersText = textOf(render(ctx, { initialTab: 'members' }));
-  assert.match(membersText, /0xfa70000000000000000000000000000000000006 Claimed DID: did:web:fay\.example\.test:\.well-known:danube:example:main \(claimed in the adhesion credential; see the check beside it\) adhesion credential verified Participant Member · REGENAG-X 1 DAO ACTIVE/);
+  assert.match(membersText, /0xfa70000000000000000000000000000000000006 Claimed DID: did:web:fay\.example\.test:\.well-known:danube:example:main \(claimed in the adhesion credential; see the check beside it\) adhesion credential verified Participant Member · REGENAG-X 1 DAO Active/);
   assert.doesNotMatch(membersText, /did:web:fay\.example\.test:\.well-known:danube:example:main[^·]*invalid credential/);
   // I10: a checked DID is never also called "not verified here" (the badge says the result).
   assert.doesNotMatch(membersText, /did:web:fay\.example\.test:\.well-known:danube:example:main[^·]*not verified here/);

@@ -12,9 +12,9 @@ const VP2 = 'eyJhbGciOiJFUzI1NiJ9.eyJ2cCI6Mn0.sig2';
 
 /** The cards a stage shows, by title. */
 const cardsOf = (stage) => [
-  stageReached(stage, 'notary') && 'Gaia-X Registration Notary Service',
-  stageReached(stage, 'clearingHouse') && 'Select Gaia-X Clearing House',
-  stageReached(stage, 'credentials') && 'Signed Gaia-X Credentials'
+  stageReached(stage, 'notary') && 'Registration notary',
+  stageReached(stage, 'clearingHouse') && 'Gaia-X Clearing House',
+  stageReached(stage, 'credentials') && 'Signed credentials'
 ].filter(Boolean);
 
 test('the stages in order; stageReached compares them and refuses an unknown one', () => {
@@ -34,7 +34,7 @@ test('nothing below the Terms box until the terms are accepted', () => {
 test('terms accepted: the notary card only', () => {
   const stage = credentialsStage({ termsAccepted: true });
   assert.equal(stage, 'notary');
-  assert.deepEqual(cardsOf(stage), ['Gaia-X Registration Notary Service']);
+  assert.deepEqual(cardsOf(stage), ['Registration notary']);
   // A finished submission or a compliance credential without a set shown unlocks nothing more.
   assert.equal(credentialsStage({ termsAccepted: true, submissionFinished: true, complianceShown: true }), 'notary');
 });
@@ -42,13 +42,13 @@ test('terms accepted: the notary card only', () => {
 test('a set signed here (notary or pasted notary credential): the Clearing House card unlocks', () => {
   const stage = credentialsStage({ termsAccepted: true, setShown: true });
   assert.equal(stage, 'clearingHouse');
-  assert.deepEqual(cardsOf(stage), ['Gaia-X Registration Notary Service', 'Select Gaia-X Clearing House']);
+  assert.deepEqual(cardsOf(stage), ['Registration notary', 'Gaia-X Clearing House']);
 });
 
-test('a submission that ended, whatever its outcome (a 504 included): "Signed Gaia-X Credentials" unlocks', () => {
+test('a submission that ended, whatever its outcome (a 504 included): "Signed credentials" unlocks', () => {
   const stage = credentialsStage({ termsAccepted: true, setShown: true, submissionFinished: true });
   assert.equal(stage, 'credentials');
-  assert.deepEqual(cardsOf(stage), ['Gaia-X Registration Notary Service', 'Select Gaia-X Clearing House', 'Signed Gaia-X Credentials']);
+  assert.deepEqual(cardsOf(stage), ['Registration notary', 'Gaia-X Clearing House', 'Signed credentials']);
 });
 
 test('a set loaded from its URL or restored from this browser counts as past the terms (they are in it)', () => {

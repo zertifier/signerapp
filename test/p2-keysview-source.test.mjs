@@ -55,7 +55,7 @@ test('the private key comes only from the vault\'s revealKey, after the typed co
 
 test('his save dialog: exactly his two options, one-click setKey; no recovery code (D7, owner 2026-12-14)', () => {
   // His "Save Encrypted Private Key" dialog (b4290ec): Hard Drive (.vault.json) or CredentialsStorage on Gnosis.
-  for (const label of ['Save Encrypted Private Key ({activeKeyType})', 'Save to Hard Drive (.vault.json)',
+  for (const label of ['Save Encrypted Private Key ({activeKeyType})', 'Save to hard drive (.vault.json)',
     'Save to CredentialsStorage Smart Contract (Gnosis Chain)', 'Saldo de Gas ({chainName}):']) {
     assert.ok(SOURCE.includes(label), `his label missing: ${label}`);
   }

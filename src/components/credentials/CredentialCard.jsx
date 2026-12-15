@@ -33,10 +33,7 @@ export default function CredentialCard({
   return (
     <div
       data-credential={idKey}
-      style={{
-        ...styles.credCard,
-        ...(failed ? { border: '1px solid rgba(239, 68, 68, 0.4)', boxShadow: '0 0 15px rgba(239, 68, 68, 0.15)', backgroundColor: 'rgba(239, 68, 68, 0.02)' } : {})
-      }}
+      style={styles.credCard}
     >
       <div style={styles.credCardHeader}>
         <div style={{ minWidth: 0 }}>
@@ -46,26 +43,30 @@ export default function CredentialCard({
         </div>
         <div className="max-lg:w-full max-lg:!items-start" style={styles.credCardRight}>
           <div className="max-lg:!justify-start" style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-            {failed && <span className="badge badge-danger" style={{ border: '1px solid rgba(239, 68, 68, 0.3)', whiteSpace: 'nowrap' }}>Fail</span>}
+            {failed && <span className="pill pill-err">Fail</span>}
             <Badge kind={badge} alg={decoded?.header?.alg} idKey={idKey} />
           </div>
           <div className="max-sm:flex-wrap" style={styles.cardActions}>
+            {/* Secondary actions: shown on row hover or keyboard focus (always on touch screens), so
+                a list of five rows shows one download icon each instead of thirty. */}
+            <span className={`cred-row-secondary${isVerifying ? ' is-busy' : ''}`} style={styles.secondaryActions}>
             {onInfo && (
-              <button type="button" onClick={onInfo} style={{ ...styles.actionBtn, color: 'hsl(var(--color-primary))' }} title="Credential information" aria-label="Credential information">
+              <button type="button" className="btn-ghost" onClick={onInfo} style={styles.actionBtn} title="Credential information" aria-label="Credential information">
                 <HelpCircle size={16} />
               </button>
             )}
             {onTemplate && (
-              <button type="button" onClick={onTemplate} style={{ ...styles.actionBtn, color: '#0284c7' }} title="Credential template (tags, preview, JWT, did.json)" aria-label="Credential template">
+              <button type="button" className="btn-ghost" onClick={onTemplate} style={styles.actionBtn} title="Credential template (tags, preview, JWT, did.json)" aria-label="Credential template">
                 <FileCode size={16} />
               </button>
             )}
             {onVerify && (
               <button
                 type="button"
+                className="btn-ghost"
                 onClick={onVerify}
                 disabled={verifyDisabled}
-                style={{ ...styles.actionBtn, color: isVerifying ? '#fbbf24' : '#10b981', cursor: verifyDisabled ? 'not-allowed' : 'pointer' }}
+                style={{ ...styles.actionBtn, cursor: verifyDisabled ? 'not-allowed' : 'pointer' }}
                 title="Verify Credential"
                 aria-label="Verify Credential"
               >
@@ -73,15 +74,17 @@ export default function CredentialCard({
               </button>
             )}
             {onView && (
-              <button type="button" onClick={onView} style={styles.actionBtn} title={decoded ? 'View Credential (VC-JWT)' : 'View Credential (JSON)'} aria-label="View Credential">
+              <button type="button" className="btn-ghost" onClick={onView} style={styles.actionBtn} title={decoded ? 'View Credential (VC-JWT)' : 'View Credential (JSON)'} aria-label="View Credential">
                 <Eye size={16} />
               </button>
             )}
+            </span>
             {(jwtHref || jsonHref) && (
               <span style={{ position: 'relative', display: 'inline-flex' }}>
                 <a
                   href={jwtHref || jsonHref}
                   download={jwtHref ? jwtName : jsonName}
+                  className="btn-ghost"
                   style={{ ...styles.actionBtn, borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
                   title={jwtHref ? `Download Credential (${jwtName})` : `Download Credential (${jsonName})`}
                   aria-label="Download Credential"
@@ -93,7 +96,8 @@ export default function CredentialCard({
                   onClick={() => setMenuOpen(v => !v)}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
-                  style={{ ...styles.actionBtn, borderLeft: 'none', borderTopLeftRadius: 0, borderBottomLeftRadius: 0, padding: '0.3rem 0.15rem' }}
+                  className="btn-ghost"
+                  style={{ ...styles.actionBtn, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, padding: '0.3rem 0.15rem' }}
                   title="Download options"
                   aria-label="Download options"
                 >
@@ -125,61 +129,57 @@ export default function CredentialCard({
 function Badge({ kind, alg, idKey }) {
   if (kind === 'web3') {
     return (
-      <span className="badge badge-cyan max-sm:!whitespace-normal" style={{ border: '1px solid rgba(6, 182, 212, 0.3)', whiteSpace: 'nowrap', backgroundColor: 'rgba(6, 182, 212, 0.15)', color: '#38bdf8' }}>
+      <span className="pill max-sm:!whitespace-normal">
         Web3 signed — not Gaia-X compliance material
       </span>
     );
   }
   if (kind === 'notary' || kind === 'ch') {
     return (
-      <span className="badge badge-primary max-sm:!whitespace-normal" style={{ border: '1px solid rgba(139, 92, 246, 0.3)', whiteSpace: 'nowrap' }}>
-        {kind === 'ch' || idKey === 'compliance' ? 'GXDCH Trusted' : 'Trusted Notary'}
+      <span className="pill max-sm:!whitespace-normal">
+        {kind === 'ch' || idKey === 'compliance' ? 'GXDCH trusted' : 'Trusted notary'}
       </span>
     );
   }
   return (
-    <span className="badge badge-success max-sm:!whitespace-normal" style={{ border: '1px solid rgba(16, 185, 129, 0.3)', whiteSpace: 'nowrap' }}>
-      {alg ? `${alg} Signed` : 'Not signed'}
+    <span className="pill max-sm:!whitespace-normal">
+      {alg ? `${alg} signed` : 'Not signed'}
     </span>
   );
 }
 
 const styles = {
   credCard: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    padding: '1rem',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '0.85rem 1rem',
     display: 'flex',
     flexDirection: 'column',
     gap: '0.75rem',
   },
   credCardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' },
-  credCardTitle: { fontSize: '0.9rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', margin: 0 },
-  credCardType: { fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', display: 'block', marginTop: '0.15rem' },
-  credCardIssuer: { fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))', display: 'block', marginTop: '0.15rem', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' },
+  credCardTitle: { fontSize: '14px', fontWeight: 600, color: 'var(--text)', margin: 0 },
+  credCardType: { fontSize: '13px', color: 'var(--text-secondary)', display: 'block', marginTop: '0.15rem' },
+  credCardIssuer: { fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginTop: '0.15rem', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' },
   credCardRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' },
-  cardActions: { display: 'flex', gap: '0.35rem' },
+  cardActions: { display: 'flex', gap: '0.15rem' },
+  secondaryActions: { display: 'inline-flex', gap: '0.15rem' },
   actionBtn: {
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '4px',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer',
+    minHeight: 30,
     padding: '0.3rem',
-    display: 'flex',
-    alignItems: 'center',
+    color: 'var(--text-muted)',
     justifyContent: 'center',
     textDecoration: 'none'
   },
   menu: {
     position: 'absolute', right: 0, top: '110%', zIndex: 20, minWidth: '230px', display: 'flex', flexDirection: 'column',
-    backgroundColor: 'hsl(var(--bg-card))', border: '1px solid var(--border-color)', borderRadius: '8px',
-    boxShadow: '0 8px 20px rgba(0, 0, 0, 0.18)', overflow: 'hidden'
+    backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)',
+    boxShadow: 'var(--shadow-md)', overflow: 'hidden'
   },
   menuItem: {
-    padding: '0.5rem 0.75rem', fontSize: '0.76rem', fontWeight: '600', color: 'hsl(var(--color-text-primary))',
-    textDecoration: 'none', borderBottom: '1px solid var(--border-color)'
+    padding: '0.5rem 0.75rem', fontSize: '13px', color: 'var(--text)',
+    textDecoration: 'none', borderBottom: '1px solid var(--border)'
   }
 };
 

@@ -53,7 +53,7 @@ const base = {
 
 test('pills from real state: brand, chain, + MetaMask, gas (4 decimals), method, short address, DID, key (S14)', () => {
   const text = textOf(renderWithApp(h(Header), base));
-  for (const s of ['Gaia-X DANUBE', 'Gnosis Chain Mainnet', '+ MetaMask', 'Gas:', '0.1235', 'xDAI', 'Keystore Account',
+  for (const s of ['Gaia-X DANUBE', 'Gnosis Chain Mainnet', '+ MetaMask', 'Gas:', '0.1235', 'xDAI', 'Keystore account',
     '0xAbCd...1234', 'did:web:example.com', 'No signing key loaded']) {
     assert.ok(text.includes(s), s);
   }
@@ -74,11 +74,11 @@ test('a balance not read yet is "—", never a made-up 0.0000 (I10); extension l
   assert.match(textOf(renderWithApp(h(Header), { ...base, childXDaiBalance: null })), /Gas: — xDAI/);
   const ext = textOf(renderWithApp(h(Header), { ...base, walletType: 'metamask', xDaiBalance: '2', childXDaiBalance: '9' }));
   assert.match(ext, /Gas: 2\.0000 xDAI/);
-  assert.match(ext, /Web3 Account/);
+  assert.match(ext, /Web3 account/);
 });
 
 test('auth-method labels carry no hardware-enclave claim (§11.2)', () => {
-  for (const [walletType, label] of [['trezor', 'Trezor login via browser wallet'], ['tpm', 'TPM Device Passkey'], ['passkey', 'Passkey Account']]) {
+  for (const [walletType, label] of [['trezor', 'Trezor login via browser wallet'], ['tpm', 'TPM device passkey'], ['passkey', 'Passkey account']]) {
     const text = textOf(renderWithApp(h(Header), { ...base, walletType }));
     assert.ok(text.includes(label), label);
     assert.doesNotMatch(text, /Enclave|Cold Wallet/);

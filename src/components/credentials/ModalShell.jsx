@@ -30,11 +30,11 @@ export default function ModalShell({
                 {icon && !headerIconBox && icon}
                 {title}
               </h3>
-              {subtitle && <span style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))' }}>{subtitle}</span>}
+              {subtitle && <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{subtitle}</span>}
             </div>
           </div>
           {!hideClose && (
-            <button type="button" style={modalStyles.modalCloseBtn} onClick={onClose} aria-label="Close">×</button>
+            <button type="button" className="btn-ghost" style={modalStyles.modalCloseBtn} onClick={onClose} aria-label="Close">×</button>
           )}
         </div>
         <div className="max-lg:min-h-0 max-lg:!max-h-none max-lg:flex-1 max-sm:!p-4" style={{ ...modalStyles.modalBody, ...bodyStyle }}>{children}</div>
@@ -51,47 +51,42 @@ const modalStyles = {
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    backdropFilter: 'blur(8px)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,
   },
   modalContent: {
-    backgroundColor: 'hsl(var(--bg-card))',
-    border: '1px solid var(--border-color)',
-    borderRadius: '16px',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
     width: '90%',
     maxWidth: '520px',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(139, 92, 246, 0.15)',
+    boxShadow: 'var(--shadow-md)',
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
   },
   modalHeader: {
-    padding: '1.25rem 1.5rem',
-    borderBottom: '1px solid var(--border-color)',
+    padding: '1rem 1.5rem',
+    borderBottom: '1px solid var(--border)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   modalTitle: {
-    fontSize: '1.15rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-primary))',
+    fontSize: '16px',
+    fontWeight: 600,
+    color: 'var(--text)',
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    fontFamily: 'var(--font-display)',
   },
   modalCloseBtn: {
-    background: 'none',
-    border: 'none',
-    color: 'hsl(var(--color-text-muted))',
-    fontSize: '1.5rem',
-    cursor: 'pointer',
-    padding: 0,
+    color: 'var(--text-muted)',
+    fontSize: '1.4rem',
+    padding: '0 0.45rem',
     lineHeight: 1,
   },
   modalBody: {
@@ -104,22 +99,21 @@ const modalStyles = {
     textAlign: 'left',
   },
   modalFooter: {
-    padding: '1rem 1.5rem',
-    borderTop: '1px solid var(--border-color)',
+    padding: '0.85rem 1.5rem',
+    borderTop: '1px solid var(--border)',
     display: 'flex',
     justifyContent: 'flex-end',
     gap: '0.5rem',
-    backgroundColor: 'var(--bg-card-subtle)',
+    backgroundColor: 'var(--surface-subtle)',
   },
+  // Kept for the callers that ask for it: a plain icon, no coloured tile.
   iconBox: {
-    width: '36px',
-    height: '36px',
-    borderRadius: '8px',
-    background: 'rgba(2, 132, 199, 0.12)',
+    width: '32px',
+    height: '32px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    border: '1px solid rgba(2, 132, 199, 0.25)',
+    color: 'var(--text-muted)',
     flexShrink: 0
   }
 };

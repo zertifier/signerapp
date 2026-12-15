@@ -11,7 +11,7 @@
 //
 // Labels changed for accuracy on 2026-12-15 (Danube v3 is really used since then; every other
 // Gaia-X claim names the component and release it is about): his "Select Danube Clearing House (v3
-// Dispatcher & v2 GXDCH)" is "Select Gaia-X Clearing House" (its select groups the Danube v3
+// Dispatcher & v2 GXDCH)" is "Gaia-X Clearing House" (its select groups the Danube v3
 // dispatchers and the GXDCH v2 (Loire) engines); the hosting guide headings name the W3C did:web
 // rule and the .well-known/danube/ folder instead of "(Gaia-X Danube)" / "(Danube)"; "DID Document
 // (did.json Danube)" is "DID Document (did.json)".
@@ -44,15 +44,17 @@ export const ROWS = [
   // into Data Spaces ("Go to Data Spaces (Adhesion) →" is now "Data Spaces (Adhesion) · SOON").
   {
     view: 'Sidebar', pkg: 'INT-A', files: ['Sidebar.jsx'],
-    labels: ['Gaia-X DANUBE', 'Verifiable credentials generator', 'HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER',
-      'SERVICE OFFERING', 'DATA SPACES', 'Light Mode', 'Dark Mode', 'Disconnect', 'Forget this browser']
+    // Josep's items, in sentence case since the calm redesign (docs/DESIGN.md).
+    labels: ['Gaia-X DANUBE', 'Verifiable credentials generator', 'How to', 'Keys', 'Certificate', 'Credentials', 'DID verifier',
+      'Service offering', 'Data spaces', 'Light mode', 'Dark mode', 'Disconnect', 'Forget this browser']
   },
   {
     view: 'LandingPage', pkg: 'P1', files: ['LandingPage.jsx'],
-    labels: ['Your Gateway to', 'Sovereign Identity & Data Spaces', 'MetaMask Wallet', 'Passkey Session', 'Keystore Backup File',
-      'Back to options', 'Connect Trezor Cold Wallet', 'Authenticate with TPM 2.0', 'Connect with Keystore', 'Import Keystore',
-      'Create Keystore', 'Keystore File', 'Keystore Password', 'Unlock & Connect', 'New Password', 'Confirm Password',
-      'Generate & Download KEYSTORE']
+    // Josep's labels, in sentence case since the calm redesign (docs/DESIGN.md).
+    labels: ['Sign Gaia-X credentials', 'with your EV-SSL certificate', 'MetaMask wallet', 'Passkey session', 'Keystore backup file',
+      'Back to options', 'Connect Trezor cold wallet', 'Authenticate with TPM 2.0', 'Connect with keystore', 'Import keystore',
+      'Create keystore', 'Keystore file', 'Keystore password', 'Unlock & connect', 'New password', 'Confirm password',
+      'Generate & download keystore']
   },
   { view: 'Header', pkg: 'P1', files: ['Header.jsx'], labels: ['+ MetaMask'] },
   {
@@ -63,31 +65,31 @@ export const ROWS = [
   },
   {
     view: 'KeysView', pkg: 'P2', files: ['KeysView.jsx'],
-    labels: ['Cryptographic Key Vault', 'Recover Key from Smart Contract', 'Delete Key from Smart Contract', 'Load Encrypted Key from Disk',
-      'CredentialsStorage.sol (Gnosis)', 'Key Sourcing & Cryptographic Storage Architecture', 'Save Encrypted', 'Restore Stored Key',
-      'Recover from Smart Contract', 'Load from Hard Drive', 'Delete On-Chain', 'Create or Import Key', 'Generate Random Key',
-      'Enter Key Manually', 'Random Private Key Generator', 'Import Raw PEM / JWK', 'Save Encrypted Key (Vault Key)',
-      'Vault Encryption Key (AES-256-GCM)', 'Active Keypair:', 'Go to Certificate Management →', 'Save Encrypted Private Key',
-      'Save to Hard Drive', 'CredentialsStorage Contract Address', 'Canviar o afegir Gnosis Chain a MetaMask',
+    labels: ['Key vault', 'Recover Key from Smart Contract', 'Delete Key from Smart Contract', 'Load Encrypted Key from Disk',
+      'CredentialsStorage.sol (Gnosis)', 'Key Sourcing & Cryptographic Storage Architecture', 'Save Encrypted', 'Restore a stored key',
+      'Recover from smart contract', 'Load from hard drive', 'Delete on-chain', 'Create or import a key', 'Generate random key',
+      'Enter key manually', 'Random Private Key Generator', 'Import raw PEM / JWK', 'Save Encrypted Key (Vault Key)',
+      'Vault Encryption Key (AES-256-GCM)', 'Active Keypair:', 'Go to Certificate →', 'Save Encrypted Private Key',
+      'Save to hard drive', 'CredentialsStorage Contract Address', 'Canviar o afegir Gnosis Chain a MetaMask',
       'Danger: Permanent Key Deletion', 'Download Backup (.pem / .json)', 'Cancel (Keep Key)',
       'Gnosis Chain · CredentialsStorage.sol Smart Contract', 'Deployed Contract Address on', 'Delete Key from Contract',
       'Enter Private Key Manually', '1. Select Private Key Type', 'secp256r1 NIST P-256', 'secp384r1 NIST P-384',
-      '2. Paste Private Key (PEM / JWK / Hex)', 'Load .pem / .key File', 'Apply Key & Derive Public Key']
+      '2. Paste Private Key (PEM / JWK / Hex)', 'Load .pem / .key file', 'Apply Key & Derive Public Key']
   },
   {
     view: 'CertificateManagementView', pkg: 'P3b', files: ['CertificateManagementView.jsx'],
-    labels: ['Certificate Management', 'X.509 / EV SSL Certificate Upload & fullchain.pem Generator', 'Upload Certificate',
-      'fullchain.pem', 'Full Chain', 'Change', 'Remove', 'Inspect Public Certificate Chain',
-      'Generate Credentials (Go to Credentials Management) →']
+    labels: ['Certificate', 'Upload certificate', 'Choose file',
+      'fullchain.pem', 'Full Chain', 'Change', 'Remove', 'Inspect public certificate chain',
+      'Go to Credentials →']
   },
   {
     view: 'DidCredentialsView', pkg: 'P3a', files: ['DidCredentialsView.jsx', 'credentials'],
-    labels: ['Credentials Management', 'Check hosting', 'Gaia-X Terms & Conditions', 'Gaia-X Registration Notary Service',
-      'Select Gaia-X Clearing House', 'Signed Gaia-X Credentials', 'Download (.zip)',
-      'Where to host did.json?', 'View Logs', 'Cryptographic Signatures & Integrity Lab', 'Digital Fingerprint (SHA-256 Hashing)',
+    labels: ['Credentials management', 'Check hosting', 'Gaia-X Terms & Conditions', 'Registration notary',
+      'Gaia-X Clearing House', 'Signed credentials', 'Download (.zip)',
+      'Where to host did.json?', 'View logs', 'Cryptographic Signatures & Integrity Lab', 'Digital Fingerprint (SHA-256 Hashing)',
       'Restore Official', 'The Digital Signature', 'Integrity & Authenticity Verification', 'Close Lab', 'Copiar Header',
       'Copiar Payload', 'Copiar JWT', 'Download .jwt', 'Verification Report', 'Standard Report', 'Mathematical Step-by-Step',
-      'Close Report', 'GAIA-X COMPLIANCE ENGINE', 'Web Hosting Publication Instructions',
+      'Close Report', 'Gaia-X compliance engine', 'Web Hosting Publication Instructions',
       '1. Where should the did.json file be hosted? (W3C did:web)', '2. Server Directory Structure (.well-known/danube/)',
       '3. Mandatory Web Server Requirements', '4. Web Server Configuration', '5. Pre-submission Check', 'Download ZIP Package',
       'Download did.json', 'Credential Details', 'Template de la Credencial LegalPerson (gx:LegalPerson)', 'Template amb Tags',
@@ -96,8 +98,9 @@ export const ROWS = [
   },
   {
     view: 'DidVerifierView', pkg: 'P4', files: ['DidVerifierView.jsx'],
-    labels: ['DID Certification Verifier', 'More information', 'Verified Hosting Paths', 'Basic Functions v3',
-      'Trust Anchor Registries v2', 'Certified Credentials']
+    // His labels, in sentence case since the calm redesign (docs/DESIGN.md).
+    labels: ['DID certification verifier', 'More information', 'Verified hosting paths', 'Basic Functions v3',
+      'Trust Anchor Registries v2', 'Certified credentials']
   },
   {
     view: 'TokensView', pkg: 'P5', files: ['TokensView.jsx'],
@@ -115,7 +118,7 @@ export const ROWS = [
   },
   {
     view: 'DaoGovernanceView', pkg: 'P7', files: ['DaoGovernanceView.jsx'],
-    labels: ['DAO Governance Portal', 'DAO Smart Contract Not Active', 'DAO Smart Contract Active', 'Decisions & Proposals',
+    labels: ['DAO governance', 'DAO smart contract not active', 'DAO smart contract active', 'Decisions & Proposals',
       'Members & Ledgers', 'DAO Token Ledger & Members', 'Governance Decisions', 'New Proposal', 'Create Voting Proposal',
       'Proposal Question / Text', 'Options (comma separated)', 'Voting Duration (in seconds)', 'Submit Proposal',
       'Transfer DAO Tokens', 'Select Recipient Member', 'Recipient Ethereum Address (0x...)', 'Send Tokens']
@@ -143,10 +146,11 @@ export const ROWS = [
   { view: 'DataProviderView', pkg: 'P10', files: ['DataProviderView.jsx'], labels: ['Data Provider Integration', 'Test →'] },
   {
     view: 'HowToView', pkg: 'P11', files: ['HowToView.jsx'],
-    labels: ['How-To & Guides', 'How to Request an EV SSL Certificate & Generate fullchain.pem',
-      'Go to Keys Vault to export your Public Key →', 'Go to Certificate Management to upload & generate fullchain.pem →',
-      'How to Configure your Domain & Publish did.json', 'How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)',
-      'Digitization of the Adhesion Contract & Data Space DAO Governance', 'DAO Governance Portal →']
+    // His guides, in sentence case and shorter since the calm redesign (docs/DESIGN.md).
+    labels: ['How-to guides', 'Request an EV SSL certificate and generate fullchain.pem',
+      'Open Keys to export your public key →', 'Open Certificate to upload and generate fullchain.pem →',
+      'Configure your domain and publish did.json', 'Encrypt, save and recover keys (Vault Key and Gnosis Chain)',
+      'Adhesion contract and Data Space DAO governance', 'Open DAO governance →']
   }
 ];
 
@@ -191,7 +195,7 @@ test('a label only in a comment is not found; one split by <code> in the rendere
   assert.equal(stripComments('a // X.509 label\n{/* Card label */}\n/* block label */ b'), 'a \n\n b');
   assert.equal(stripComments("const u = 'https://example.com/x'; // note"), "const u = 'https://example.com/x'; ");
   const src = sourceOf(['CertificateManagementView.jsx']);
-  assert.ok(src.includes('X.509 / EV SSL Certificate Upload & fullchain.pem Generator'), 'the rendered <h2>, <code> removed');
+  assert.ok(src.includes('Upload certificate'), 'the rendered <h2>');
   assert.ok(!src.includes('Generator Card'), 'the JSX comment above it is not searched');
 });
 

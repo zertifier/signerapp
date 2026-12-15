@@ -3,7 +3,7 @@ import { Award, CheckCircle2, ChevronDown, ChevronUp, FlaskConical } from 'lucid
 import { decodeJwt } from '../../services/credentialSet';
 
 // Josep's "Gaia-X Terms & Conditions" box (b4290ec DidCredentialsView): status banner always
-// visible, and the "Gaia-X Terms Hash & Cryptographic Details" rollup (C8). His banner said the
+// visible, and the "Terms hash and signature details" rollup (C8). His banner said the
 // terms were "Signed automatically" at login; now nothing is signed until the set is signed, so the
 // banner states what is true: awaiting acceptance, accepted (stated when you sign the set), or
 // stated in termsAndConditions.jwt. The hash is the official gaiaxTermsAndConditions value written
@@ -25,33 +25,34 @@ export default function TermsDetails({ termsHash, termsAccepted, tcJwt, onOpenLa
 
   return (
     <>
-      <h2 style={styles.sectionTitle}>
-        <Award size={20} style={{ color: '#eab308' }} />
+      <h2 className="card-title" style={styles.sectionTitle}>
+        <Award size={18} style={{ color: 'var(--text-muted)' }} />
         Gaia-X Terms & Conditions
       </h2>
       <div style={styles.termsBox}>
         {children}
 
-        {/* Signature Status Banner - Always visible outside the rollup */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', margin: '0.75rem 0' }}>
+        {/* Acceptance status, always visible outside the rollup */}
+        <div style={{ margin: '0.75rem 0' }}>
           {signed ? (
-            <div style={styles.okBanner}>
-              <CheckCircle2 size={18} style={{ color: 'var(--color-success-text)' }} />
+            <div className="text-ok" style={styles.statusLine}>
+              <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
               <span>Stated in termsAndConditions.jwt, signed with your certificate&apos;s {curveLabel} key</span>
             </div>
           ) : termsAccepted ? (
-            <div style={styles.okBanner}>
-              <CheckCircle2 size={18} style={{ color: 'var(--color-success-text)' }} />
+            <div className="text-ok" style={styles.statusLine}>
+              <CheckCircle2 size={15} style={{ flexShrink: 0 }} />
               <span>Accepted for this session: stated in termsAndConditions.jwt when you sign the set</span>
             </div>
           ) : (
-            <div style={styles.waitBanner}>
+            <div className="muted" style={styles.statusLine}>
+              <span className="dot" />
               <span>Awaiting your acceptance of the Gaia-X Terms and Conditions...</span>
             </div>
           )}
         </div>
 
-        {/* Collapsible details rollup (Trigger is a direct row in the card) */}
+        {/* Collapsible details rollup */}
         <div
           role="button"
           tabIndex={0}
@@ -60,43 +61,37 @@ export default function TermsDetails({ termsHash, termsAccepted, tcJwt, onOpenLa
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setIsExpanded(v => !v); } }}
           style={styles.rollupTrigger}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            {isExpanded
-              ? <ChevronUp size={16} style={{ color: 'hsl(var(--color-primary))' }} />
-              : <ChevronDown size={16} style={{ color: 'hsl(var(--color-text-muted))' }} />}
-            <span style={{ fontWeight: '700', fontSize: '0.85rem', color: 'hsl(var(--color-text-primary))' }}>
-              Gaia-X Terms Hash & Cryptographic Details
-            </span>
-          </div>
+          {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          <span>Terms hash and signature details</span>
         </div>
 
         {isExpanded && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid var(--border-color)' }}>
-            <div style={{ ...styles.signatureDetails, marginTop: '0.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
+            <div style={styles.signatureDetails}>
               <div style={styles.certMeta}>
-                <span style={styles.metaLabel}>Terms SHA-256 Hash:</span>
-                <span className="mono-display" style={{ ...styles.metaVal, color: '#38bdf8', fontWeight: '700', wordBreak: 'break-all' }}>
+                <span style={styles.metaLabel}>Terms SHA-256 hash</span>
+                <span className="mono-id" style={{ wordBreak: 'break-all' }}>
                   {termsHash}
                 </span>
               </div>
               <span style={styles.note}>
-                * Hash oficial del document de Termes i Condicions de Gaia-X (gaiaxTermsAndConditions) que s&apos;inclou a la credencial termsAndConditions.jwt.
+                Hash oficial del document de Termes i Condicions de Gaia-X (gaiaxTermsAndConditions) que s&apos;inclou a la credencial termsAndConditions.jwt.
               </span>
               {signed && stated && stated !== termsHash && (
-                <span style={{ ...styles.note, color: '#dc2626' }}>The signed credential states a different hash: {String(stated)}</span>
+                <span className="text-err" style={{ ...styles.note, color: undefined }}>The signed credential states a different hash: {String(stated)}</span>
               )}
               <div style={{ ...styles.certMeta, marginTop: '0.3rem', alignItems: 'flex-start' }}>
                 <span style={styles.metaLabel}>
                   {signed ? `Signatura Digital ${curveLabel} (${alg}) de termsAndConditions.jwt:` : 'Signatura Digital:'}
                 </span>
-                <span className="mono-display" style={{ ...styles.metaVal, width: '100%', maxHeight: '80px', overflowY: 'auto', fontSize: '0.75rem', color: signed ? '#10b981' : '#94a3b8', wordBreak: 'break-all' }}>
+                <span className={signed ? 'mono-id' : 'muted'} style={{ width: '100%', maxHeight: '80px', overflowY: 'auto', fontSize: signed ? '12px' : '13px', wordBreak: 'break-all' }}>
                   {signed ? signed.signature : 'Not signed yet: the signature appears here once you sign the credential set.'}
                 </span>
               </div>
             </div>
             {onOpenLab && (
-              <button type="button" className="btn-secondary" onClick={onOpenLab} style={styles.labBtn}>
-                <FlaskConical size={14} />
+              <button type="button" className="btn-secondary btn-sm" onClick={onOpenLab} style={{ alignSelf: 'flex-start' }}>
+                <FlaskConical size={14} style={{ color: 'var(--text-muted)' }} />
                 <span>Open the Cryptographic Signatures & Integrity Lab</span>
               </button>
             )}
@@ -109,66 +104,40 @@ export default function TermsDetails({ termsHash, termsAccepted, tcJwt, onOpenLa
 
 const styles = {
   sectionTitle: {
-    fontSize: '1.15rem',
-    fontWeight: '700',
-    fontFamily: 'var(--font-display)',
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    borderBottom: '1px solid var(--border-color)',
-    paddingBottom: '0.75rem',
+    margin: '0 0 0.75rem'
   },
   termsBox: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    padding: '1rem',
+    fontSize: '14px'
   },
-  okBanner: {
+  statusLine: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    backgroundColor: 'var(--bg-success-badge)',
-    border: '1px solid var(--border-success-badge)',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    color: 'var(--color-success-text)',
-    fontSize: '0.9rem',
-    fontWeight: '600'
-  },
-  waitBanner: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    backgroundColor: 'rgba(239, 68, 68, 0.08)',
-    border: '1px solid rgba(239, 68, 68, 0.2)',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    color: '#f87171',
-    fontSize: '0.9rem',
-    fontWeight: '600'
+    fontSize: '13px',
+    fontWeight: 500
   },
   rollupTrigger: {
-    display: 'flex',
-    justifyContent: 'space-between',
+    display: 'inline-flex',
     alignItems: 'center',
+    gap: '0.35rem',
     cursor: 'pointer',
-    paddingTop: '0.5rem',
-    borderTop: '1px solid var(--border-color)',
-    marginTop: '0.5rem'
+    fontSize: '13px',
+    fontWeight: 500,
+    color: 'var(--text-secondary)',
+    userSelect: 'none'
   },
   signatureDetails: {
-    marginTop: '0.5rem',
-    backgroundColor: 'var(--bg-mono)',
-    borderRadius: '8px',
+    backgroundColor: 'var(--surface-subtle)',
+    borderRadius: 'var(--radius-sm)',
     padding: '0.75rem',
-    border: '1px solid var(--border-color)',
+    border: '1px solid var(--border)'
   },
   certMeta: { display: 'flex', flexDirection: 'column', gap: '0.25rem' },
-  metaLabel: { fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '600' },
-  metaVal: { fontSize: '0.8rem', padding: '0.25rem 0.5rem', borderRadius: '4px', backgroundColor: 'var(--bg-mono)' },
-  note: { display: 'block', fontSize: '0.72rem', color: 'hsl(var(--color-text-muted))', marginTop: '0.25rem', marginBottom: '0.5rem', lineHeight: '1.4' },
-  labBtn: { alignSelf: 'flex-start', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }
+  metaLabel: { fontSize: '13px', color: 'var(--text-muted)' },
+  note: { display: 'block', fontSize: '13px', color: 'var(--text-muted)', marginTop: '0.4rem', marginBottom: '0.5rem', lineHeight: '1.45' }
 };
 
 function tryDecode(jwt) {

@@ -73,9 +73,9 @@ function mockProvider(log) {
 
 test('landing page: his hero, 4 step cards, frameworks row, footer and Connect Identity (S1)', () => {
   const text = textOf(renderWithApp(h(LandingPage, { connectWallet: () => {} })));
-  for (const s of ['Your Gateway to', 'Sovereign Identity & Data Spaces', 'Connect Identity',
-    '1) Identity & Keys', '2) Corporate Data & DID', '3) Signature & Credentials', '4) Presentation & Compliance',
-    'Gaia-X Compliance Document CD4.0.0', 'Encrypted Key Backup on Gnosis', '© 2026 SignerApp Platform by Zertifier']) {
+  for (const s of ['Sign Gaia-X credentials', 'with your EV-SSL certificate', 'Connect identity',
+    'Identity & keys', 'Corporate data & DID', 'Signature & credentials', 'Presentation & compliance',
+    'Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS', '© 2026 SignerApp Platform by Zertifier']) {
     assert.ok(text.includes(s), s);
   }
   assert.doesNotMatch(text, /Continue without a wallet/i);
@@ -84,8 +84,8 @@ test('landing page: his hero, 4 step cards, frameworks row, footer and Connect I
 
 test('EN/CA toggle switches his strings (S2)', () => {
   const text = textOf(drive(LandingPage, {}, [click('btn-toggle-language')]));
-  assert.match(text, /La teva porta d'accés a la/);
-  assert.match(text, /Connectar Identitat/);
+  assert.match(text, /Signa credencials Gaia-X amb el teu certificat EV-SSL/);
+  assert.match(text, /Connectar identitat/);
   assert.match(text, /English/);
 });
 
@@ -100,13 +100,13 @@ test('Connect Identity: 5 login tiles + the disabled EUDI tile; T&C box unticked
   const overrides = { prfAvailable: true, platformAuthenticatorAvailable: true, termsAccepted: false };
   const html = drive(LandingPage, {}, [click('btn-open-connect-modal')], overrides);
   const text = textOf(html);
-  for (const tile of ['MetaMask Wallet', 'Passkey Session', 'Keystore Backup File', 'Trezor Hardware Wallet', 'TPM 2.0 Device Passkey', 'EUDI Wallet Europa']) {
+  for (const tile of ['MetaMask wallet', 'Passkey session', 'Keystore backup file', 'Trezor hardware wallet', 'TPM 2.0 device passkey', 'EUDI Wallet Europa']) {
     assert.ok(text.includes(tile), tile);
   }
   for (const id of ['tile-metamask', 'tile-passkey', 'tile-keystore', 'tile-trezor', 'tile-tpm']) {
     assert.match(html, new RegExp(`<button id="${id}"`), `${id} is a button`);
   }
-  assert.match(text, /Coming Soon/);
+  assert.match(text, /Coming soon/);
   assert.doesNotMatch(html, /<button[^>]*title="EUDI/);
   const box = html.match(/<input id="login-terms-accepted"[^>]*>/)[0];
   assert.doesNotMatch(box, /checked/);
@@ -153,7 +153,7 @@ test('no WebAuthn PRF: Passkey and TPM tiles are disabled, not buttons (N-L3, J2
 
 test('Trezor panel (S7): his panel reachable, no derivation-path input, no Trezor Connect, no hardware-enclave claim', () => {
   const text = textOf(drive(LandingPage, {}, [click('btn-open-connect-modal'), click('tile-trezor')]));
-  assert.match(text, /Connect Trezor Cold Wallet/);
+  assert.match(text, /Connect Trezor cold wallet/);
   assert.match(text, /hardware account in MetaMask, Rabby or Frame/);
   assert.match(text, /Back to options/);
   assert.doesNotMatch(text, /Derivation Path|BIP-44|Trezor Connect|Prompt PIN|enclave/i);
@@ -169,7 +169,7 @@ test('TPM panel (S8): his panel reachable, no typed-address input, no false hard
 
 test('Keystore panel (S6): his Import / Create tabs and fields', () => {
   const text = textOf(drive(LandingPage, {}, [click('btn-open-connect-modal'), click('tile-keystore')]));
-  for (const s of ['Connect with Keystore', 'Import Keystore', 'Create Keystore', 'Keystore File', 'Keystore Password', 'Unlock & Connect']) {
+  for (const s of ['Connect with keystore', 'Import keystore', 'Create keystore', 'Keystore file', 'Keystore password', 'Unlock & connect']) {
     assert.ok(text.includes(s), s);
   }
 });

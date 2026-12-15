@@ -2,8 +2,8 @@ import React from 'react';
 import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, Award, HelpCircle, SearchCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// Josep's sidebar (b4290ec) with a "Forget this browser" link under Disconnect. SERVICE OFFERING and
-// DATA SPACES say SOON next to them and are not clickable (Josep, 2026-12-15: "em poses soon, i ho
+// Josep's sidebar (b4290ec) with a "Forget this browser" link under Disconnect. Service offering and
+// Data spaces say SOON next to them and are not clickable (Josep, 2026-12-15: "em poses soon, i ho
 // deixes buit, no click"); App.jsx refuses their views too (isSoonView), so no other link opens them.
 // DAO, TOKENS, SMART CONTRACT and DATA PROVIDER are not in the menu (Josep, 2026-12-14), as in b4;
 // their views stay in App.jsx for links from other screens. The logo is Zertifier's Z (Paco). The logo path follows Vite's base (/signerapp/app/).
@@ -12,14 +12,15 @@ import { useApp } from '../context/AppContext';
 export default function Sidebar({ currentView, setCurrentView, isNarrow = false, isOpen = false, onClose }) {
   const { logout, forgetBrowserData, theme, toggleTheme } = useApp();
 
+  // Sentence-case labels (docs/DESIGN.md); the order is Josep's.
   const menuItems = [
-    { id: 'howto',       label: 'HOW TO',                 icon: HelpCircle },
-    { id: 'keys',        label: 'KEYS',                   icon: Key },
-    { id: 'certificate', label: 'CERTIFICATE',            icon: Award },
-    { id: 'did',         label: 'CREDENTIALS',            icon: ShieldCheck },
-    { id: 'verifier',    label: 'DID VERIFIER',           icon: SearchCheck },
-    { id: 'service',     label: 'SERVICE OFFERING',       icon: Briefcase, soon: true },
-    { id: 'adhesion',    label: 'DATA SPACES',            icon: FileSignature, soon: true },
+    { id: 'howto',       label: 'How to',                 icon: HelpCircle },
+    { id: 'keys',        label: 'Keys',                   icon: Key },
+    { id: 'certificate', label: 'Certificate',            icon: Award },
+    { id: 'did',         label: 'Credentials',            icon: ShieldCheck },
+    { id: 'verifier',    label: 'DID verifier',           icon: SearchCheck },
+    { id: 'service',     label: 'Service offering',       icon: Briefcase, soon: true },
+    { id: 'adhesion',    label: 'Data spaces',            icon: FileSignature, soon: true },
   ];
 
   // Disconnects and removes this browser's saved public data (certificate chain, published
@@ -38,14 +39,15 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
       inert={isNarrow && !isOpen ? true : undefined}
       aria-label="Main menu"
     >
-      {/* Brand Header */}
+      {/* Brand */}
       <div style={styles.brand}>
-        <img 
-          src={`${import.meta.env.BASE_URL}zertifier-z.png`} 
-          alt="Zertifier" 
-          style={{ width: '40px', height: '40px', objectFit: 'contain', display: 'block' }} 
+        <img
+          src={`${import.meta.env.BASE_URL}zertifier-z.png`}
+          alt="Zertifier"
+          className="sidebar-logo"
+          style={{ width: '26px', height: '26px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
         />
-        <div>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <h2 style={styles.brandTitle}>Gaia-X DANUBE</h2>
           <span style={styles.brandSubtitle}>Verifiable credentials generator</span>
         </div>
@@ -60,10 +62,9 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
         </button>
       </div>
 
-      {/* Navigation Menu */}
+      {/* Navigation */}
       <nav style={styles.nav}>
         {menuItems.map((item) => {
-          // Render normal items
           const Icon = item.icon;
           if (item.soon) {
             return (
@@ -74,11 +75,11 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
                 aria-disabled="true"
                 title={`${item.label}: coming soon`}
                 data-soon={item.id}
-                style={{ ...styles.navBtn, ...styles.soonItem }}
+                className="nav-item"
               >
-                <Icon size={16} style={{ flexShrink: 0, color: 'hsl(var(--color-text-muted))' }} />
+                <Icon size={16} className="nav-icon" />
                 <span style={styles.navLabel}>{item.label}</span>
-                <span style={styles.soonBadge}>SOON</span>
+                <span className="pill" style={styles.soonBadge}>SOON</span>
               </button>
             );
           }
@@ -86,37 +87,32 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
           return (
             <button
               key={item.id}
+              type="button"
               onClick={() => setCurrentView(item.id)}
-              style={{
-                ...styles.navBtn,
-                ...(isActive ? styles.navBtnActive : {}),
-              }}
-              className={isActive ? 'pulse-glow' : ''}
+              className={`nav-item${isActive ? ' is-active' : ''}`}
+              aria-current={isActive ? 'page' : undefined}
             >
-              <Icon size={16} style={{ flexShrink: 0, ...(isActive ? { color: 'hsl(var(--color-primary))' } : { color: 'hsl(var(--color-text-secondary))' }) }} />
-              <span style={isActive ? styles.navLabelActive : styles.navLabel}>{item.label}</span>
-              {isActive && <div style={styles.activeIndicator} />}
+              <Icon size={16} className="nav-icon" />
+              <span style={styles.navLabel}>{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Sidebar Footer / Disconnect */}
+      {/* Footer: theme, disconnect, forget */}
       <div style={styles.footer}>
-        <button 
-          onClick={toggleTheme} 
-          style={{
-            ...styles.themeToggleBtn,
-            marginBottom: '0.75rem'
-          }}
-          title={theme === 'dark' ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          className="nav-item"
+          title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
-          {theme === 'dark' ? <Sun size={16} style={{ color: '#fbbf24' }} /> : <Moon size={16} style={{ color: '#6366f1' }} />}
-          <span>{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+          {theme === 'dark' ? <Sun size={16} className="nav-icon" /> : <Moon size={16} className="nav-icon" />}
+          <span style={styles.navLabel}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
         </button>
-        <button onClick={logout} style={styles.logoutBtn}>
-          <LogOut size={16} />
-          <span>Disconnect</span>
+        <button type="button" onClick={logout} className="nav-item">
+          <LogOut size={16} className="nav-icon" />
+          <span style={styles.navLabel}>Disconnect</span>
         </button>
         <button type="button" onClick={forgetThisBrowser} style={styles.forgetLink}>
           Forget this browser
@@ -128,224 +124,79 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
 
 const styles = {
   sidebar: {
-    width: '280px',
+    width: '264px',
     height: '100vh',
     position: 'fixed',
     top: 0,
     left: 0,
     backgroundColor: 'hsl(var(--bg-sidebar))',
-    borderRight: '1px solid var(--border-color)',
+    borderRight: '1px solid var(--border)',
     display: 'flex',
     flexDirection: 'column',
-    padding: '1.5rem',
+    padding: '1.25rem 0.75rem 1rem',
     zIndex: 100,
   },
   brand: {
     display: 'flex',
     alignItems: 'center',
-    gap: '1rem',
-    marginBottom: '2rem',
-    paddingBottom: '1rem',
-    borderBottom: '1px solid var(--border-color)',
+    gap: '0.6rem',
+    padding: '0 0.4rem',
+    marginBottom: '1.5rem',
   },
   brandTitle: {
-    fontSize: '1.2rem',
-    fontWeight: '800',
-    fontFamily: 'var(--font-display)',
-    lineHeight: '1.1',
-    letterSpacing: '-0.02em',
+    fontSize: '15px',
+    fontWeight: '600',
+    fontFamily: 'var(--font-sans)',
+    lineHeight: '1.25',
+    letterSpacing: '-0.01em',
+    whiteSpace: 'nowrap',
   },
   brandSubtitle: {
-    fontSize: '0.72rem',
-    color: 'hsl(var(--color-text-muted))',
-    letterSpacing: '0.01em',
+    fontSize: '12px',
+    color: 'var(--text-muted)',
     display: 'block',
-    marginTop: '0.15rem',
-  },
-  walletCard: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    padding: '1rem',
-    marginBottom: '2rem',
-  },
-  walletHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    marginBottom: '0.5rem',
-  },
-  walletTitle: {
-    fontSize: '0.75rem',
-    fontWeight: '600',
-    color: 'hsl(var(--color-text-secondary))',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-  },
-  walletAddr: {
-    fontSize: '0.85rem',
-    marginBottom: '0.50rem',
-    padding: '0.35rem 0.5rem',
-  },
-  badgeRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: '0.5rem',
-  },
-  statusDot: {
-    width: '8px',
-    height: '8px',
-    borderRadius: '50%',
-    backgroundColor: '#10b981',
-    boxShadow: '0 0 8px #10b981',
+    lineHeight: '1.3',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
   nav: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
+    gap: '2px',
     flex: 1,
     minHeight: 0,
     overflowY: 'auto',
   },
-  navBtn: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.55rem',
-    width: '100%',
-    padding: '0.72rem 0.75rem',
-    backgroundColor: 'transparent',
-    border: '1px solid transparent',
-    borderRadius: '10px',
-    cursor: 'pointer',
-    textAlign: 'left',
-    position: 'relative',
+  navLabel: {
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
   },
-  // SOON items (Josep, 2026-12-15): visibly off and not clickable.
-  soonItem: {
-    cursor: 'not-allowed',
-    opacity: 0.55,
-  },
+  // SOON items (Josep, 2026-12-15): visibly off and not clickable (.nav-item:disabled in index.css).
   soonBadge: {
     marginLeft: 'auto',
-    fontSize: '0.6rem',
-    fontWeight: '800',
-    letterSpacing: '0.06em',
-    padding: '0.1rem 0.4rem',
-    borderRadius: '999px',
-    border: '1px solid hsl(var(--color-text-muted) / 0.4)',
-    color: 'hsl(var(--color-text-muted))',
+    fontSize: '10px',
+    padding: '0 0.4rem',
     flexShrink: 0,
   },
-  navBtnActive: {
-    backgroundColor: 'rgba(139, 92, 246, 0.08)',
-    border: '1px solid rgba(139, 92, 246, 0.15)',
-  },
-  subNavBtnL2: {
-    display: 'flex',
-    alignItems: 'center',
-    width: '100%',
-    padding: '0.55rem 0.75rem 0.55rem 1.75rem',
-    backgroundColor: 'transparent',
-    border: 'none',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    textAlign: 'left',
-    color: 'hsl(var(--color-text-secondary))',
-    fontWeight: '600',
-    transition: 'all 0.2s ease',
-  },
-  subNavBtnL2Active: {
-    color: 'hsl(var(--color-primary))',
-  },
-  subNavBtnL3: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    width: '100%',
-    padding: '0.45rem 0.75rem 0.45rem 2.5rem',
-    backgroundColor: 'transparent',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    textAlign: 'left',
-    fontSize: '0.8rem',
-    color: 'hsl(var(--color-text-muted))',
-    fontWeight: '500',
-    transition: 'all 0.15s ease',
-  },
-  subNavBtnL3Active: {
-    backgroundColor: 'rgba(6, 182, 212, 0.05)',
-    color: 'hsl(var(--color-primary))',
-    fontWeight: '600',
-  },
-  navLabel: {
-    fontSize: '0.78rem',
-    fontWeight: '500',
-    color: 'hsl(var(--color-text-secondary))',
-    whiteSpace: 'nowrap',
-  },
-  navLabelActive: {
-    fontSize: '0.78rem',
-    fontWeight: '600',
-    color: 'hsl(var(--color-text-primary))',
-    whiteSpace: 'nowrap',
-  },
-  activeIndicator: {
-    position: 'absolute',
-    left: 0,
-    top: '25%',
-    height: '50%',
-    width: '3px',
-    backgroundColor: 'hsl(var(--color-primary))',
-    borderRadius: '0 4px 4px 0',
-  },
   footer: {
-    borderTop: '1px solid var(--border-color)',
-    paddingTop: '1rem',
-  },
-  logoutBtn: {
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '0.5rem',
-    width: '100%',
-    padding: '0.75rem',
-    backgroundColor: 'rgba(239, 68, 68, 0.05)',
-    border: '1px solid rgba(239, 68, 68, 0.15)',
-    borderRadius: '10px',
-    color: '#f87171',
-    fontWeight: '600',
-    fontSize: '0.85rem',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
+    flexDirection: 'column',
+    gap: '2px',
+    borderTop: '1px solid var(--border)',
+    paddingTop: '0.75rem',
   },
   forgetLink: {
-    display: 'block',
-    width: '100%',
-    marginTop: '0.5rem',
-    padding: '0.25rem',
+    alignSelf: 'flex-start',
+    marginTop: '0.35rem',
+    padding: '0.25rem 0.65rem',
     background: 'none',
     border: 'none',
-    color: 'hsl(var(--color-text-muted))',
-    fontSize: '0.75rem',
+    color: 'var(--text-muted)',
+    fontSize: '12px',
     textDecoration: 'underline',
+    textUnderlineOffset: '2px',
     cursor: 'pointer',
-  },
-  themeToggleBtn: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '0.5rem',
-    width: '100%',
-    padding: '0.75rem',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '10px',
-    color: 'hsl(var(--color-text-primary))',
-    fontWeight: '600',
-    fontSize: '0.85rem',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
   },
 };

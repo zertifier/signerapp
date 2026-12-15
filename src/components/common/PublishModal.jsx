@@ -174,10 +174,10 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
       >
         <div className="max-sm:!px-4 max-sm:!py-3" style={styles.modalHeader}>
           <h3 id="publish-modal-title" style={styles.modalTitle}>
-            <Server size={20} style={{ color: '#06b6d4', animation: running ? 'spin 2s linear infinite' : 'none' }} />
+            <Server size={18} style={{ color: 'var(--text-muted)', animation: running ? 'spin 2s linear infinite' : 'none' }} />
             {title}
           </h3>
-          {!running && <button type="button" className="max-lg:min-w-10" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
+          {!running && <button type="button" className="btn-ghost max-lg:min-w-10" style={styles.modalCloseBtn} onClick={close} aria-label="Close">×</button>}
         </div>
 
         <div className="max-lg:min-h-0 max-lg:flex-1 max-sm:!p-4" style={{ ...styles.modalBody, padding: '1.25rem 1.5rem' }}>
@@ -189,33 +189,33 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
             <>
               <div className="max-sm:!grid-cols-1" style={styles.grid}>
                 <label style={styles.label}>Protocol
-                  <select style={styles.input} value={protocol} disabled={running} onChange={(e) => choose(e.target.value)}>
+                  <select className="form-select" style={styles.input} value={protocol} disabled={running} onChange={(e) => choose(e.target.value)}>
                     <option value="ftps-explicit">FTPS, explicit TLS (port 21)</option>
                     <option value="ftps-implicit">FTPS, implicit TLS (port 990)</option>
                     {sftpAllowed && <option value="sftp">SFTP (port 22)</option>}
                   </select>
                 </label>
                 <label style={styles.label}>Host (from your certificate)
-                  <select style={styles.input} value={host} disabled={running || hosts.length === 0} onChange={(e) => setHost(e.target.value)}>
+                  <select className="form-select" style={styles.input} value={host} disabled={running || hosts.length === 0} onChange={(e) => setHost(e.target.value)}>
                     {hosts.map(h => <option key={h} value={h}>{h}</option>)}
                   </select>
                 </label>
                 <label style={styles.label}>Port
-                  <input style={styles.input} type="number" min="1" max="65535" value={port} disabled={running} onChange={(e) => setPort(e.target.value)} />
+                  <input className="form-input" style={styles.input} type="number" min="1" max="65535" value={port} disabled={running} onChange={(e) => setPort(e.target.value)} />
                 </label>
                 <label style={styles.label}>Remote root
-                  <input style={styles.input} type="text" value={remoteRoot} disabled={running} placeholder="/public_html (empty: login folder)"
+                  <input className="form-input" style={styles.input} type="text" value={remoteRoot} disabled={running} placeholder="/public_html (empty: login folder)"
                     spellCheck={false} onChange={(e) => setRemoteRoot(e.target.value)} />
                 </label>
                 <label style={styles.label}>User
-                  <input style={styles.input} type="text" value={user} disabled={running} autoComplete="off" spellCheck={false} onChange={(e) => setUser(e.target.value)} />
+                  <input className="form-input" style={styles.input} type="text" value={user} disabled={running} autoComplete="off" spellCheck={false} onChange={(e) => setUser(e.target.value)} />
                 </label>
                 <label style={styles.label}>Password
-                  <input style={styles.input} type="password" value={password} disabled={running} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+                  <input className="form-input" style={styles.input} type="password" value={password} disabled={running} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
                 </label>
                 {protocol === 'sftp' && (
                   <label style={{ ...styles.label, gridColumn: '1 / -1' }}>SFTP host key (SHA-256)
-                    <input style={styles.input} type="text" value={hostKey} disabled={running} spellCheck={false}
+                    <input className="form-input" style={styles.input} type="text" value={hostKey} disabled={running} spellCheck={false}
                       placeholder="SHA256:… as printed by ssh-keygen -lf for the server's host key" onChange={(e) => setHostKey(e.target.value)} />
                   </label>
                 )}
@@ -234,14 +234,21 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
                 )}
               </div>
 
-              <div style={styles.notice}>
-                <Lock size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>
-                  The password goes to the EMPOWER-X server {requests > 1 ? `with each of the ${requests} upload requests` : 'once'}, over HTTPS, for this upload only: it is not stored or logged.
-                  Use an FTP account limited to your web root. Plain FTP is never used: TLS is required and the server
-                  certificate must be valid for {host || 'the host'}{sftpAllowed ? ' (SFTP: the host key must match)' : ''}.
-                  Your certificate key signs a 5-minute authorisation naming the host and every file{requests > 1 ? ' of each request' : ''}.
-                </span>
+              <div className="status-info" style={{ display: 'block' }}>
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'flex-start' }}>
+                  <Lock size={14} style={{ flexShrink: 0, marginTop: 3 }} />
+                  <span>
+                    The password goes to the EMPOWER-X server {requests > 1 ? `with each of the ${requests} upload requests` : 'once'}, over HTTPS, for this upload only: it is not stored or logged.
+                  </span>
+                </div>
+                <details className="details" style={{ marginTop: '0.4rem', marginLeft: '1.4rem' }}>
+                  <summary>Details</summary>
+                  <span>
+                    Use an FTP account limited to your web root. Plain FTP is never used: TLS is required and the server
+                    certificate must be valid for {host || 'the host'}{sftpAllowed ? ' (SFTP: the host key must match)' : ''}.
+                    Your certificate key signs a 5-minute authorisation naming the host and every file{requests > 1 ? ' of each request' : ''}.
+                  </span>
+                </details>
               </div>
             </>
           )}
@@ -249,11 +256,11 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
           {logs.length > 0 && (
             <div style={styles.log} aria-live="polite">
               <div style={styles.logHeader}>
-                <span style={{ color: '#06b6d4', fontWeight: '700' }}>FTP LOGS & PROGRESS</span>
+                <span style={{ color: 'var(--text)', fontWeight: 500, fontFamily: 'var(--font-sans)' }}>Upload log</span>
                 <span className="max-lg:!text-[0.75rem]" style={styles.logBadge}><ShieldCheck size={12} /> {PROTOCOL_LABELS[protocol]}</span>
               </div>
               {logs.map((log, idx) => (
-                <div key={idx} style={{ ...styles.logLine, color: LOG_COLORS[log.type] || '#1e293b' }}>{log.text}</div>
+                <div key={idx} style={{ ...styles.logLine, color: LOG_COLORS[log.type] || 'var(--text-secondary)' }}>{log.text}</div>
               ))}
             </div>
           )}
@@ -263,12 +270,12 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
           {enabled && missing && !running && <span className="max-sm:basis-full" style={styles.missing}>{missing}</span>}
           {/* His Close button: primary when it is the only action, secondary while running or beside the upload button. */}
           <button type="button" onClick={close} disabled={running} className={running || enabled ? 'btn-secondary' : 'btn-primary'}
-            style={{ ...styles.footerBtn, opacity: running ? 0.5 : 1, cursor: running ? 'not-allowed' : 'pointer' }}>
+            style={{ cursor: running ? 'not-allowed' : 'pointer' }}>
             Close
           </button>
           {enabled && (
             <button type="button" onClick={run} disabled={running || Boolean(missing)} className="btn-primary"
-              style={{ ...styles.footerBtn, opacity: running || missing ? 0.5 : 1, cursor: running || missing ? 'not-allowed' : 'pointer' }}>
+              style={{ cursor: running || missing ? 'not-allowed' : 'pointer' }}>
               {running ? 'Publishing…' : 'Sign authorisation and upload'}
             </button>
           )}
@@ -278,51 +285,43 @@ export default function PublishModal({ open = true, onClose, files, host: hostPr
   );
 }
 
-const LOG_COLORS = { error: '#be123b', success: '#047857', info: '#0891b2' };
+const LOG_COLORS = { error: 'var(--danger-text)', success: 'var(--success-text)', info: 'var(--text-secondary)' };
 
-// His modal styles (b4 ServiceOfferingView.jsx styles.modal*), plus the form.
+// His modal frame (b4 ServiceOfferingView.jsx styles.modal*), plus the form, on the neutral tokens.
 const styles = {
   modalOverlay: {
-    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
+    position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
   },
   modalContent: {
-    backgroundColor: 'hsl(var(--bg-card))', border: '1px solid var(--border-color)', borderRadius: '16px',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.5), 0 0 25px rgba(139, 92, 246, 0.15)', display: 'flex', flexDirection: 'column', overflow: 'hidden'
+    backgroundColor: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius)',
+    boxShadow: 'var(--shadow-md)', display: 'flex', flexDirection: 'column', overflow: 'hidden'
   },
   modalHeader: {
-    padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--border-color)', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+    padding: '1rem 1.5rem', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
   },
   modalTitle: {
-    fontSize: '1.15rem', fontWeight: '700', color: 'hsl(var(--color-text-primary))', display: 'flex', alignItems: 'center',
-    gap: '0.5rem', fontFamily: 'var(--font-display)', margin: 0
+    fontSize: '16px', fontWeight: 600, color: 'var(--text)', display: 'flex', alignItems: 'center',
+    gap: '0.5rem', margin: 0
   },
-  modalCloseBtn: { background: 'none', border: 'none', color: 'hsl(var(--color-text-muted))', fontSize: '1.5rem', cursor: 'pointer', padding: 0, lineHeight: 1 },
+  modalCloseBtn: { color: 'var(--text-muted)', fontSize: '1.4rem', padding: '0 0.45rem', lineHeight: 1 },
   modalBody: { display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto', textAlign: 'left' },
   modalFooter: {
-    padding: '1rem 1.5rem', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-    gap: '0.75rem', backgroundColor: 'var(--bg-card-subtle)'
+    padding: '0.85rem 1.5rem', borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
+    gap: '0.5rem', backgroundColor: 'var(--surface-subtle)'
   },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' },
-  label: { display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '0.75rem', fontWeight: '600', color: 'hsl(var(--color-text-secondary))' },
-  input: {
-    padding: '0.5rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'hsl(var(--bg-card))',
-    color: 'hsl(var(--color-text-primary))', fontSize: '0.85rem', fontFamily: 'inherit'
-  },
-  files: { display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.78rem', fontFamily: 'var(--font-mono)', color: 'hsl(var(--color-text-secondary))', wordBreak: 'break-all' },
-  muted: { color: 'hsl(var(--color-text-muted))' },
-  notice: {
-    display: 'flex', gap: '0.5rem', fontSize: '0.78rem', lineHeight: 1.5, padding: '0.75rem 0.9rem', borderRadius: '10px',
-    background: 'rgba(6, 182, 212, 0.08)', border: '1px solid rgba(6, 182, 212, 0.25)', color: 'hsl(var(--color-text-secondary))'
-  },
+  label: { display: 'flex', flexDirection: 'column', gap: '0.3rem', fontSize: '13px', fontWeight: 500, color: 'var(--text)' },
+  input: { fontWeight: 400 },
+  files: { display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', wordBreak: 'break-all' },
+  muted: { color: 'var(--text-muted)' },
   log: {
-    fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#1e293b', backgroundColor: '#ffffff', maxHeight: '320px', overflowY: 'auto',
-    display: 'flex', flexDirection: 'column', gap: '0.45rem', textAlign: 'left', lineHeight: '1.4', padding: '0.75rem',
-    border: '1px solid var(--border-color)', borderRadius: '10px'
+    fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-secondary)', backgroundColor: 'var(--surface-subtle)', maxHeight: '320px', overflowY: 'auto',
+    display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'left', lineHeight: '1.45', padding: '0.75rem',
+    border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)'
   },
-  logHeader: { display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '0.5rem' },
-  logBadge: { color: 'hsl(var(--color-text-muted))', fontSize: '0.65rem', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' },
-  logLine: { wordBreak: 'break-all', fontWeight: '600' },
-  missing: { marginRight: 'auto', fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' },
-  footerBtn: { padding: '0.6rem 1.5rem', fontSize: '0.85rem', fontWeight: '700' }
+  logHeader: { display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem', marginBottom: '0.25rem', fontSize: '13px' },
+  logBadge: { color: 'var(--text-muted)', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' },
+  logLine: { wordBreak: 'break-all' },
+  missing: { marginRight: 'auto', fontSize: '13px', color: 'var(--text-muted)' }
 };

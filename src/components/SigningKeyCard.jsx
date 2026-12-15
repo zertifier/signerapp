@@ -92,26 +92,31 @@ export default function SigningKeyCard() {
   };
 
   return (
-    <div className="glass-panel max-sm:!p-4" style={styles.card}>
-      <h2 style={styles.title}>
-        <KeyRound size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
+    <div className="card max-sm:!p-4" style={styles.card}>
+      <h2 className="card-title" style={styles.title}>
+        <KeyRound size={16} style={{ color: 'var(--text-muted)' }} />
         Signing key (the certificate&apos;s private key)
       </h2>
       <p style={styles.note}>
-        {entries.length > 0
-          ? "Software key held in this browser tab; an encrypted copy is kept in this browser's vault (below), the plain key is never stored."
-          : 'Software key held in this browser tab only; it is not stored and is lost on reload.'}
-        It must be the key of <strong>{x509Cert?.filename || 'the loaded certificate'}</strong>: any other key is refused.
-        Unencrypted PEM only (PKCS#8 <code>PRIVATE KEY</code>, <code>EC PRIVATE KEY</code> or <code>RSA PRIVATE KEY</code>).
+        It must be the key of <strong style={{ fontWeight: '600' }}>{x509Cert?.filename || 'the loaded certificate'}</strong>: any other key is refused.
       </p>
+      <details className="details">
+        <summary>Details</summary>
+        <p className="hint" style={{ margin: 0 }}>
+          {entries.length > 0
+            ? "Software key held in this browser tab; an encrypted copy is kept in this browser's vault (below), the plain key is never stored."
+            : 'Software key held in this browser tab only; it is not stored and is lost on reload.'}
+          {' '}Unencrypted PEM only (PKCS#8 <code className="mono-id">PRIVATE KEY</code>, <code className="mono-id">EC PRIVATE KEY</code> or <code className="mono-id">RSA PRIVATE KEY</code>).
+        </p>
+      </details>
 
       {signingKey ? (
-        <div style={styles.ok}>
-          <CheckCircle2 size={18} style={{ color: '#10b981', flexShrink: 0 }} />
+        <div className="status-ok" style={styles.ok}>
+          <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
           <span className="max-lg:min-w-[11rem]" style={{ flex: 1 }}>
             {signingKey.alg} key loaded. It matches the certificate&apos;s public key.
           </span>
-          <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={clearSigningKey} style={styles.smallBtn}>
+          <button type="button" className="btn-secondary btn-sm max-lg:min-h-[40px]" onClick={clearSigningKey} style={styles.smallBtn}>
             <Trash2 size={13} />
             <span>Forget key</span>
           </button>
@@ -119,21 +124,21 @@ export default function SigningKeyCard() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
           <textarea
-            className="form-input mono-display"
+            className="form-input"
             value={pasted}
             onChange={(e) => setPasted(e.target.value)}
             placeholder="-----BEGIN PRIVATE KEY-----"
             spellCheck={false}
             autoComplete="off"
             rows={4}
-            style={{ fontSize: '0.75rem', resize: 'vertical' }}
+            style={{ fontFamily: 'var(--font-mono)', fontSize: '0.75rem', resize: 'vertical' }}
           />
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-primary max-lg:min-h-[40px]" disabled={!pasted.trim()} onClick={() => load(pasted)} style={styles.smallBtn}>
+            <button type="button" className="btn-primary btn-sm max-lg:min-h-[40px]" disabled={!pasted.trim()} onClick={() => load(pasted)} style={styles.smallBtn}>
               <KeyRound size={13} />
               <span>Use pasted key</span>
             </button>
-            <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={() => fileRef.current?.click()} style={styles.smallBtn}>
+            <button type="button" className="btn-secondary btn-sm max-lg:min-h-[40px]" onClick={() => fileRef.current?.click()} style={styles.smallBtn}>
               <Upload size={13} />
               <span>Load key file (.pem, .key)</span>
             </button>
@@ -143,22 +148,22 @@ export default function SigningKeyCard() {
       )}
 
       {error && (
-        <div style={styles.error}>
+        <div role="alert" className="status-err" style={styles.error}>
           <XCircle size={16} style={{ flexShrink: 0 }} />
           <span>{error}</span>
         </div>
       )}
 
       {usingVault && (
-        <div style={styles.ok}>
-          <Unlock size={18} style={{ color: '#10b981', flexShrink: 0 }} />
+        <div className="status-ok" style={styles.ok}>
+          <Unlock size={16} style={{ flexShrink: 0 }} />
           <span className="max-lg:min-w-[11rem]" style={{ flex: 1 }}>
             {vaultSharesTabKey
               ? `The ${activeSigningKey.alg} key loaded in this tab is the one used for signing (memory only). Lock forgets it.`
               : `The ${activeSigningKey.alg} key from the vault (${vault?.protectionLabel || 'unlocked for this session'}) is the one used for signing.`}
           </span>
           {typeof vault?.clearKey === 'function' && (
-            <button type="button" className="btn-secondary max-lg:min-h-[40px]" onClick={lock} style={styles.smallBtn}>
+            <button type="button" className="btn-secondary btn-sm max-lg:min-h-[40px]" onClick={lock} style={styles.smallBtn}>
               <Lock size={13} />
               <span>Lock</span>
             </button>
@@ -169,11 +174,11 @@ export default function SigningKeyCard() {
       {vault && x509Cert?.content && (
         <div style={styles.vaultBox}>
           <div style={styles.vaultTitle}>
-            <Archive size={15} style={{ color: '#7c3aed' }} />
+            <Archive size={15} style={{ color: 'var(--text-muted)' }} />
             <span>Key vault (this browser, encrypted)</span>
           </div>
           {entries.length === 0 ? (
-            <p style={styles.vaultNote}>No key of this certificate is kept in this browser&apos;s vault.</p>
+            <p className="hint" style={{ margin: 0 }}>No key of this certificate is kept in this browser&apos;s vault.</p>
           ) : (
             entries.map(entry => (
               <div key={entry.id} style={styles.vaultRow}>
@@ -189,12 +194,12 @@ export default function SigningKeyCard() {
                     placeholder="Vault passphrase"
                     autoComplete="current-password"
                     className="form-input max-sm:!max-w-full max-sm:basis-full"
-                    style={{ maxWidth: '220px', fontSize: '0.78rem' }}
+                    style={{ maxWidth: '220px', fontSize: '0.8125rem' }}
                   />
                 )}
                 <button
                   type="button"
-                  className="btn-secondary max-lg:min-h-[40px]"
+                  className="btn-secondary btn-sm max-lg:min-h-[40px]"
                   disabled={Boolean(vaultBusy) || (entry.protection === 'passphrase' && !unlockPass[entry.id])}
                   onClick={() => unlock(entry)}
                   style={styles.smallBtn}
@@ -207,9 +212,8 @@ export default function SigningKeyCard() {
           )}
           {signingKey && !usingVault && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.35rem' }}>
-              <p style={styles.vaultNote}>
-                Keep the loaded key in this browser&apos;s vault, encrypted under a passphrase (at least 12 characters; scrypt + AES-256-GCM)
-                {vault.prfAvailable ? ' or a passkey' : ''}. It is never stored unencrypted and never leaves this browser.
+              <p className="hint" style={{ margin: 0 }} title="scrypt + AES-256-GCM. It is never stored unencrypted and never leaves this browser.">
+                Keep the loaded key in this browser&apos;s vault, encrypted under a passphrase (at least 12 characters){vault.prfAvailable ? ' or a passkey' : ''}.
               </p>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 <input
@@ -219,29 +223,29 @@ export default function SigningKeyCard() {
                   placeholder="New vault passphrase"
                   autoComplete="new-password"
                   className="form-input max-sm:!max-w-full max-sm:basis-full"
-                  style={{ maxWidth: '260px', fontSize: '0.78rem' }}
+                  style={{ maxWidth: '260px', fontSize: '0.8125rem' }}
                 />
-                <button type="button" className="btn-secondary max-lg:min-h-[40px]" disabled={Boolean(vaultBusy) || !strength?.acceptable} onClick={() => store()} style={styles.smallBtn}>
+                <button type="button" className="btn-secondary btn-sm max-lg:min-h-[40px]" disabled={Boolean(vaultBusy) || !strength?.acceptable} onClick={() => store()} style={styles.smallBtn}>
                   <Lock size={13} />
                   <span>{vaultBusy === 'store' ? 'Encrypting...' : 'Encrypt and keep in the vault'}</span>
                 </button>
                 {vault.prfAvailable && (
-                  <button type="button" className="btn-secondary max-lg:min-h-[40px]" disabled={Boolean(vaultBusy)} onClick={() => store({ passkey: true })} style={styles.smallBtn}>
+                  <button type="button" className="btn-secondary btn-sm max-lg:min-h-[40px]" disabled={Boolean(vaultBusy)} onClick={() => store({ passkey: true })} style={styles.smallBtn}>
                     <KeyRound size={13} />
                     <span>Use a passkey instead</span>
                   </button>
                 )}
               </div>
               {strength && (
-                <span style={{ fontSize: '0.74rem', color: strength.acceptable ? 'var(--color-success-text)' : '#b45309' }}>
+                <span className={`hint ${strength.acceptable ? 'text-ok' : 'text-warn'}`}>
                   Passphrase: {strength.label}{strength.reasons?.length ? ` (${strength.reasons[0]})` : ''}
                 </span>
               )}
             </div>
           )}
-          {vaultNotice && <span style={{ fontSize: '0.76rem', color: 'var(--color-success-text)' }}>{vaultNotice}</span>}
+          {vaultNotice && <span className="hint text-ok">{vaultNotice}</span>}
           {vaultError && (
-            <div style={styles.error}>
+            <div role="alert" className="status-err" style={styles.error}>
               <XCircle size={16} style={{ flexShrink: 0 }} />
               <span>{vaultError}</span>
             </div>
@@ -252,9 +256,9 @@ export default function SigningKeyCard() {
   );
 }
 
+// Neutrals and the one accent (docs/DESIGN.md); buttons, inputs and status boxes use the shared classes.
 const styles = {
   card: {
-    padding: '1.5rem 1.75rem',
     width: '100%',
     boxSizing: 'border-box',
     display: 'flex',
@@ -262,80 +266,44 @@ const styles = {
     gap: '0.85rem'
   },
   title: {
-    fontSize: '1.05rem',
-    fontWeight: '700',
     display: 'flex',
     alignItems: 'center',
-    gap: '0.6rem',
-    margin: 0,
-    paddingBottom: '0.75rem',
-    borderBottom: '1px solid var(--border-color)'
+    gap: '0.5rem',
+    margin: 0
   },
   note: {
-    fontSize: '0.82rem',
-    color: 'hsl(var(--color-text-secondary))',
+    fontSize: '0.875rem',
+    color: 'var(--text-secondary)',
     lineHeight: 1.5,
     margin: 0
   },
   ok: {
-    display: 'flex',
     alignItems: 'center',
-    gap: '0.6rem',
-    flexWrap: 'wrap',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    background: 'var(--bg-success-badge)',
-    border: '1px solid var(--border-success-badge)',
-    color: 'var(--color-success-text)',
-    fontSize: '0.85rem',
-    fontWeight: '600'
+    flexWrap: 'wrap'
   },
   error: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '0.5rem',
-    padding: '0.6rem 0.85rem',
-    borderRadius: '8px',
-    background: 'rgba(239, 68, 68, 0.08)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
-    color: '#dc2626',
-    fontSize: '0.8rem',
-    fontWeight: '600'
+    alignItems: 'flex-start'
   },
   vaultBox: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.5rem',
-    padding: '0.85rem 1rem',
-    borderRadius: '10px',
-    border: '1px solid rgba(124, 58, 237, 0.25)',
-    background: 'rgba(124, 58, 237, 0.04)'
+    paddingTop: '0.85rem',
+    borderTop: '1px solid var(--border)'
   },
   vaultTitle: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.45rem',
-    fontSize: '0.85rem',
-    fontWeight: '700'
-  },
-  vaultNote: {
-    fontSize: '0.78rem',
-    color: 'hsl(var(--color-text-secondary))',
-    margin: 0,
-    lineHeight: 1.45
+    fontSize: '0.875rem',
+    fontWeight: '600'
   },
   vaultRow: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
     flexWrap: 'wrap',
-    fontSize: '0.8rem'
+    fontSize: '0.875rem'
   },
-  smallBtn: {
-    padding: '0.4rem 0.85rem',
-    fontSize: '0.78rem',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem'
-  }
+  smallBtn: {}
 };

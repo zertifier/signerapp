@@ -2,12 +2,12 @@
 // unlock in order, each one once the step before it is done:
 //
 //   terms          nothing below the Terms box: the terms are not accepted and no set is shown
-//   notary         "Gaia-X Registration Notary Service": the terms box is ticked
-//   clearingHouse  + "Select Gaia-X Clearing House": a signed set is shown (signed here with the
+//   notary         "Registration notary": the terms box is ticked
+//   clearingHouse  + "Gaia-X Clearing House": a signed set is shown (signed here with the
 //                  notary, signed with a pasted notary credential, loaded from its URL or restored
 //                  from this browser; a shown set includes its terms credential, so the box need
 //                  not be ticked again)
-//   credentials    + "Signed Gaia-X Credentials" (toolbar, credential cards, tabs): a submission of
+//   credentials    + "Signed credentials" (toolbar, credential cards, tabs): a submission of
 //                  the shown set to a Clearing House ended in this session (whatever its outcome),
 //                  or a compliance credential is shown for it, or the set is the legacy one (shown
 //                  and verified only: it is never submitted)
@@ -41,7 +41,7 @@ export function submissionEndedFor(record, { did, vpJwt = null } = {}) {
 
 /**
  * Whether the Clearing House card shows its own publish row (Download ZIP, Publish to <host>, FTPS,
- * hosting guide): only while "Signed Gaia-X Credentials" (which holds the same actions) is still
+ * hosting guide): only while "Signed credentials" (which holds the same actions) is still
  * locked and the set cannot be submitted because it is not published (yet), or the published one
  * does not verify or differs (submitReadiness 'not-published' / 'blocked'), or a publish runs.
  */

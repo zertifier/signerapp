@@ -61,7 +61,7 @@ test('on: his modal with protocol, SAN host, port, user, password, remote root; 
   assert.match(text, /not stored or logged/);
   assert.match(html, /<button[^>]*disabled=""[^>]*>Sign authorisation and upload/, 'disabled until user and password are entered');
   assert.match(text, /Enter the FTP user and password/);
-  assert.doesNotMatch(text, /FTP LOGS & PROGRESS/, 'no log before anything happened');
+  assert.doesNotMatch(text, /Upload log/, 'no log before anything happened');
 });
 
 test('SFTP is offered only when the server config allows it', () => {

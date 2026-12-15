@@ -49,7 +49,7 @@ export default function ExplorerLink({ chainId, tx, address, children }) {
       ? `not a valid ${kind === 'tx' ? 'transaction hash' : 'address'}`
       : `no block explorer configured for chain ${id}`;
     return (
-      <span className="mono-display" title={`chain ${id}: ${why}`} style={styles.text}>
+      <span className="mono-id" title={`chain ${id}: ${why}`} style={styles.text}>
         {value}
       </span>
     );
@@ -62,7 +62,7 @@ export default function ExplorerLink({ chainId, tx, address, children }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={children ? undefined : 'mono-display'}
+      className={children ? undefined : 'mono-id'}
       title={`View ${kind === 'tx' ? 'transaction' : 'address'} ${value} on the ${explorerName}`}
       style={styles.link}
     >
@@ -74,6 +74,6 @@ export default function ExplorerLink({ chainId, tx, address, children }) {
 
 const styles = {
   text: { wordBreak: 'break-all' },
-  link: { wordBreak: 'break-all', color: 'hsl(var(--color-primary))', textDecoration: 'none' },
+  link: { wordBreak: 'break-all', color: 'var(--accent)', textDecoration: 'none' },
   icon: { display: 'inline', verticalAlign: '-1px', marginLeft: '0.2rem' }
 };

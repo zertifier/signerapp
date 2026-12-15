@@ -60,9 +60,9 @@ test('KeysView renders his page: title, restore and create panels, no Basic/Adva
   const text = textOf(render({}));
   assert.doesNotMatch(text, /\bAdvanced\b/, 'no Advanced tab');
   assert.ok(!/>Basic</.test(render({})), 'no Basic tab');
-  for (const label of ['Cryptographic Key Vault', 'Restore Stored Key', 'Recover from Smart Contract',
-    'Load from Hard Drive', 'Delete On-Chain', 'Create or Import Key', 'Generate Random secp256r1 Key',
-    'Enter secp256r1 Key Manually', 'Go to Certificate Management →']) {
+  for (const label of ['Key vault', 'Restore a stored key', 'Recover from smart contract',
+    'Load from hard drive', 'Delete on-chain', 'Create or import a key', 'Generate random secp256r1 key',
+    'Enter secp256r1 key manually', 'Go to Certificate →']) {
     assert.ok(text.includes(label), `missing ${label}`);
   }
   // No key yet: no key card, nothing derived from a wallet (I1).
@@ -75,7 +75,7 @@ test('a loaded key shows its public key, source and the Save Encrypted / Lock ac
   const text = textOf(html);
   assert.match(text, /secp256r1 \(NIST P-256\)/);
   assert.match(text, /Randomly Generated/);
-  assert.match(text, /Public Key: TESTPUBLICKEYPLACEHOLDER/);
+  assert.match(text, /Public key: TESTPUBLICKEYPLACEHOLDER/);
   assert.match(text, /Save Encrypted/);
   assert.match(text, /Lock/);
   assert.doesNotMatch(html, /BEGIN PRIVATE KEY/);

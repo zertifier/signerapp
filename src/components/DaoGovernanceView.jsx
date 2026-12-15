@@ -1,11 +1,11 @@
-// Josep's DAO Governance Portal (b4290ec:signerapp/src/components/DaoGovernanceView.jsx), restored in
+// Josep's DAO governance (b4290ec:signerapp/src/components/DaoGovernanceView.jsx), restored in
 // place by P7 (docs/RESTORE-SPEC.md §7.3, §9.7 D1–D4). His layout, styles, tabs, modals and copy are
 // kept; what changed is the mechanism behind them:
 //  - proposals, votes, the vote ledger, results and balances come from the DataSpaceDao contract on
 //    Gnosis (events decoded by the chain slice, read through /signerapp/api/rpc; I11), not localStorage;
 //  - create, vote, transfer and execute are real transactions through runTx (TxConfirmModal, chain
 //    re-check, success only after the receipt and the expected event; I9/I10);
-//  - "Deploy DAO Smart Contract" opens the deployment steps (human step H4/H5): nothing is deployed
+//  - "Deploy DAO smart contract" opens the deployment steps (human step H4/H5): nothing is deployed
 //    from the browser (D15);
 //  - members are the data-space authorities and the members approved by the DataSpaceRegistry, not a
 //    hard-coded creator/ENS name; with /config features.ens on, his "Member / ENS" column offers an
@@ -165,12 +165,12 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
   }
 
   return (
-    <div style={styles.proposalCard} className="glass-panel max-md:!p-4">
+    <div style={styles.proposalCard} className="card max-md:!p-4">
       <div className="max-md:!gap-2" style={styles.propHeader}>
         <div className="max-lg:min-w-0 max-lg:flex-1 max-lg:[overflow-wrap:anywhere]" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
           <h4 className="max-lg:[overflow-wrap:anywhere]" style={styles.propTitle}>{proposal.title}</h4>
           <span style={styles.propCreator}>
-            Proposed by: <span className="mono-display" style={{ color: '#06b6d4' }}>{lower(proposal.creator) === userKey ? 'You' : proposal.creator}</span>
+            Proposed by: <span className="mono-id">{lower(proposal.creator) === userKey ? 'You' : proposal.creator}</span>
           </span>
           {proposal.created?.transactionHash && (
             <span style={styles.propCreator}>
@@ -185,18 +185,18 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
           )}
           {proposal.kind === 'Removal' && proposal.removal && (
             <span style={styles.propCreator}>
-              Removal vote: <span className="mono-display">{proposal.removal.member}</span> from {spaceLabel(proposal.removal.spaceName)}
+              Removal vote: <span className="mono-id">{proposal.removal.member}</span> from {spaceLabel(proposal.removal.spaceName)}
             </span>
           )}
         </div>
-        <span className={`badge ${isExpired ? 'badge-danger' : 'badge-success'}`} style={{ alignSelf: 'flex-start', flexShrink: 0 }}>
-          {isExpired ? 'CLOSED' : 'ACTIVE'}
+        <span className={`pill ${isExpired ? '' : 'pill-ok'}`} style={{ alignSelf: 'flex-start', flexShrink: 0 }}>
+          {isExpired ? 'Closed' : 'Active'}
         </span>
       </div>
 
       <div className="max-lg:[&>svg]:shrink-0" style={styles.timeSection}>
-        <Clock size={14} style={{ color: isExpired ? '#ef4444' : '#10b981' }} />
-        <span style={{ fontSize: '0.85rem', fontWeight: '600', color: isExpired ? '#f87171' : '#34d399' }}>
+        <Clock size={14} style={{ color: 'var(--text-muted)' }} />
+        <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
           {formatTime(timeLeft)}
         </span>
       </div>
@@ -223,17 +223,17 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
               ) : (
                 <div style={{
                   ...styles.resultsBarContainer,
-                  border: isUserVote ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid var(--border-color)',
-                  background: isUserVote ? 'rgba(139, 92, 246, 0.05)' : 'rgba(255, 255, 255, 0.01)'
+                  border: isUserVote ? '1px solid var(--accent)' : '1px solid var(--border)',
+                  background: 'var(--surface)'
                 }}>
                   <div style={{
                     ...styles.resultsFill,
                     width: `${pct}%`,
-                    background: isUserVote ? 'rgba(139, 92, 246, 0.2)' : 'rgba(6, 182, 212, 0.1)'
+                    background: isUserVote ? 'var(--accent-subtle)' : 'var(--surface-hover)'
                   }} />
                   <div className="max-md:gap-2 max-md:!px-3" style={styles.resultsLabelRow}>
-                    <span style={{ fontWeight: isUserVote ? '700' : '500', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      {option} {isUserVote && <CheckCircle size={12} style={{ color: '#a78bfa' }} />}
+                    <span style={{ fontWeight: isUserVote ? 600 : 400, display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      {option} {isUserVote && <CheckCircle size={12} style={{ color: 'var(--accent)' }} />}
                     </span>
                     <span className="max-md:shrink-0" style={{ fontWeight: '600', color: 'hsl(var(--color-text-secondary))' }}>
                       {voteCount} vote{voteCount !== 1 && 's'} ({pct}%)
@@ -274,7 +274,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
 
       {executedText && (
         <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={styles.infoRow}>
-          <CheckCircle size={14} style={{ color: '#10b981', marginTop: '0.15rem' }} />
+          <CheckCircle size={14} className="text-ok" style={{ marginTop: '0.15rem', flexShrink: 0 }} />
           <span style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))' }}>
             {executedText}
             {proposal.executedAt?.transactionHash && <> · tx <ExplorerLink chainId={chainId} tx={proposal.executedAt.transactionHash} /></>}
@@ -284,7 +284,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
 
       {error && (
         <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
-          <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+          <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>{error}</span>
         </div>
       )}
@@ -296,7 +296,7 @@ function ProposalCard({ proposal, onVote, onExecute, userAddress, userTokens, ba
           <div style={styles.ledgerList}>
             {Object.entries(proposal.votes).map(([addr, optIdx]) => (
               <div key={addr} className="max-md:gap-2 max-md:items-center" style={styles.ledgerRow}>
-                <span className="mono-display max-md:whitespace-nowrap" style={styles.ledgerAddr}>{addr.substring(0, 8)}...{addr.substring(addr.length - 6)}</span>
+                <span className="mono-id max-md:whitespace-nowrap" style={styles.ledgerAddr}>{addr.substring(0, 8)}...{addr.substring(addr.length - 6)}</span>
                 <span className="max-md:text-right" style={styles.ledgerVote}>voted <strong>{proposal.options[optIdx]}</strong></span>
               </div>
             ))}
@@ -679,59 +679,52 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
     <div style={styles.container}>
       {/* Title block */}
       <div style={styles.titleBlock}>
-        <div className="max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <Users size={32} style={{ color: 'hsl(var(--color-primary))' }} />
-          <h1 className="max-md:!text-[1.5rem]" style={styles.mainTitle}>DAO Governance Portal</h1>
-        </div>
-        <p style={styles.subtitle}>
-          Manage data space policies, participate in decentralized decisions, and vote on system proposals.
+        <h1 className="page-title" style={{ margin: 0 }}>DAO governance</h1>
+        <p className="page-intro" style={{ margin: 0 }}>
+          Vote on data space decisions with your DAO tokens.
         </p>
       </div>
 
       {readErrors.length > 0 && (
         <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
-          <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+          <AlertTriangle size={15} style={{ flexShrink: 0 }} />
           <span>Could not read the DAO from chain {chainId}: {readErrors.join('; ')}</span>
         </div>
       )}
 
       {/* DAO Contract Deploy Info */}
       {!daoContractAddress ? (
-        <div style={styles.deployPanel} className="glass-panel max-md:!p-4">
-          <div className="max-md:!items-start max-lg:[&>svg]:shrink-0 max-md:[&>svg]:w-8 max-md:[&>svg]:h-8" style={styles.deployHeader}>
-            <ShieldCheck size={40} style={{ color: 'hsl(var(--color-secondary))' }} />
+        <div style={styles.deployPanel} className="card max-md:!p-4">
+          <div className="max-lg:[&>svg]:shrink-0" style={styles.deployHeader}>
+            <ShieldCheck size={18} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: '1px' }} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              <h3 style={styles.sectionTitle}>DAO Smart Contract Not Active</h3>
-              <p style={{ fontSize: '0.9rem', color: 'hsl(var(--color-text-secondary))' }}>
-                The Decentralized Autonomous Organization has not been deployed on the blockchain for this data space
-                (no DataSpaceDao address is configured on chain {chainId}, so nothing is read or written).
+              <h3 className="card-title" style={{ margin: 0 }}>DAO smart contract not active</h3>
+              <p className="hint" style={{ margin: 0 }}>
+                Not deployed for this data space (no DataSpaceDao address is configured on chain {chainId}, so nothing is read or written).
               </p>
             </div>
           </div>
 
-          <div style={styles.deployDetails}>
-            <div className="max-lg:[&>svg]:shrink-0" style={styles.infoRow}>
-              <Info size={16} style={{ color: '#06b6d4' }} />
-              <span style={{ fontSize: '0.85rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.4' }}>
-                Once the DAO smart contract is deployed, the data space registry mints Governance Tokens to each member when their adhesion is approved (1 per approval with the default deployment), and burns all of them when the member leaves their last data space. Tokens represent voting power (1 address = 1 vote, holding at least 1 Token when a proposal opens).
-              </span>
-            </div>
-          </div>
+          <details className="details">
+            <summary>Details</summary>
+            <p style={{ margin: '0.5rem 0 0', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' }}>
+              Once the DAO smart contract is deployed, the data space registry mints Governance Tokens to each member when their adhesion is approved (1 per approval with the default deployment), and burns all of them when the member leaves their last data space. Tokens represent voting power (1 address = 1 vote, holding at least 1 Token when a proposal opens).
+            </p>
+          </details>
 
-          <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'flex-start' }}>
+          <div style={{ marginTop: '0.5rem', display: 'flex', justifyContent: 'flex-start' }}>
             {isUserCreator ? (
               <button
                 onClick={handleDeploy}
                 className="btn-primary max-lg:min-h-[44px] max-md:w-full max-md:justify-center"
-                style={{ minWidth: '180px' }}
               >
-                Deploy DAO Smart Contract
+                Deploy DAO smart contract
               </button>
             ) : (
-              <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={styles.warnBox}>
-                <AlertTriangle size={16} style={{ color: '#fbbf24' }} />
+              <div className="status-info max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]">
+                <Info size={15} style={{ flexShrink: 0 }} />
                 <span>
-                  Waiting for Space Creator (<strong className="mono-display" style={{ color: '#fbbf24' }}>{authorities.map(a => short(a)).join(', ')}</strong>) to deploy the DAO Smart Contract.
+                  Waiting for Space Creator (<strong className="mono-id">{authorities.map(a => short(a)).join(', ')}</strong>) to deploy the DAO smart contract.
                 </span>
               </div>
             )}
@@ -739,8 +732,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
           {showDeploySteps && (
             <div style={styles.deployDetails}>
-              <h4 style={{ ...styles.sectionTitle, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                <Terminal size={16} style={{ color: '#06b6d4' }} />
+              <h4 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '0 0 0.75rem' }}>
+                <Terminal size={16} style={{ color: 'var(--text-muted)' }} />
                 Deployment steps
               </h4>
               <p style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5, marginBottom: '0.75rem' }}>
@@ -748,7 +741,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               </p>
               <ol className="max-md:!pl-5" style={styles.stepsList}>
                 <li>
-                  Deploy DataSpaceRegistry, DataSpaceDao and the two Gaia-X registries (from <span className="mono-display">signerapp/contracts</span>):
+                  Deploy DataSpaceRegistry, DataSpaceDao and the two Gaia-X registries (from <span className="mono-id">signerapp/contracts</span>):
                   <pre className="max-w-full" style={styles.codeBlock}>OWNER=&lt;Safe address&gt; forge script script/Deploy.s.sol --rpc-url gnosis --ledger --broadcast --verify</pre>
                 </li>
                 <li>
@@ -756,7 +749,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                   <pre className="max-w-full" style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt; node script/safe/fill-safe-batch.mjs</pre>
                 </li>
                 <li>
-                  Put the addresses and the deploy block in <span className="mono-display">website/signerapp-api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:
+                  Put the addresses and the deploy block in <span className="mono-id">website/signerapp-api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:
                   <pre className="max-w-full" style={styles.codeBlock}>node contracts/script/gen-allowlist.mjs</pre>
                 </li>
                 <li>Reload this page: the DAO reads its proposals and balances from chain {chainId}.</li>
@@ -765,13 +758,13 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           )}
         </div>
       ) : (
-        <div style={styles.deployedPanel} className="glass-panel max-md:!px-4">
+        <div style={styles.deployedPanel} className="card max-md:!px-4">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
             <div className="max-md:min-w-0 max-lg:[&>svg]:shrink-0" style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <CheckCircle size={28} style={{ color: '#10b981' }} />
+              <CheckCircle size={18} className="text-ok" style={{ flexShrink: 0 }} />
               <div className="max-md:min-w-0">
-                <h3 style={{ fontSize: '1.1rem', fontWeight: '700' }}>DAO Smart Contract Active</h3>
-                <span className="mono-display" style={{ fontSize: '0.8rem', color: '#06b6d4' }}>
+                <h3 className="card-title" style={{ margin: 0 }}>DAO smart contract active</h3>
+                <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                   Contract: <ExplorerLink chainId={chainId} address={daoContractAddress} />
                 </span>
                 {daoInfo?.symbol && (
@@ -783,8 +776,8 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
             </div>
             <div className="max-md:flex-wrap max-md:!gap-2" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
               <div className="max-lg:[&>svg]:shrink-0" style={styles.tokenStatus}>
-                <Award size={16} style={{ color: '#fbbf24' }} />
-                <span style={{ fontSize: '0.85rem', fontWeight: '700' }}>
+                <Award size={15} style={{ color: 'var(--text-muted)' }} />
+                <span style={{ fontSize: '13px', fontWeight: 500 }}>
                   Your Balance: {balanceKnown ? tokensLabel(userTokens) : 'not read'}
                 </span>
               </div>
@@ -804,7 +797,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           </div>
           {notice && (
             <div className="max-lg:[&>svg]:shrink-0 max-lg:[overflow-wrap:anywhere]" style={{ ...styles.infoRow, marginTop: '1rem' }} role="status">
-              <CheckCircle size={14} style={{ color: '#10b981', marginTop: '0.15rem' }} />
+              <CheckCircle size={14} className="text-ok" style={{ marginTop: '0.15rem', flexShrink: 0 }} />
               <span style={{ fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))' }}>
                 {notice.text}{notice.hash && <> Transaction: <ExplorerLink chainId={chainId} tx={notice.hash} /></>}
               </span>
@@ -847,9 +840,9 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {daoContractAddress && (
         <div style={styles.daoContentWrapper}>
           {activeTab === 'members' && (
-            <div style={styles.tabContentPanel} className="glass-panel max-md:!p-4 max-md:box-border">
+            <div style={styles.tabContentPanel} className="card max-md:!p-4 max-md:box-border">
               <h3 style={{ ...styles.sectionTitle, marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Users size={20} style={{ color: 'hsl(var(--color-secondary))' }} />
+                <Users size={18} style={{ color: 'var(--text-muted)' }} />
                 DAO Token Ledger & Members
               </h3>
 
@@ -887,7 +880,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                               {ensCell(member.address)}
                               {member.didClaimed ? (
                                 <>
-                                  <span className="mono-display max-md:self-start" style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
+                                  <span className="mono-id max-md:self-start" style={{ fontWeight: 500, wordBreak: 'break-all' }}>
                                     {member.address}
                                   </span>
                                   <span style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))', wordBreak: 'break-all' }} title={claimedNote}>
@@ -900,7 +893,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                                   <span style={{ fontWeight: '600', fontSize: '0.9rem', wordBreak: 'break-all' }}>
                                     {member.did || member.address.substring(0, 10) + '...'}
                                   </span>
-                                  <span className="mono-display max-md:break-all max-md:self-start" style={{ fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' }}>
+                                  <span className="mono-id max-md:break-all max-md:self-start" style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
                                     {member.address}
                                   </span>
                                 </>
@@ -912,18 +905,18 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                               {member.role}{member.spaces.length > 0 && ` · ${member.spaces.join(', ')}`}
                             </span>
                           </td>
-                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={{ ...styles.td, fontWeight: '700' }}>
+                          <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={{ ...styles.td, fontWeight: 600 }}>
                             {tokenCount === null ? '…' : `${tokenCount} DAO`}
                           </td>
                           <td className="max-md:block max-md:!px-0 max-md:!py-1 max-md:!border-0" style={styles.td}>
                             {tokenCount === null ? (
-                              <span className="badge badge-warning" style={{ fontSize: '0.75rem' }}>NOT READ</span>
+                              <span className="pill pill-warn">Not read</span>
                             ) : isActive ? (
-                              <span className="badge badge-success" style={{ fontSize: '0.75rem' }}>ACTIVE</span>
+                              <span className="pill pill-ok">Active</span>
                             ) : member.removed && !member.approved ? (
-                              <span className="badge badge-danger" style={{ fontSize: '0.75rem' }}>BURNED / REMOVED</span>
+                              <span className="pill pill-err">Burned / removed</span>
                             ) : (
-                              <span className="badge badge-warning" style={{ fontSize: '0.75rem' }}>NO TOKEN</span>
+                              <span className="pill">No token</span>
                             )}
                           </td>
                           {daoSpaces.length > 0 && (
@@ -957,10 +950,10 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
           )}
 
           {activeTab === 'proposals' && (
-            <div style={styles.tabContentPanel} className="glass-panel max-md:!p-4 max-md:box-border">
+            <div style={styles.tabContentPanel} className="card max-md:!p-4 max-md:box-border">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <h3 style={{ ...styles.sectionTitle, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <FileText size={20} style={{ color: 'hsl(var(--color-primary))' }} />
+                  <FileText size={18} style={{ color: 'var(--text-muted)' }} />
                   Governance Decisions ({proposalCount})
                 </h3>
 
@@ -1017,7 +1010,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                       return (
                         <div key={r.id} style={{ ...styles.ledgerRow, alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                           <span className="max-lg:min-w-0 max-lg:[overflow-wrap:anywhere]">
-                            #{r.id} · {spaceLabel(r.spaceName)} · <span className="mono-display max-lg:break-all" style={styles.ledgerAddr}>{r.participantAddress}</span>
+                            #{r.id} · {spaceLabel(r.spaceName)} · <span className="mono-id max-lg:break-all" style={styles.ledgerAddr}>{r.participantAddress}</span>
                             {r.participantDid && <> · <span title={badge ? CLAIMED_CHECKED : CLAIMED}>claimed DID {r.participantDid}{badge ? '' : ' (not verified here)'}</span> {badge}</>}
                           </span>
                           {open ? (
@@ -1075,7 +1068,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {/* Create Proposal Modal */}
       {showCreateModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalContent} className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
+          <div style={styles.modalContent} className="card max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
             <div style={styles.modalHeader}>
               <h3 className="max-md:!text-[1.1rem]" style={styles.modalTitle}>Create Voting Proposal</h3>
               <button onClick={() => setShowCreateModal(false)} className="shrink-0 max-lg:min-h-[40px] max-lg:min-w-[40px]" style={styles.modalCloseBtn}>
@@ -1193,7 +1186,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
               {createError && (
                 <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
-                  <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                  <AlertTriangle size={15} style={{ flexShrink: 0 }} />
                   <span>{createError}</span>
                 </div>
               )}
@@ -1224,7 +1217,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
       {/* Transfer Tokens Modal */}
       {showTransferModal && (
         <div style={styles.modalOverlay}>
-          <div style={styles.modalContent} className="glass-panel max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
+          <div style={styles.modalContent} className="card max-lg:!w-[calc(100vw-2rem)] max-lg:!max-h-[90dvh] max-md:!p-5 max-md:!gap-4 max-md:box-border">
             <div style={styles.modalHeader}>
               <h3 className="max-md:!text-[1.1rem]" style={styles.modalTitle}>Transfer DAO Tokens</h3>
               <button onClick={() => setShowTransferModal(false)} className="shrink-0 max-lg:min-h-[40px] max-lg:min-w-[40px]" style={styles.modalCloseBtn}>
@@ -1288,7 +1281,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
 
               {transferError && (
                 <div className="max-lg:[overflow-wrap:anywhere]" style={styles.warnBox} role="alert">
-                  <AlertTriangle size={16} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                  <AlertTriangle size={15} style={{ flexShrink: 0 }} />
                   <span>{transferError}</span>
                 </div>
               )}
@@ -1332,36 +1325,28 @@ const styles = {
   titleBlock: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
-  },
-  mainTitle: {
-    fontSize: '2rem',
-    fontWeight: '800',
-    letterSpacing: '-0.03em',
-  },
-  subtitle: {
-    fontSize: '0.95rem',
-    color: 'hsl(var(--color-text-secondary))',
+    gap: '0.25rem',
   },
   deployPanel: {
-    padding: '2rem',
+    padding: '1.5rem',
     display: 'flex',
     flexDirection: 'column',
     gap: '1rem',
   },
   deployHeader: {
     display: 'flex',
-    alignItems: 'center',
-    gap: '1rem',
+    alignItems: 'flex-start',
+    gap: '0.6rem',
   },
   sectionTitle: {
-    fontSize: '1.2rem',
-    fontWeight: '700',
-    letterSpacing: '-0.01em',
+    fontSize: '16px',
+    fontWeight: 600,
+    color: 'var(--text)',
+    margin: 0,
   },
   deployDetails: {
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
     borderRadius: '8px',
     padding: '1rem',
   },
@@ -1371,83 +1356,80 @@ const styles = {
     gap: '0.75rem',
   },
   warnBox: {
-    backgroundColor: 'rgba(245, 158, 11, 0.05)',
-    border: '1px solid rgba(245, 158, 11, 0.15)',
-    borderRadius: '8px',
-    padding: '0.75rem 1rem',
+    backgroundColor: 'var(--warning-bg)',
+    border: '1px solid var(--warning-border)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '0.65rem 0.85rem',
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    fontSize: '0.85rem',
-    color: '#fbbf24',
+    fontSize: '13px',
+    color: 'var(--warning-text)',
   },
   stepsList: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.75rem',
     paddingLeft: '1.25rem',
-    fontSize: '0.82rem',
-    color: 'hsl(var(--color-text-secondary))',
+    fontSize: '13px',
+    color: 'var(--text-secondary)',
     lineHeight: 1.5,
   },
   codeBlock: {
     marginTop: '0.35rem',
     padding: '0.6rem 0.75rem',
     borderRadius: '6px',
-    border: '1px solid var(--border-color)',
-    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--surface)',
     fontFamily: 'var(--font-mono, monospace)',
-    fontSize: '0.75rem',
+    fontSize: '12px',
     whiteSpace: 'pre-wrap',
     wordBreak: 'break-all',
   },
   deployedPanel: {
-    padding: '1.25rem 2rem',
+    padding: '1.25rem 1.5rem',
   },
   tokenStatus: {
-    backgroundColor: 'rgba(251, 191, 36, 0.06)',
-    border: '1px solid rgba(251, 191, 36, 0.2)',
-    borderRadius: '10px',
-    padding: '0.5rem 1rem',
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
-    color: '#fbbf24',
+    gap: '0.4rem',
+    color: 'var(--text)',
   },
   tabContainer: {
     display: 'flex',
-    gap: '0.5rem',
-    background: 'rgba(255, 255, 255, 0.02)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '12px',
-    padding: '0.35rem',
+    gap: '0.25rem',
+    background: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius-sm)',
+    padding: '0.25rem',
     width: 'fit-content',
     alignSelf: 'flex-start',
   },
   tabButton: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.6rem',
-    padding: '0.6rem 1.25rem',
-    borderRadius: '8px',
-    fontSize: '0.88rem',
-    fontWeight: '600',
-    border: 'none',
+    gap: '0.5rem',
+    padding: '0.45rem 1rem',
+    borderRadius: '6px',
+    fontSize: '14px',
+    fontWeight: 500,
+    border: '1px solid transparent',
     background: 'transparent',
-    color: 'hsl(var(--color-text-muted))',
+    color: 'var(--text-secondary)',
     cursor: 'pointer',
-    transition: 'all 0.25s cubic-bezier(0.4, 0, 0.2, 1)',
+    transition: 'background 0.15s ease, color 0.15s ease',
   },
   activeTabButton: {
-    background: 'rgba(255, 255, 255, 0.08)',
-    color: 'hsl(var(--color-primary))',
-    boxShadow: '0 4px 12px rgba(6, 182, 212, 0.15), inset 0 1px 0 rgba(255,255,255,0.05)',
+    background: 'var(--surface)',
+    color: 'var(--text)',
+    border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-sm)',
   },
   daoContentWrapper: {
     width: '100%',
   },
   tabContentPanel: {
-    padding: '1.75rem',
+    padding: '1.5rem',
     width: '100%',
   },
   tableWrapper: {
@@ -1461,18 +1443,16 @@ const styles = {
     textAlign: 'left',
   },
   th: {
-    padding: '0.75rem 1rem',
-    fontSize: '0.75rem',
-    fontWeight: '600',
-    color: 'hsl(var(--color-text-muted))',
-    textTransform: 'uppercase',
-    letterSpacing: '0.05em',
-    borderBottom: '1px solid var(--border-color)',
+    padding: '0.6rem 1rem',
+    fontSize: '13px',
+    fontWeight: 500,
+    color: 'var(--text-muted)',
+    borderBottom: '1px solid var(--border)',
   },
   td: {
-    padding: '1rem',
-    fontSize: '0.85rem',
-    borderBottom: '1px solid var(--border-color)',
+    padding: '0.85rem 1rem',
+    fontSize: '14px',
+    borderBottom: '1px solid var(--border)',
   },
   tdRow: {
     transition: 'background 0.2s',
@@ -1496,7 +1476,7 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '1rem',
-    background: 'rgba(255, 255, 255, 0.01)',
+    background: 'var(--surface)',
   },
   propHeader: {
     display: 'flex',
@@ -1504,22 +1484,18 @@ const styles = {
     gap: '1rem',
   },
   propTitle: {
-    fontSize: '1rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-primary))',
+    fontSize: '15px',
+    fontWeight: 600,
+    color: 'var(--text)',
   },
   propCreator: {
-    fontSize: '0.75rem',
-    color: 'hsl(var(--color-text-muted))',
+    fontSize: '13px',
+    color: 'var(--text-muted)',
   },
   timeSection: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.5rem',
-    padding: '0.35rem 0.75rem',
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '8px',
     alignSelf: 'flex-start',
   },
   optionsList: {
@@ -1531,10 +1507,9 @@ const styles = {
   voteBtn: {
     width: '100%',
     padding: '0.65rem',
-    fontSize: '0.85rem',
-    fontWeight: '600',
+    fontSize: '14px',
+    fontWeight: 500,
     justifyContent: 'center',
-    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   resultsBarContainer: {
     position: 'relative',
@@ -1560,19 +1535,17 @@ const styles = {
     padding: '0 0.85rem',
     display: 'flex',
     justifyContent: 'space-between',
-    fontSize: '0.82rem',
+    fontSize: '13px',
   },
   ledgerSection: {
-    borderTop: '1px solid var(--border-color)',
+    borderTop: '1px solid var(--border)',
     paddingTop: '0.75rem',
     marginTop: '0.5rem',
   },
   ledgerTitle: {
-    fontSize: '0.75rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-muted))',
-    textTransform: 'uppercase',
-    letterSpacing: '0.03em',
+    fontSize: '13px',
+    fontWeight: 500,
+    color: 'var(--text-secondary)',
     display: 'block',
     marginBottom: '0.4rem',
   },
@@ -1586,11 +1559,11 @@ const styles = {
   ledgerRow: {
     display: 'flex',
     justifyContent: 'space-between',
-    fontSize: '0.75rem',
-    color: 'hsl(var(--color-text-secondary))',
+    fontSize: '13px',
+    color: 'var(--text-secondary)',
   },
   ledgerAddr: {
-    color: '#06b6d4',
+    color: 'var(--text-secondary)',
   },
   modalOverlay: {
     position: 'fixed',
@@ -1598,8 +1571,7 @@ const styles = {
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
-    backdropFilter: 'blur(8px)',
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1621,9 +1593,9 @@ const styles = {
     alignItems: 'center',
   },
   modalTitle: {
-    fontSize: '1.25rem',
-    fontWeight: '800',
-    letterSpacing: '-0.02em',
+    fontSize: '16px',
+    fontWeight: 600,
+    color: 'var(--text)',
   },
   modalCloseBtn: {
     background: 'transparent',

@@ -9,32 +9,40 @@ export default {
   },
   theme: {
     extend: {
+      // Design rules: docs/DESIGN.md. Inter everywhere ("display" is kept as a name, it is Inter now),
+      // one mono font for identifiers, one accent (blue-600), neutral shadows only.
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        display: ['Space Grotesk', 'sans-serif'],
+        display: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
         mono: ['JetBrains Mono', 'Menlo', 'monospace']
       },
       colors: {
+        // Theme-aware tokens from src/index.css (they follow light/dark): bg-surface, border-line, text-muted...
+        surface: 'var(--surface)',
+        line: 'var(--border)',
+        muted: 'var(--text-muted)',
+        accent: 'var(--accent)',
+        // Legacy names, all mapped to the one accent or to slate.
         brand: {
           50: '#eff6ff',
           100: '#dbeafe',
-          500: '#0070F3',
+          500: '#2563eb',
           600: '#2563eb',
           700: '#1d4ed8',
-          violet: '#6366F1',
-          dark: '#0B0F19'
+          violet: '#2563eb',
+          dark: '#0f172a'
         },
         zx: {
           bg: '#F8FAFC',
           card: '#FFFFFF',
-          primary: '#0284C7',
-          secondary: '#4F46E5',
+          primary: '#2563eb',
+          secondary: '#475569',
         }
       },
       boxShadow: {
-        'soft': '0 12px 34px -10px rgba(0, 80, 240, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.03)',
-        'card': '0 20px 40px -15px rgba(15, 23, 42, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.02)',
-        'glow': '0 8px 24px -4px rgba(37, 99, 235, 0.45)'
+        'soft': '0 1px 2px rgba(15, 23, 42, 0.04)',
+        'card': '0 1px 2px rgba(15, 23, 42, 0.04)',
+        'glow': '0 1px 2px rgba(15, 23, 42, 0.06)'
       },
       animation: {
         'blob': 'blob 7s infinite',

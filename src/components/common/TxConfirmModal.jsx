@@ -32,7 +32,7 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
     <div className="max-lg:!p-4" style={styles.backdrop} role="dialog" aria-modal="true" aria-labelledby="tx-confirm-title">
       <div className="glass-panel max-lg:!max-h-[90dvh] max-sm:!p-4 max-sm:!gap-3 max-sm:!rounded-2xl" style={styles.card}>
         <div style={styles.header}>
-          <FileSignature size={22} style={{ color: 'hsl(var(--color-primary, 217 91% 60%))', flexShrink: 0 }} />
+          <FileSignature size={20} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
           <h2 id="tx-confirm-title" className="max-sm:!text-[1.05rem]" style={styles.title}>Confirm transaction</h2>
           <button type="button" onClick={onCancel} aria-label="Cancel" className="max-lg:min-w-[40px] max-lg:min-h-[40px] max-lg:inline-flex max-lg:items-center max-lg:justify-center max-lg:-mr-2" style={styles.close}><X size={18} /></button>
         </div>
@@ -78,8 +78,8 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
         </div>
 
         {d.writesData && (
-          <div role="alert" style={styles.warning}>
-            <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+          <div role="alert" className="status-warn">
+            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
               This writes data to {d.chainName}. It is public and permanent: anyone can read it, and it stays in the
               chain&apos;s history even if it is deleted later.
@@ -93,8 +93,8 @@ export default function TxConfirmModal({ details, onConfirm, onCancel }) {
         </p>
 
         <div className="max-sm:flex-wrap" style={styles.buttons}>
-          <button type="button" className="btn-secondary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onCancel} style={styles.button}>Cancel</button>
-          <button type="button" className="btn-primary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onConfirm} style={styles.button}>Confirm and send</button>
+          <button type="button" className="btn-secondary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn-primary max-lg:min-h-[40px] max-sm:flex-auto max-sm:justify-center" onClick={onConfirm}>Confirm and send</button>
         </div>
       </div>
     </div>
@@ -132,33 +132,26 @@ export function TxConfirmHost() {
 const styles = {
   backdrop: {
     position: 'fixed', inset: 0, zIndex: 100000, backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', display: 'flex',
-    alignItems: 'center', justifyContent: 'center', padding: '1.5rem'
+    display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem'
   },
   card: {
-    maxWidth: '560px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '1.5rem 1.75rem',
-    borderRadius: '20px', backgroundColor: 'var(--bg-card)', border: '1px solid var(--border-color)',
-    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.35)', display: 'flex', flexDirection: 'column', gap: '1rem'
+    maxWidth: '560px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '1.5rem',
+    borderRadius: 'var(--radius)', backgroundColor: 'var(--surface)', border: '1px solid var(--border)',
+    boxShadow: 'var(--shadow-md)', display: 'flex', flexDirection: 'column', gap: '1rem'
   },
   header: { display: 'flex', alignItems: 'center', gap: '0.6rem' },
-  title: { flex: 1, margin: 0, fontFamily: 'var(--font-display)', fontSize: '1.2rem', fontWeight: 800, color: 'hsl(var(--color-text-primary))' },
-  close: { background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--color-text-muted))', padding: '0.25rem' },
+  title: { flex: 1, margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text)' },
+  close: { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: '0.25rem' },
   rows: { display: 'flex', flexDirection: 'column', gap: '0.55rem' },
   row: { display: 'grid', gridTemplateColumns: '170px 1fr', gap: '0.75rem', alignItems: 'baseline' },
-  label: { fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'hsl(var(--color-text-muted))' },
-  value: { fontSize: '0.85rem', color: 'hsl(var(--color-text-primary))', wordBreak: 'break-all' },
-  mono: { fontFamily: 'var(--font-mono, monospace)', fontSize: '0.8rem' },
-  hint: { fontSize: '0.75rem', color: 'hsl(var(--color-text-secondary))' },
+  label: { fontSize: '13px', color: 'var(--text-muted)' },
+  value: { fontSize: '14px', color: 'var(--text)', wordBreak: 'break-all' },
+  mono: { fontFamily: 'var(--font-mono, monospace)', fontSize: '12px' },
+  hint: { fontSize: '13px', color: 'var(--text-muted)' },
   argsBox: { display: 'flex', flexDirection: 'column', gap: '0.35rem' },
-  args: { listStyle: 'none', margin: 0, padding: '0.5rem 0.75rem', borderRadius: '10px', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.3rem' },
-  arg: { display: 'grid', gridTemplateColumns: '140px 1fr', gap: '0.5rem', wordBreak: 'break-all', color: 'hsl(var(--color-text-primary))' },
-  argName: { fontSize: '0.78rem', fontWeight: 600, color: 'hsl(var(--color-text-secondary))' },
-  warning: {
-    display: 'flex', gap: '0.6rem', alignItems: 'flex-start', padding: '0.75rem 0.9rem', borderRadius: '10px',
-    background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.35)', color: 'rgb(185, 28, 28)',
-    fontSize: '0.82rem', lineHeight: 1.45
-  },
-  note: { margin: 0, fontSize: '0.78rem', lineHeight: 1.5, color: 'hsl(var(--color-text-secondary))' },
-  buttons: { display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' },
-  button: { padding: '0.55rem 1.25rem', fontSize: '0.85rem', borderRadius: '10px' }
+  args: { listStyle: 'none', margin: 0, padding: '0.5rem 0.75rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', background: 'var(--surface-subtle)', display: 'flex', flexDirection: 'column', gap: '0.3rem' },
+  arg: { display: 'grid', gridTemplateColumns: '140px 1fr', gap: '0.5rem', wordBreak: 'break-all', color: 'var(--text)' },
+  argName: { fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' },
+  note: { margin: 0, fontSize: '13px', lineHeight: 1.5, color: 'var(--text-muted)' },
+  buttons: { display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }
 };

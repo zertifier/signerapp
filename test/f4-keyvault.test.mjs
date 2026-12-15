@@ -102,7 +102,7 @@ test('N-K6: device mode refused off the dedicated origin; allowed only for a non
   await assert.rejects(kv.unlock(entry.id), refused('deviceOffOrigin'));
 });
 
-test('file (D6): <org>-signing-key.vault.json round trip; his Vault-Key file is pointed to "Load from Hard Drive"', async () => {
+test('file (D6): <org>-signing-key.vault.json round trip; his Vault-Key file is pointed to "Load from hard drive"', async () => {
   setup();
   const signer = await mockSigners.signerFromPem(p384.keyPem);
   const { fileName, text } = await kv.sealForFile(signer, { passphrase: PASS, org: 'ZERTIFIER SL' });
@@ -118,7 +118,7 @@ test('file (D6): <org>-signing-key.vault.json round trip; his Vault-Key file is 
 
   const legacy = JSON.stringify({ contract: 'KeyStorage', owner: OWNER, keyData: 'aXY=.dGFn.Y3Q=', encType: 'AES-256-GCM', keyType: 'secp256r1', publicKeyPem: '', savedAt: '2026-01-01' });
   assert.equal(kv.detectVaultFile(legacy), 'legacy');
-  await assert.rejects(kv.openFromFile(legacy, PASS), (e) => e.code === 'legacyFile' && /Load from Hard Drive/.test(e.message));
+  await assert.rejects(kv.openFromFile(legacy, PASS), (e) => e.code === 'legacyFile' && /Load from hard drive/.test(e.message));
   await assert.rejects(kv.openFromFile('q83vEjRWeJA=.q83vEjRWeJCrze8SNFZ4kA==.q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQ', PASS), refused('legacyFile'));
   await assert.rejects(kv.openFromFile('{"hello":"world"}', PASS), refused('badFile'));
 });

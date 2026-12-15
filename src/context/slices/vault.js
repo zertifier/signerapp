@@ -417,7 +417,7 @@ export function createVaultController(overrides = {}) {
     });
   }
 
-  /** His "Recover from Smart Contract": getKey(owner), decrypt with the session key, load. */
+  /** His "Recover from smart contract": getKey(owner), decrypt with the session key, load. */
   async function recoverKeyFromChain({ owner } = {}) {
     const { binding } = await chainContext();
     const who = ownerOf(owner);
@@ -447,7 +447,7 @@ export function createVaultController(overrides = {}) {
   }
 
   /**
-   * His "Save to Hard Drive (.vault.json)": { contract: 'KeyStorage', owner, keyData, encType,
+   * His "Save to hard drive (.vault.json)": { contract: 'KeyStorage', owner, keyData, encType,
    * keyType, publicKeyPem, savedAt } as signerapp-encrypted-<keyType>.vault.json. Returns
    * { fileName, text }; the caller downloads it.
    */
@@ -480,7 +480,7 @@ export function createVaultController(overrides = {}) {
     return 'unknown';
   }
 
-  /** His "Load from Hard Drive": a .vault.json he (or this app) saved, opened with the session key. */
+  /** His "Load from hard drive": a .vault.json he (or this app) saved, opened with the session key. */
   async function openKeyFile(file) {
     const text = typeof file === 'string' ? file : await file?.text?.();
     if (typeof text !== 'string' || keyFileKind(text) !== 'his') throw new VaultError('badFile', 'Choose a .vault.json key file');
@@ -586,7 +586,7 @@ export function createVaultController(overrides = {}) {
     } catch {
       unread = true; // the read failed (network, relay budget): said below, nothing loaded
     }
-    if (unread) notices.push('Your CredentialsStorage records could not be read now (network busy): try Recover from Smart Contract on the Keys page in a minute.');
+    if (unread) notices.push('Your CredentialsStorage records could not be read now (network busy): try Recover from smart contract on the Keys page in a minute.');
     if (!stillHere()) return { key: out.key === 'loaded' ? 'loaded' : 'kept', certificate: null };
     if (notices.length) set({ chainNotice: notices.join(' ') });
     return out;

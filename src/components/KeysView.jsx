@@ -1,4 +1,4 @@
-// Keys page: Josep's "Cryptographic Key Vault" (b4290ec:signerapp/src/components/KeysView.jsx),
+// Keys page: Josep's "Key vault" (b4290ec:signerapp/src/components/KeysView.jsx),
 // restored in place by P2 (docs/RESTORE-SPEC.md §7.3, §9.2 K1-K14, D4-D10).
 //
 // His layout, styles, labels, modals and flows are kept. What changed, and why:
@@ -7,9 +7,9 @@
 // - Saving and recovering work exactly as in his signer (owner's decision 2026-12-14, D6/D7): the
 //   PKCS#8 PEM is encrypted with AES-256-GCM under the wallet's "aes256" Vault Encryption Key, which
 //   the login unlocked (src/vault/chainKey.js), and stored as his record "iv.tag.ciphertext": in his
-//   .vault.json ("Save to Hard Drive") or with setKey(keyData, "AES-256-GCM", keyType) on his
-//   CredentialsStorage ("Save to ... Smart Contract", one click). "Recover from Smart Contract" and
-//   "Load from Hard Drive" decrypt with the same key; the login also recovers the key by itself.
+//   .vault.json ("Save to hard drive") or with setKey(keyData, "AES-256-GCM", keyType) on his
+//   CredentialsStorage ("Save to ... Smart Contract", one click). "Recover from smart contract" and
+//   "Load from hard drive" decrypt with the same key; the login also recovers the key by itself.
 //   The contract address comes from /signerapp/api/config and is read-only (D8); no simulated storage.
 // - Every chain write goes through runTx (TxConfirmModal, chain re-check, I9); reads go through
 //   /signerapp/api/rpc. Delete explains that the chain's history keeps the old record (K9).
@@ -22,7 +22,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Copy, Check, Download, Upload, Eye, EyeOff, Lock, Shield,
-  CheckCircle2, Key, AlertCircle, ShieldCheck, X, Sparkles,
+  CheckCircle2, Key, AlertCircle, ShieldCheck, X, Plus,
   HardDrive, RefreshCw, FileCode, Database, ChevronDown, ChevronUp,
   Trash2, AlertTriangle, Fuel, Unlock
 } from 'lucide-react';
@@ -245,14 +245,14 @@ export function PrivateKeyPanel({
   return (
     <div style={wrapStyle}>
       <div className={ROW_WRAP} style={styles.rowLabel}>
-        <span>{keyType.toUpperCase()} Private Key ({format === 'json' ? 'JSON / JWK' : 'PEM PKCS#8'})</span>
+        <span>Private key ({format === 'json' ? 'JWK' : 'PEM PKCS#8'})</span>
         <div style={styles.btnGroup}>
           <div style={styles.modeToggleGroup}>
             <button
               type="button"
               onClick={() => onFormat('pem')}
               className={TOGGLE_TAP}
-              style={{ ...(format === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn), padding: '0.18rem 0.5rem', fontSize: '0.68rem' }}
+              style={{ ...(format === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn) }}
             >
               PEM
             </button>
@@ -260,7 +260,7 @@ export function PrivateKeyPanel({
               type="button"
               onClick={() => onFormat('json')}
               className={TOGGLE_TAP}
-              style={{ ...(format === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn), padding: '0.18rem 0.5rem', fontSize: '0.68rem' }}
+              style={{ ...(format === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn) }}
             >
               JSON
             </button>
@@ -269,7 +269,7 @@ export function PrivateKeyPanel({
             type="button"
             onClick={revealed ? onHide : onToggleConfirm}
             disabled={!extractable}
-            className={TAP_ICON} style={styles.iconActionBtn}
+            className={`btn-ghost ${TAP_ICON}`} style={styles.iconActionBtn}
             title={revealed ? 'Hide Private Key' : 'Reveal Private Key'}
           >
             {revealed ? <EyeOff size={iconSize - 1} /> : <Eye size={iconSize - 1} />}
@@ -278,7 +278,7 @@ export function PrivateKeyPanel({
             type="button"
             onClick={onDownload}
             disabled={!revealed}
-            className={TAP_ICON} style={{ ...styles.iconActionBtn, opacity: revealed ? 1 : 0.5 }}
+            className={`btn-ghost ${TAP_ICON}`} style={styles.iconActionBtn}
             title={revealed ? `Download Private Key (${format.toUpperCase()})` : 'Reveal the private key first'}
           >
             <Download size={iconSize - 1} />
@@ -287,31 +287,31 @@ export function PrivateKeyPanel({
             type="button"
             onClick={onCopy}
             disabled={!revealed}
-            className={TAP_ICON} style={{ ...styles.copyBtn, opacity: revealed ? 1 : 0.5 }}
+            className={`btn-ghost ${TAP_ICON}`} style={styles.copyBtn}
             title={revealed ? 'Copy Private Key' : 'Reveal the private key first'}
           >
-            {copied ? <Check size={iconSize - 1} style={{ color: '#10b981' }} /> : <Copy size={iconSize - 1} />}
+            {copied ? <Check size={iconSize - 1} style={{ color: 'var(--success-text)' }} /> : <Copy size={iconSize - 1} />}
           </button>
         </div>
       </div>
       {revealed ? (
         <>
           <textarea readOnly value={value} style={{ ...styles.textareaDisplay, height }} className="mono-display" />
-          <span style={{ fontSize: '0.7rem', color: '#ef4444', fontWeight: '700' }}>
+          <span className="hint text-err">
             Private key visible: hidden again in {secondsLeft} s. Anyone who sees or copies it can sign as you.
           </span>
         </>
       ) : (
-        <div className="max-lg:!h-auto max-lg:![word-break:normal]" style={{ ...styles.valDisplay, height, minHeight: height, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.4rem', color: 'hsl(var(--color-text-muted))', textAlign: 'center' }}>
-          <Lock size={iconSize + 4} style={{ color: 'hsl(var(--color-text-muted))' }} />
+        <div className="max-lg:!h-auto max-lg:![word-break:normal]" style={{ ...styles.valDisplay, height, minHeight: height, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+          <Lock size={16} style={{ color: 'var(--text-muted)' }} />
           {!extractable ? (
             <span>This key is kept by the device: it cannot be revealed, copied or downloaded.</span>
           ) : !confirmOpen ? (
             <span>Click the eye icon to reveal the {keyType} private key ({format.toUpperCase()}).</span>
           ) : (
             <>
-              <span style={{ fontSize: '0.75rem' }}>
-                Type <code className="mono-display">{confirmation}</code> to reveal the private key (hidden again after {REVEAL_SECONDS} s):
+              <span>
+                Type <code className="mono-id">{confirmation}</code> to reveal the private key (hidden again after {REVEAL_SECONDS} s):
               </span>
               <div style={{ display: 'flex', gap: '0.4rem', width: '100%', maxWidth: '360px' }}>
                 <input
@@ -321,15 +321,14 @@ export function PrivateKeyPanel({
                   placeholder={confirmation || ''}
                   autoComplete="off"
                   spellCheck={false}
-                  style={{ ...styles.contractInput, padding: '0.35rem 0.6rem' }}
-                  className="mono-display"
+                  style={{ ...styles.contractInput, padding: '0.35rem 0.6rem', fontFamily: 'var(--font-mono)' }}
                 />
                 <button
                   type="button"
                   data-action="reveal"
                   onClick={onReveal}
                   disabled={!canReveal}
-                  className={TAP} style={{ ...styles.smallCardBtn, opacity: canReveal ? 1 : 0.5, cursor: canReveal ? 'pointer' : 'not-allowed' }}
+                  className={`btn-secondary btn-sm ${TAP}`}
                 >
                   <Eye size={12} />
                   <span>Reveal</span>
@@ -361,31 +360,27 @@ export function SmartContractSaveOption({
   const ready = !blockedReason && !hasNoGas && !isCheckingGas && !isSaving;
 
   return (
-    <div style={{ ...styles.storageDestinationCard, flexDirection: 'column', alignItems: 'stretch', cursor: 'default' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-        <div style={{ ...styles.cardIconBox, background: 'rgba(16, 185, 129, 0.12)' }}>
-          <Database size={22} style={{ color: '#10b981' }} />
-        </div>
-        <div style={{ flex: 1, textAlign: 'left' }}>
-          <div style={{ fontWeight: '800', fontSize: '0.95rem', color: 'hsl(var(--color-text-primary))' }}>
+    <div style={{ ...styles.storageDestinationCard, flexDirection: 'column', alignItems: 'stretch', cursor: 'default', gap: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+        <Database size={18} style={{ color: 'var(--text-muted)', flexShrink: 0, marginTop: '0.1rem' }} />
+        <div style={{ flex: 1, minWidth: 0, textAlign: 'left' }}>
+          <div style={{ fontWeight: '600', fontSize: '0.875rem', color: 'var(--text)' }}>
             Save to CredentialsStorage Smart Contract (Gnosis Chain)
           </div>
-          <div style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.15rem' }}>
+          <div className="hint" style={{ marginTop: '0.15rem' }}>
             {viewMode === 'basic'
-              ? 'Saves your encrypted key on-chain in the Gnosis Chain CredentialsStorage contract'
-              : <>Executes <code>setKey(keyData, "{CHAIN_ENC_TYPE}", "{keyType}")</code> on Gnosis Chain</>}
+              ? 'Stores the encrypted key on-chain.'
+              : <>Executes <code className="mono-id">setKey(keyData, "{CHAIN_ENC_TYPE}", "{keyType}")</code> on Gnosis Chain</>}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-            <span className="badge badge-success" style={{ fontSize: '0.68rem', backgroundColor: 'rgba(16, 185, 129, 0.12)', color: '#10b981', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
-              Contract: CredentialsStorage
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.4rem', flexWrap: 'wrap', fontSize: '0.8125rem' }}>
+            <span className="pill">Contract: CredentialsStorage</span>
             {contractAddress && (
               <>
-                <code style={{ fontSize: '0.72rem', color: '#10b981' }}>
+                <code className="mono-id">
                   {contractAddress.slice(0, 10)}...{contractAddress.slice(-6)}
                 </code>
                 {hasExplorer && (
-                  <span className={LINK_TAP} style={{ fontSize: '0.72rem', fontWeight: '700', textDecoration: 'underline', color: '#06b6d4', display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <span className={`btn-link ${LINK_TAP}`} style={{ fontSize: '0.8125rem' }}>
                     <ExplorerLink chainId={chainId} address={contractAddress}>Gnosisscan</ExplorerLink>
                   </span>
                 )}
@@ -396,56 +391,43 @@ export function SmartContractSaveOption({
       </div>
 
       {!configured ? (
-        <div style={{ marginTop: '0.75rem' }}>
-          <ContractNotConfigured name="CredentialsStorage" chainId={chainId} />
-        </div>
+        <ContractNotConfigured name="CredentialsStorage" chainId={chainId} />
       ) : (
-        <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
           {viewMode === 'advanced' && (
             <>
               <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label style={{ fontSize: '0.7rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
+                <label className="form-label" style={{ margin: 0 }}>
                   {chainName} CredentialsStorage Contract Address
                 </label>
-                <span className={LINK_TAP} style={{ fontSize: '0.7rem', fontWeight: '700', color: '#10b981' }}>
+                <span className={`btn-link ${LINK_TAP}`} style={{ fontSize: '0.8125rem' }}>
                   {hasExplorer
                     ? <ExplorerLink chainId={chainId} address={contractAddress}>View on Explorer</ExplorerLink>
                     : 'From the server configuration'}
                 </span>
               </div>
-              <div style={{ ...styles.contractInput, wordBreak: 'break-all' }} className="mono-display" title="From the server configuration">
+              <div style={{ ...styles.contractInput, wordBreak: 'break-all', backgroundColor: 'var(--surface-subtle)' }} className="mono-id" title="From the server configuration">
                 {contractAddress}
               </div>
             </>
           )}
-          {/* Gas Verification Status Box */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0.65rem 0.85rem',
-            borderRadius: '10px',
-            backgroundColor: hasNoGas ? 'rgba(239, 68, 68, 0.08)' : 'rgba(16, 185, 129, 0.08)',
-            border: `1px solid ${hasNoGas ? 'rgba(239, 68, 68, 0.25)' : 'rgba(16, 185, 129, 0.25)'}`,
-            fontSize: '0.78rem'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {/* Gas balance: a status line, not a box */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', fontSize: '0.8125rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
               {isCheckingGas ? (
-                <RefreshCw size={14} className="animate-spin" style={{ color: 'hsl(var(--color-text-muted))' }} />
-              ) : hasNoGas ? (
-                <AlertCircle size={15} style={{ color: '#ef4444' }} />
+                <RefreshCw size={14} className="animate-spin" style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
               ) : (
-                <CheckCircle2 size={15} style={{ color: '#10b981' }} />
+                <span className={`dot ${hasNoGas ? 'dot-err' : 'dot-ok'}`} />
               )}
-              <div>
-                <span style={{ color: 'hsl(var(--color-text-secondary))' }}>
+              <div style={{ minWidth: 0 }}>
+                <span style={{ color: 'var(--text-secondary)' }}>
                   Saldo de Gas ({chainName}):{' '}
                 </span>
-                <strong style={{ color: hasNoGas ? '#ef4444' : '#10b981' }} className="mono-display max-lg:!whitespace-nowrap">
+                <strong className={`max-lg:!whitespace-nowrap ${hasNoGas ? 'text-err' : ''}`} style={{ fontWeight: '600' }}>
                   {isCheckingGas ? 'Comprovant saldo...' : `${formattedGas} xDAI`}
                 </strong>
                 {gasCheckError && !isCheckingGas && (
-                  <span style={{ display: 'block', fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
+                  <span className="hint" style={{ display: 'block' }}>
                     No s'ha pogut comprovar el saldo: {gasCheckError}
                   </span>
                 )}
@@ -456,46 +438,26 @@ export function SmartContractSaveOption({
               type="button"
               onClick={onRefresh}
               disabled={isCheckingGas}
-              className={TAP_ICON}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'hsl(var(--color-text-secondary))',
-                cursor: isCheckingGas ? 'default' : 'pointer',
-                padding: '0.2rem',
-                display: 'flex',
-                alignItems: 'center'
-              }}
+              className={`btn-ghost ${TAP_ICON}`}
+              style={styles.iconActionBtn}
               title="Torna a comprovar el saldo de gas a la xarxa"
             >
               <RefreshCw size={13} className={isCheckingGas ? 'animate-spin' : ''} />
             </button>
           </div>
 
-          {/* Warning Box if hasNoGas */}
+          {/* No gas: one status box with what to do */}
           {hasNoGas && !isCheckingGas && (
-            <div style={{
-              padding: '0.65rem 0.85rem',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(239, 68, 68, 0.1)',
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              color: '#ef4444',
-              fontSize: '0.74rem',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.25rem'
-            }}>
-              <strong style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <AlertCircle size={13} />
+            <div className="status-err" style={{ flexDirection: 'column', gap: '0.35rem' }}>
+              <strong style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontWeight: '600' }}>
+                <AlertCircle size={14} />
                 Transacció bloquejada: No hi ha gas disponible a la wallet
               </strong>
-              <span>
-                El teu saldo és de <strong>{formattedGas} xDAI</strong>. Per poder registrar la teva clau xifrada al Smart Contract necessites tenir xDAI a la teva wallet per pagar les comissions de la xarxa ({chainName}).
-              </span>
+              <span>Necessites xDAI a la wallet per pagar la comissió de {chainName}.</span>
               {canRequestGas && (
-                <div style={{ marginTop: '0.35rem' }}>
-                  <button type="button" onClick={onRequestGas} className={TAP} style={styles.dangerSmallBtn}>
-                    <Fuel size={12} />
+                <div style={{ marginTop: '0.15rem' }}>
+                  <button type="button" onClick={onRequestGas} className={`btn-secondary btn-sm ${TAP}`}>
+                    <Fuel size={13} />
                     <span>Sol·licitar gas xDAI</span>
                   </button>
                 </div>
@@ -503,15 +465,15 @@ export function SmartContractSaveOption({
             </div>
           )}
           {(hasNoGas || canSwitchChain) && onSwitchChain && (
-            <div style={{ marginTop: '0.1rem' }}>
-              <button type="button" onClick={onSwitchChain} className={TAP} style={styles.dangerSmallBtn}>
-                <span>🦊 Canviar o afegir Gnosis Chain a MetaMask</span>
+            <div>
+              <button type="button" onClick={onSwitchChain} className={`btn-secondary btn-sm ${TAP}`}>
+                <span>Canviar o afegir Gnosis Chain a MetaMask</span>
               </button>
             </div>
           )}
 
           {blockedReason && (
-            <div style={{ fontSize: '0.74rem', color: '#d97706', fontWeight: '600' }}>{blockedReason}.</div>
+            <div className="hint text-warn">{blockedReason}.</div>
           )}
 
           <button
@@ -519,16 +481,8 @@ export function SmartContractSaveOption({
             data-action="chain-save"
             disabled={!ready}
             onClick={() => onSave()}
-            style={{
-              ...styles.saveEncryptedBtn,
-              ...(hasNoGas ? {
-                backgroundColor: 'rgba(239, 68, 68, 0.12)',
-                borderColor: 'rgba(239, 68, 68, 0.3)',
-                color: '#ef4444',
-                cursor: 'not-allowed',
-                opacity: 0.8
-              } : !ready ? { opacity: 0.55, cursor: 'not-allowed' } : {})
-            }}
+            className="btn-primary"
+            style={{ width: '100%' }}
           >
             {isSaving ? (
               <RefreshCw size={15} className="animate-spin" />
@@ -549,8 +503,8 @@ export function SmartContractSaveOption({
                 : `Send setKey() Transaction to ${chainName} (${(contractAddress || '').slice(0, 8)}...)`}
             </span>
           </button>
-          <span style={{ fontSize: '0.7rem', color: 'hsl(var(--color-text-muted))' }}>
-            Owner (msg.sender): <span className="mono-display max-lg:![word-break:normal] max-lg:![overflow-wrap:anywhere]">{owner || 'Wallet not connected'}</span>. A confirmation window shows the transaction before anything is sent.
+          <span className="hint" title="Owner (msg.sender) of the key record. A confirmation window shows the transaction before anything is sent.">
+            From <span className="mono-id">{owner || 'Wallet not connected'}</span>. You review the transaction before it is sent.
           </span>
         </div>
       )}
@@ -1145,10 +1099,7 @@ export default function KeysView({ setCurrentView }) {
 
   const sourceBadge = (advanced) => (SOURCE_BADGES[vault.keySource] ?? ['In This Tab', 'Held in this tab'])[advanced ? 1 : 0];
   const certBadge = certJwk && hasKey ? (
-    <span style={{
-      ...styles.badgeImported,
-      ...(keyMatchesCert ? {} : { backgroundColor: 'rgba(245, 158, 11, 0.1)', color: '#d97706', borderColor: 'rgba(245, 158, 11, 0.3)' })
-    }}>
+    <span className={keyMatchesCert ? 'pill pill-ok' : 'pill pill-warn'}>
       {keyMatchesCert ? 'Matches certificate' : 'Does not match the loaded certificate'}
     </span>
   ) : null;
@@ -1168,11 +1119,11 @@ export default function KeysView({ setCurrentView }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
         <div style={styles.header}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
-            <h1 style={styles.title} className="max-sm:!text-[1.5rem]">Cryptographic Key Vault</h1>
+            <h1 style={styles.title} className="page-title">Key vault</h1>
           </div>
-          <p style={styles.subtitle} className="max-lg:!whitespace-normal">
+          <p style={styles.subtitle} className="page-intro">
             {viewMode === 'basic'
-              ? 'Generate your cryptographic key, save it encrypted to your Hard Drive or Gnosis Chain, or recover an existing key.'
+              ? 'Create or restore the key that signs your credentials.'
               : <>Generate random <strong>secp256r1</strong> or <strong>secp384r1</strong> keys, encrypt them with your wallet's <code>"aes256"</code> Vault Key, and store or recover them from your Hard Drive or the <strong>Gnosis Chain CredentialsStorage Smart Contract</strong>.</>}
           </p>
         </div>
@@ -1183,7 +1134,7 @@ export default function KeysView({ setCurrentView }) {
             <button
               onClick={handleRecoverFromSmartContract}
               disabled={isRecoveringOnChain || isDeletingOnChain}
-              className={`${TAP} ${FULL_BTN}`}
+              className={`btn-secondary ${TAP} ${FULL_BTN}`}
               style={styles.recoverContractBtn}
               title="Calls getKey(owner) on the Gnosis Chain CredentialsStorage contract and decrypts with your Vault Encryption Key"
             >
@@ -1194,7 +1145,7 @@ export default function KeysView({ setCurrentView }) {
             <button
               onClick={handleDeleteKeyFromSmartContract}
               disabled={isDeletingOnChain || isRecoveringOnChain}
-              className={`${TAP} ${FULL_BTN}`}
+              className={`btn-ghost ${TAP} ${FULL_BTN}`}
               style={styles.deleteContractBtn}
               title="Sends an on-chain transaction to setKey('', '', '') to empty your stored key record on the Smart Contract"
             >
@@ -1204,7 +1155,7 @@ export default function KeysView({ setCurrentView }) {
 
             <label
               htmlFor="recover-disk-key-input"
-              className={`${TAP} ${FULL_BTN}`}
+              className={`btn-secondary ${TAP} ${FULL_BTN}`}
               style={styles.secondaryActionBtn}
               title="Load and decrypt an encrypted .vault.json key file from your hard drive"
             >
@@ -1214,7 +1165,7 @@ export default function KeysView({ setCurrentView }) {
 
             <button
               onClick={openContractCodeModal}
-              className={`${TAP} ${FULL_BTN}`}
+              className={`btn-secondary ${TAP} ${FULL_BTN}`}
               style={styles.secondaryActionBtn}
               title="View CredentialsStorage.sol Smart Contract and its Gnosis Chain address"
             >
@@ -1226,11 +1177,11 @@ export default function KeysView({ setCurrentView }) {
       </div>
 
       {statusBanner && (
-        <div className="max-sm:!flex-wrap" style={styles.toastBanner}>
-          <CheckCircle2 size={16} style={{ color: '#10b981', flexShrink: 0 }} />
+        <div role="status" className="status-ok max-sm:!flex-wrap" style={styles.toastBanner}>
+          <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
           <span className={`${WRAP_TEXT} max-sm:!flex-[1_1_calc(100%-2rem)]`}>{statusBanner.text}</span>
           {statusBanner.tx && hasExplorer && (
-            <span className={LINK_TAP} style={{ fontWeight: '700', whiteSpace: 'nowrap' }}>
+            <span className={LINK_TAP} style={{ fontWeight: '500', whiteSpace: 'nowrap', textDecoration: 'underline' }}>
               <ExplorerLink chainId={chainId} tx={statusBanner.tx}>View on Explorer</ExplorerLink>
             </span>
           )}
@@ -1238,22 +1189,22 @@ export default function KeysView({ setCurrentView }) {
       )}
 
       {errorBanner && (
-        <div style={styles.errorBox}>
-          <AlertCircle size={16} style={{ color: '#ef4444', flexShrink: 0 }} />
+        <div role="alert" className="status-err" style={styles.errorBox}>
+          <AlertCircle size={16} style={{ flexShrink: 0 }} />
           <span className={WRAP_TEXT}>{errorBanner}</span>
         </div>
       )}
 
       {/* "No gas" banner (K14): the CredentialsStorage actions need xDAI for the network fee */}
       {pageNoGas && (
-        <div style={{ ...styles.errorBox, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div className="status-warn" style={{ ...styles.errorBox, justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Fuel size={16} style={{ flexShrink: 0 }} />
-            No xDAI for gas on {activeChainName}: saving or deleting your key on the CredentialsStorage contract needs a small amount of xDAI in {short(owner)}.
+            No xDAI for gas on {activeChainName}: saving or deleting your key on-chain needs a little xDAI in {short(owner)}.
           </span>
           {canRequestGas && (
-            <button type="button" onClick={() => setIsGasModalOpen(true)} className={TAP} style={styles.dangerSmallBtn}>
-              <Fuel size={12} />
+            <button type="button" onClick={() => setIsGasModalOpen(true)} className={`btn-secondary btn-sm ${TAP}`}>
+              <Fuel size={13} />
               <span>Request xDAI gas</span>
             </button>
           )}
@@ -1262,13 +1213,13 @@ export default function KeysView({ setCurrentView }) {
 
       {/* What the login's auto-load could not open (another wallet or format): short, non-blocking */}
       {vault.chainNotice && (
-        <div style={{ ...styles.errorBox, backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'rgba(245, 158, 11, 0.3)', color: '#d97706', justifyContent: 'space-between' }}>
+        <div className="status-warn" style={{ ...styles.errorBox, justifyContent: 'space-between' }}>
           <span className={WRAP_TEXT} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <AlertTriangle size={16} style={{ flexShrink: 0 }} />
             {vault.chainNotice}
           </span>
           {typeof vault.dismissChainNotice === 'function' && (
-            <button type="button" onClick={vault.dismissChainNotice} className={TAP_ICON} style={{ ...styles.closeBtn, color: '#d97706' }} title="Dismiss">
+            <button type="button" onClick={vault.dismissChainNotice} className={`btn-ghost ${TAP_ICON}`} style={{ ...styles.closeBtn, color: 'inherit' }} title="Dismiss">
               <X size={14} />
             </button>
           )}
@@ -1297,14 +1248,14 @@ export default function KeysView({ setCurrentView }) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              backgroundColor: 'rgba(99, 102, 241, 0.12)',
-              color: '#6366f1',
+              backgroundColor: 'var(--surface-subtle)',
+              color: 'var(--text-muted)',
               flexShrink: 0
             }}>
               <ShieldCheck size={18} />
             </div>
             <div>
-              <h2 style={{ fontSize: '0.98rem', fontWeight: '800', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
+              <h2 style={{ fontSize: '0.98rem', fontWeight: '600', margin: 0, color: 'hsl(var(--color-text-primary))' }}>
                 Key Sourcing & Cryptographic Storage Architecture
               </h2>
               <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', margin: '0.15rem 0 0' }}>
@@ -1357,16 +1308,16 @@ export default function KeysView({ setCurrentView }) {
                     width: '24px',
                     height: '24px',
                     borderRadius: '6px',
-                    background: 'rgba(59, 130, 246, 0.15)',
-                    color: '#2563eb',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-muted)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0
                   }}>
-                    <Sparkles size={13} />
+                    <Plus size={13} />
                   </div>
-                  <span style={{ fontWeight: '700', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
+                  <span style={{ fontWeight: '600', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
                     1. Generated or Imported in this Browser
                   </span>
                 </div>
@@ -1390,8 +1341,8 @@ export default function KeysView({ setCurrentView }) {
                     width: '24px',
                     height: '24px',
                     borderRadius: '6px',
-                    background: 'rgba(99, 102, 241, 0.15)',
-                    color: '#6366f1',
+                    background: 'var(--surface-subtle)',
+                    color: 'var(--text-muted)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1399,7 +1350,7 @@ export default function KeysView({ setCurrentView }) {
                   }}>
                     <Database size={13} />
                   </div>
-                  <span style={{ fontWeight: '700', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
+                  <span style={{ fontWeight: '600', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
                     2. Recovered from Smart Contract
                   </span>
                 </div>
@@ -1423,8 +1374,8 @@ export default function KeysView({ setCurrentView }) {
                     width: '24px',
                     height: '24px',
                     borderRadius: '6px',
-                    background: 'rgba(16, 185, 129, 0.15)',
-                    color: '#10b981',
+                    background: 'var(--success-bg)',
+                    color: 'var(--success-text)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1432,7 +1383,7 @@ export default function KeysView({ setCurrentView }) {
                   }}>
                     <HardDrive size={13} />
                   </div>
-                  <span style={{ fontWeight: '700', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
+                  <span style={{ fontWeight: '600', fontSize: '0.84rem', color: 'hsl(var(--color-text-primary))' }}>
                     3. Keystore File on Hard Drive
                   </span>
                 </div>
@@ -1449,12 +1400,12 @@ export default function KeysView({ setCurrentView }) {
               gap: '0.75rem',
               padding: '0.7rem 0.95rem',
               borderRadius: '10px',
-              backgroundColor: 'rgba(16, 185, 129, 0.08)',
-              border: '1px solid rgba(16, 185, 129, 0.25)'
+              backgroundColor: 'var(--success-bg)',
+              border: '1px solid var(--success-border)'
             }}>
-              <Lock size={16} style={{ color: '#10b981', flexShrink: 0 }} />
+              <Lock size={16} style={{ color: 'var(--success-text)', flexShrink: 0 }} />
               <div style={{ fontSize: '0.77rem', color: 'hsl(var(--color-text-primary))', lineHeight: '1.4' }}>
-                <strong style={{ color: '#10b981' }}>AES-256 Encryption at Rest:</strong> your private key is encrypted with <strong>AES-256-GCM</strong> (via your wallet's "aes256" Vault Key) before being written to the smart contract or saved to your disk.{deviceKeyNote} The plain key leaves this tab only if you reveal, copy or download it after typing the confirmation.
+                <strong style={{ color: 'var(--success-text)' }}>AES-256 Encryption at Rest:</strong> your private key is encrypted with <strong>AES-256-GCM</strong> (via your wallet's "aes256" Vault Key) before being written to the smart contract or saved to your disk.{deviceKeyNote} The plain key leaves this tab only if you reveal, copy or download it after typing the confirmation.
               </div>
             </div>
           </>
@@ -1470,29 +1421,18 @@ export default function KeysView({ setCurrentView }) {
           {/* Card 1: Active Signing Key */}
           {hasKey && (
             <div
-              className={`glass-panel ${CARD_PAD}`}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '1.15rem',
-                padding: '1.35rem 1.5rem',
-                borderRadius: '16px',
-                borderTop: activeKeyType === 'secp384r1' ? '4px solid #2563eb' : '4px solid #10b981'
-              }}
+              className={`card ${CARD_PAD}`}
+              style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                  <div style={{ ...styles.cardIconBox, background: activeKeyType === 'secp384r1' ? 'rgba(59, 130, 246, 0.12)' : 'rgba(16, 185, 129, 0.12)' }}>
-                    <ShieldCheck size={22} style={{ color: activeKeyType === 'secp384r1' ? '#2563eb' : '#10b981' }} />
-                  </div>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: '800', fontSize: '1.05rem', color: 'hsl(var(--color-text-primary))' }}>
-                        {activeKeyType} ({curveNameOf(activeKeyType)})
-                      </span>
-                      <span style={styles.badgeImported}>{sourceBadge(false)}</span>
-                      {certBadge}
-                    </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', minWidth: 0 }}>
+                  <ShieldCheck size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <h2 className="card-title" style={{ margin: 0 }}>
+                      {activeKeyType} ({curveNameOf(activeKeyType)})
+                    </h2>
+                    <span className="pill" style={styles.badgeImported}>{sourceBadge(false)}</span>
+                    {certBadge}
                   </div>
                 </div>
 
@@ -1504,14 +1444,14 @@ export default function KeysView({ setCurrentView }) {
                       setShowBasicKeys(next);
                       if (next) hideReveal();
                     }}
-                    className={`${TAP} ${GROW_BTN}`}
+                    className={`btn-secondary ${TAP} ${GROW_BTN}`}
                     style={styles.secondaryActionBtn}
                   >
                     {showBasicKeys ? <EyeOff size={14} /> : <Eye size={14} />}
                     <span>{showBasicKeys ? 'Hide Keys' : 'View Keys'}</span>
                   </button>
 
-                  <button type="button" onClick={handleLock} className={`${TAP} ${GROW_BTN}`} style={styles.secondaryActionBtn} title="Forget the key in this tab (also on the Certificate page)">
+                  <button type="button" onClick={handleLock} className={`btn-secondary ${TAP} ${GROW_BTN}`} style={styles.secondaryActionBtn} title="Forget the key in this tab (also on the Certificate page)">
                     <Lock size={14} />
                     <span>Lock</span>
                   </button>
@@ -1519,8 +1459,8 @@ export default function KeysView({ setCurrentView }) {
                   <button
                     type="button"
                     onClick={openSaveModal}
-                    className={`${GROW_BTN} max-lg:!h-10`}
-                    style={{ ...styles.saveEncryptedBtn, height: '38px', padding: '0 1rem', fontSize: '0.82rem' }}
+                    className={`btn-primary ${GROW_BTN} max-lg:!h-10`}
+                    style={styles.saveEncryptedBtn}
                   >
                     <Lock size={14} />
                     <span>Save Encrypted</span>
@@ -1528,43 +1468,39 @@ export default function KeysView({ setCurrentView }) {
                 </div>
               </div>
 
-              {/* Full Public Key (no truncation) */}
+              {/* Full Public Key (no truncation); the PEM/JSON boxes below replace it when open */}
+              {!showBasicKeys && (
               <div
-                className="mono-display"
                 style={{
-                  fontSize: '0.74rem',
-                  color: 'hsl(var(--color-text-secondary))',
-                  background: 'var(--bg-mono)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '8px',
-                  padding: '0.55rem 0.85rem',
-                  wordBreak: 'break-all',
-                  lineHeight: '1.45',
+                  fontSize: '0.8125rem',
+                  color: 'var(--text-secondary)',
+                  background: 'var(--surface-subtle)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '0.6rem 0.85rem',
+                  lineHeight: '1.5',
                   width: '100%',
                   boxSizing: 'border-box'
                 }}
               >
-                <strong style={{ color: 'hsl(var(--color-text-muted))', marginRight: '0.45rem' }}>Public Key:</strong>
-                {vault.gaiaKeyPem.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/g, '')}
+                <span style={{ color: 'var(--text-muted)', marginRight: '0.45rem' }}>Public key:</span>
+                <span className="mono-id" style={{ wordBreak: 'break-all' }}>{vault.gaiaKeyPem.replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s+/g, '')}</span>
               </div>
+              )}
 
               {showBasicKeys && (
-                <div className={ONE_COL} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                <div className={ONE_COL} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
                   {/* Public Key (PEM / JSON) */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
                     <div className={ROW_WRAP} style={styles.rowLabel}>
-                      <span>{activeKeyType.toUpperCase()} Public Key ({pubKeyFormat === 'json' ? 'JSON / JWK' : 'PEM'})</span>
+                      <span>Public key ({pubKeyFormat === 'json' ? 'JWK' : 'PEM'})</span>
                       <div style={styles.btnGroup}>
                         <div style={styles.modeToggleGroup}>
                           <button
                             type="button"
                             onClick={() => setPubKeyFormat('pem')}
                             className={TOGGLE_TAP}
-                            style={{
-                              ...(pubKeyFormat === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn),
-                              padding: '0.18rem 0.5rem',
-                              fontSize: '0.68rem'
-                            }}
+                            style={pubKeyFormat === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                           >
                             PEM
                           </button>
@@ -1572,11 +1508,7 @@ export default function KeysView({ setCurrentView }) {
                             type="button"
                             onClick={() => setPubKeyFormat('json')}
                             className={TOGGLE_TAP}
-                            style={{
-                              ...(pubKeyFormat === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn),
-                              padding: '0.18rem 0.5rem',
-                              fontSize: '0.68rem'
-                            }}
+                            style={pubKeyFormat === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                           >
                             JSON
                           </button>
@@ -1589,7 +1521,7 @@ export default function KeysView({ setCurrentView }) {
                               `${activeKeyType}_public_key.${pubKeyFormat === 'json' ? 'json' : 'pem'}`
                             )
                           }
-                          className={TAP_ICON} style={styles.iconActionBtn}
+                          className={`btn-ghost ${TAP_ICON}`} style={styles.iconActionBtn}
                           title={`Download Public Key (${pubKeyFormat.toUpperCase()})`}
                         >
                           <Download size={13} />
@@ -1602,9 +1534,9 @@ export default function KeysView({ setCurrentView }) {
                               'basic-full-pub'
                             )
                           }
-                          className={TAP_ICON} style={styles.copyBtn}
+                          className={`btn-ghost ${TAP_ICON}`} style={styles.copyBtn}
                         >
-                          {copiedKey === 'basic-full-pub' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
+                          {copiedKey === 'basic-full-pub' ? <Check size={13} style={{ color: 'var(--success-text)' }} /> : <Copy size={13} />}
                         </button>
                       </div>
                     </div>
@@ -1628,67 +1560,69 @@ export default function KeysView({ setCurrentView }) {
             </div>
           )}
 
-          {/* Card 2: Structured 2-Column Actions (Restore vs Create/Import) */}
+          {/* Restore and create, side by side */}
           <div className={ONE_COL} style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
             gap: '1.25rem',
             width: '100%'
           }}>
-            {/* Left Panel: Restore or Manage Stored Key */}
-            <div className={`glass-panel ${CARD_PAD}`} style={{ padding: '1.25rem 1.4rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+            {/* Restore a stored key */}
+            <div className={`card ${CARD_PAD}`} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '800', color: 'hsl(var(--color-text-primary))' }}>
-                  Restore Stored Key
-                </h3>
-                <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' }}>
-                  Decrypt a key previously saved on Gnosis Chain or local disk.
+                <h2 className="card-title" style={{ margin: 0 }}>
+                  Restore a stored key
+                </h2>
+                <p className="hint" style={{ margin: '0.2rem 0 0' }}>
+                  Decrypt a key saved on Gnosis Chain or on disk.
                 </p>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.15rem' }}>
-                <button
-                  type="button"
-                  onClick={handleRecoverFromSmartContract}
-                  disabled={isRecoveringOnChain || isDeletingOnChain}
-                  className={TAP}
-                  style={{ ...styles.recoverContractBtn, width: '100%', justifyContent: 'center' }}
-                >
-                  {isRecoveringOnChain ? <RefreshCw size={15} className="animate-spin" /> : <Database size={15} />}
-                  <span>Recover from Smart Contract</span>
-                </button>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={handleRecoverFromSmartContract}
+                    disabled={isRecoveringOnChain || isDeletingOnChain}
+                    className={`btn-secondary ${TAP}`}
+                    style={{ width: '100%' }}
+                  >
+                    {isRecoveringOnChain ? <RefreshCw size={15} className="animate-spin" /> : <Database size={15} />}
+                    <span>Recover from smart contract</span>
+                  </button>
 
-                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                   <label
                     htmlFor="recover-disk-key-input"
-                    className={`${TAP} max-sm:!flex-[1_1_100%]`}
-                    style={{ ...styles.secondaryActionBtn, flex: 1, justifyContent: 'center' }}
+                    className={`btn-secondary ${TAP}`}
+                    style={{ width: '100%' }}
                   >
                     <HardDrive size={15} />
-                    <span>Load from Hard Drive</span>
+                    <span>Load from hard drive</span>
                   </label>
+                </div>
 
+                <div>
                   <button
                     type="button"
                     onClick={handleDeleteKeyFromSmartContract}
                     disabled={isDeletingOnChain || isRecoveringOnChain}
-                    className={`${TAP} max-sm:!flex-[1_1_100%]`}
-                    style={{ ...styles.deleteContractBtn, flex: 1, justifyContent: 'center' }}
+                    className={`btn-ghost btn-sm ${TAP}`}
+                    style={{ paddingLeft: '0.35rem' }}
                     title="Clears your encrypted key record on the Gnosis Chain Smart Contract (its history stays on the chain)"
                   >
-                    {isDeletingOnChain ? <RefreshCw size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                    <span>Delete On-Chain</span>
+                    {isDeletingOnChain ? <RefreshCw size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    <span>Delete on-chain</span>
                   </button>
                 </div>
 
                 {/* Kept in this browser (D5): only this certificate's entries are offered */}
                 {browserEntries.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.6rem' }}>
-                    <span style={{ fontSize: '0.7rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', borderTop: '1px solid var(--border)', paddingTop: '0.75rem' }}>
+                    <span className="form-label" style={{ margin: 0 }}>
                       Kept in this browser
                     </span>
                     {browserEntries.map((entry) => (
-                      <div key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.75rem' }}>
-                        <span style={{ flex: 1 }}>
+                      <div key={entry.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.8125rem' }}>
+                        <span style={{ flex: 1, color: 'var(--text-secondary)' }}>
                           {entry.alg} · {entry.protection === 'passkey' ? 'passkey' : entry.mode === 'device' ? 'this device' : 'passphrase'} · {String(entry.createdAt || '').slice(0, 10)}
                         </span>
                         {unlockEntry?.id === entry.id ? (
@@ -1704,19 +1638,19 @@ export default function KeysView({ setCurrentView }) {
                               autoComplete="current-password"
                               style={{ ...styles.contractInput, padding: '0.3rem 0.5rem', width: '10rem' }}
                             />
-                            <button type="submit" className={TAP} style={styles.smallCardBtn}><Unlock size={12} /><span>Unlock</span></button>
+                            <button type="submit" className={`btn-secondary btn-sm ${TAP}`}><Unlock size={12} /><span>Unlock</span></button>
                           </form>
                         ) : (
                           <button
                             type="button"
                             onClick={() => (entry.protection === 'passkey' || entry.mode === 'device' ? handleUnlockEntry(entry) : setUnlockEntry({ id: entry.id, passphrase: '' }))}
-                            className={TAP} style={styles.smallCardBtn}
+                            className={`btn-secondary btn-sm ${TAP}`}
                           >
                             <Unlock size={12} />
                             <span>Unlock</span>
                           </button>
                         )}
-                        <button type="button" onClick={() => handleRemoveEntry(entry)} className={TAP_ICON} style={styles.copyBtn} title="Remove from this browser">
+                        <button type="button" onClick={() => handleRemoveEntry(entry)} className={`btn-ghost ${TAP_ICON}`} style={styles.copyBtn} title="Remove from this browser">
                           <Trash2 size={13} />
                         </button>
                       </div>
@@ -1726,40 +1660,24 @@ export default function KeysView({ setCurrentView }) {
               </div>
             </div>
 
-            {/* Right Panel: Create or Import Key */}
-            <div className={`glass-panel ${CARD_PAD}`} style={{ padding: '1.25rem 1.4rem', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {/* Create or import a key */}
+            <div className={`card ${CARD_PAD}`} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '0.92rem', fontWeight: '800', color: 'hsl(var(--color-text-primary))' }}>
-                    Create or Import Key
-                  </h3>
-                  <p style={{ margin: '0.2rem 0 0', fontSize: '0.75rem', color: 'hsl(var(--color-text-muted))' }}>
-                    Generate a new keypair or paste an existing PEM/JWK key.
+                  <h2 className="card-title" style={{ margin: 0 }}>
+                    Create or import a key
+                  </h2>
+                  <p className="hint" style={{ margin: '0.2rem 0 0' }}>
+                    Generate a new keypair or paste a PEM/JWK key.
                   </p>
                 </div>
-                {/* Compact Segmented Curve Toggle */}
-                <div style={{
-                  display: 'inline-flex',
-                  padding: '3px',
-                  borderRadius: '9px',
-                  background: 'var(--bg-mono)',
-                  border: '1px solid var(--border-color)',
-                  gap: '2px'
-                }}>
+                {/* Curve: segmented control */}
+                <div style={styles.modeToggleGroup} role="group" aria-label="Curve">
                   <button
                     type="button"
                     onClick={() => handleSelectAlgo('secp256r1')}
                     className={TOGGLE_TAP}
-                    style={{
-                      padding: '0.28rem 0.65rem',
-                      borderRadius: '6px',
-                      border: 'none',
-                      fontSize: '0.74rem',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      background: selectedAlgo === 'secp256r1' ? '#2563eb' : 'transparent',
-                      color: selectedAlgo === 'secp256r1' ? '#ffffff' : 'hsl(var(--color-text-secondary))'
-                    }}
+                    style={selectedAlgo === 'secp256r1' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                   >
                     P-256
                   </button>
@@ -1767,31 +1685,23 @@ export default function KeysView({ setCurrentView }) {
                     type="button"
                     onClick={() => handleSelectAlgo('secp384r1')}
                     className={TOGGLE_TAP}
-                    style={{
-                      padding: '0.28rem 0.65rem',
-                      borderRadius: '6px',
-                      border: 'none',
-                      fontSize: '0.74rem',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      background: selectedAlgo === 'secp384r1' ? '#2563eb' : 'transparent',
-                      color: selectedAlgo === 'secp384r1' ? '#ffffff' : 'hsl(var(--color-text-secondary))'
-                    }}
+                    style={selectedAlgo === 'secp384r1' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                   >
                     P-384
                   </button>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginTop: '0.15rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                 <button
                   type="button"
                   onClick={handleGenerateRandomKeypair}
-                  style={{ ...styles.generateBtn, width: '100%', justifyContent: 'center' }}
-                  title="Generate Random Key (WebCrypto, the curve selected above)"
+                  className={hasKey ? `btn-secondary ${TAP}` : 'btn-primary'}
+                  style={{ width: '100%' }}
+                  title="Generate random key (WebCrypto, the curve selected above)"
                 >
-                  <Sparkles size={15} />
-                  <span>Generate Random {selectedAlgo} Key</span>
+                  <Plus size={15} />
+                  <span>Generate random {selectedAlgo} key</span>
                 </button>
 
                 <button
@@ -1800,12 +1710,12 @@ export default function KeysView({ setCurrentView }) {
                     setIsImportModalOpen(true);
                     setImportInputText('');
                   }}
-                  className={TAP}
-                  style={{ ...styles.secondaryActionBtn, width: '100%', justifyContent: 'center' }}
-                  title="Enter Key Manually (PEM / JWK / Hex)"
+                  className={`btn-secondary ${TAP}`}
+                  style={{ width: '100%' }}
+                  title="Enter key manually (PEM / JWK / Hex)"
                 >
                   <Key size={15} />
-                  <span>Enter {selectedAlgo} Key Manually</span>
+                  <span>Enter {selectedAlgo} key manually</span>
                 </button>
               </div>
             </div>
@@ -1816,12 +1726,12 @@ export default function KeysView({ setCurrentView }) {
           {/* ================================================================= */}
           {/* ADVANCED MODE VIEW (Full Technical Details)                       */}
           {/* ================================================================= */}
-          {/* 1. KEY CREATION MENU (Choose Algorithm & Generate Random Keypair) */}
+          {/* 1. KEY CREATION MENU (Choose Algorithm & Generate random keypair) */}
           <div className={`glass-panel ${CARD_PAD}`} style={styles.generatorMenuCard}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                <div style={{ ...styles.cardIconBox, background: 'rgba(59, 130, 246, 0.12)' }}>
-                  <Sparkles size={20} style={{ color: '#2563eb' }} />
+                <div style={{ ...styles.cardIconBox, background: 'var(--surface-subtle)' }}>
+                  <Plus size={20} style={{ color: 'var(--text-muted)' }} />
                 </div>
                 <div>
                   <h3 style={styles.cardTitle}>Random Private Key Generator</h3>
@@ -1836,10 +1746,10 @@ export default function KeysView({ setCurrentView }) {
                   setIsImportModalOpen(true);
                   setImportInputText('');
                 }}
-                className={TAP} style={styles.smallCardBtn}
+                className={`btn-secondary btn-sm ${TAP}`} style={styles.smallCardBtn}
               >
                 <Upload size={13} />
-                <span>Import Raw PEM / JWK</span>
+                <span>Import raw PEM / JWK</span>
               </button>
             </div>
 
@@ -1853,7 +1763,7 @@ export default function KeysView({ setCurrentView }) {
                   style={selectedAlgo === 'secp256r1' ? styles.algoOptionActive : styles.algoOption}
                 >
                   <div className="max-sm:!flex-wrap max-sm:!gap-x-2 max-sm:!gap-y-1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                    <span style={{ fontWeight: '800', fontSize: '0.92rem' }}>secp256r1 (NIST P-256)</span>
+                    <span style={{ fontWeight: '600', fontSize: '0.92rem' }}>secp256r1 (NIST P-256)</span>
                     <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>ES256 · 256-bit</span>
                   </div>
                   <span style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
@@ -1868,7 +1778,7 @@ export default function KeysView({ setCurrentView }) {
                   style={selectedAlgo === 'secp384r1' ? styles.algoOptionActive : styles.algoOption}
                 >
                   <div className="max-sm:!flex-wrap max-sm:!gap-x-2 max-sm:!gap-y-1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                    <span style={{ fontWeight: '800', fontSize: '0.92rem' }}>secp384r1 (NIST P-384)</span>
+                    <span style={{ fontWeight: '600', fontSize: '0.92rem' }}>secp384r1 (NIST P-384)</span>
                     <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>ES384 · 384-bit</span>
                   </div>
                   <span style={{ fontSize: '0.74rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
@@ -1877,23 +1787,23 @@ export default function KeysView({ setCurrentView }) {
                 </button>
               </div>
 
-              {/* Action Buttons: Generate Random Key & Save Encrypted Key */}
+              {/* Action Buttons: Generate random key & Save Encrypted Key */}
               <div className="max-sm:!w-full" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={handleGenerateRandomKeypair}
-                  className={FULL_BTN}
+                  className={`btn-primary ${FULL_BTN}`}
                   style={styles.generateBtn}
                 >
-                  <Sparkles size={16} />
-                  <span>Generate Random {selectedAlgo} Key</span>
+                  <Plus size={16} />
+                  <span>Generate random {selectedAlgo} key</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={openSaveModal}
                   disabled={!hasKey}
-                  className={FULL_BTN}
+                  className={`btn-primary ${FULL_BTN}`}
                   style={{ ...styles.saveEncryptedBtn, opacity: hasKey ? 1 : 0.55 }}
                 >
                   <Lock size={16} />
@@ -1909,13 +1819,13 @@ export default function KeysView({ setCurrentView }) {
           <div className={`glass-panel ${CARD_PAD}`} style={styles.aesCard}>
             <div style={styles.aesHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                <div style={{ ...styles.cardIconBox, background: 'rgba(16, 185, 129, 0.12)' }}>
-                  <ShieldCheck size={20} style={{ color: '#10b981' }} />
+                <div style={{ ...styles.cardIconBox, background: 'var(--success-bg)' }}>
+                  <ShieldCheck size={20} style={{ color: 'var(--success-text)' }} />
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <h3 style={styles.cardTitle}>Vault Encryption Key (AES-256-GCM)</h3>
-                    <span style={styles.badgeImported}>{vault.protectionLabel || 'No key loaded'}</span>
+                    <span className="pill" style={styles.badgeImported}>{vault.protectionLabel || 'No key loaded'}</span>
                   </div>
                   <span style={styles.cardSubtitle}>
                     Symmetric 256-bit key generated by signing "aes256" with your Web3 wallet — used to encrypt/decrypt keys on Disk and on the Gnosis Chain Smart Contract. It is unlocked at login and never shown.{deviceKeyNote}
@@ -1926,7 +1836,7 @@ export default function KeysView({ setCurrentView }) {
               <div style={styles.btnGroup}>
                 <button
                   onClick={() => setShowAesKey(!showAesKey)}
-                  className={TAP_ICON} style={styles.iconActionBtn}
+                  className={`btn-ghost ${TAP_ICON}`} style={styles.iconActionBtn}
                   title={showAesKey ? 'Hide protection details' : 'Show protection details'}
                 >
                   {showAesKey ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -1946,7 +1856,7 @@ export default function KeysView({ setCurrentView }) {
                     ...(vault.deviceVaultAvailable ? [['This device (non-extractable)', 'Non-extractable WebCrypto key in IndexedDB: no AES envelope, usable only on this browser']] : [])
                   ].map(([label, value]) => (
                     <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-                      <span style={{ fontSize: '0.68rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-muted))' }}>
+                      <span style={{ fontSize: '0.68rem', fontWeight: '600', color: 'hsl(var(--color-text-muted))' }}>
                         {label}
                       </span>
                       <div style={{ ...styles.valDisplay, fontSize: '0.76rem' }} className="mono-display max-lg:![word-break:normal] max-lg:![overflow-wrap:anywhere]">
@@ -1971,15 +1881,15 @@ export default function KeysView({ setCurrentView }) {
             <div className="glass-panel max-sm:!p-4" style={styles.card}>
               <div style={styles.cardHeader}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-                  <div style={{ ...styles.cardIconBox, background: activeKeyType === 'secp384r1' ? 'rgba(59, 130, 246, 0.12)' : 'rgba(167, 139, 250, 0.12)' }}>
-                    <Shield size={20} style={{ color: activeKeyType === 'secp384r1' ? '#2563eb' : '#8b5cf6' }} />
+                  <div style={{ ...styles.cardIconBox, background: activeKeyType === 'secp384r1' ? 'var(--surface-subtle)' : 'var(--surface-subtle)' }}>
+                    <Shield size={20} style={{ color: activeKeyType === 'secp384r1' ? 'var(--text-muted)' : 'var(--text-muted)' }} />
                   </div>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <h3 style={styles.cardTitle}>
                         Active Keypair: {activeKeyType} ({algNameOf(activeKeyType)})
                       </h3>
-                      <span style={styles.badgeImported}>{sourceBadge(true)}</span>
+                      <span className="pill" style={styles.badgeImported}>{sourceBadge(true)}</span>
                       {certBadge}
                     </div>
                     <span style={styles.cardSubtitle}>
@@ -1989,13 +1899,13 @@ export default function KeysView({ setCurrentView }) {
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button type="button" onClick={handleLock} className={`${TAP} ${GROW_BTN}`} style={styles.secondaryActionBtn} title="Forget the key in this tab (also on the Certificate page)">
+                  <button type="button" onClick={handleLock} className={`btn-secondary ${TAP} ${GROW_BTN}`} style={styles.secondaryActionBtn} title="Forget the key in this tab (also on the Certificate page)">
                     <Lock size={15} />
                     <span>Lock</span>
                   </button>
                   <button
                     onClick={openSaveModal}
-                    className={GROW_BTN}
+                    className={`btn-primary ${GROW_BTN}`}
                     style={styles.saveEncryptedBtn}
                   >
                     <Lock size={15} />
@@ -2008,18 +1918,14 @@ export default function KeysView({ setCurrentView }) {
                 {/* Public Key (PEM / JSON) */}
                 <div style={styles.keyRow}>
                   <div className={ROW_WRAP} style={styles.rowLabel}>
-                    <span>{activeKeyType.toUpperCase()} Public Key ({pubKeyFormat === 'json' ? 'JSON / JWK' : 'PEM'})</span>
+                    <span>Public key ({pubKeyFormat === 'json' ? 'JWK' : 'PEM'})</span>
                     <div style={styles.btnGroup}>
                       <div style={styles.modeToggleGroup}>
                         <button
                           type="button"
                           onClick={() => setPubKeyFormat('pem')}
                           className={TOGGLE_TAP}
-                          style={{
-                            ...(pubKeyFormat === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn),
-                            padding: '0.18rem 0.5rem',
-                            fontSize: '0.68rem'
-                          }}
+                          style={pubKeyFormat === 'pem' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                         >
                           PEM
                         </button>
@@ -2027,11 +1933,7 @@ export default function KeysView({ setCurrentView }) {
                           type="button"
                           onClick={() => setPubKeyFormat('json')}
                           className={TOGGLE_TAP}
-                          style={{
-                            ...(pubKeyFormat === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn),
-                            padding: '0.18rem 0.5rem',
-                            fontSize: '0.68rem'
-                          }}
+                          style={pubKeyFormat === 'json' ? styles.modeToggleBtnActive : styles.modeToggleBtn}
                         >
                           JSON
                         </button>
@@ -2043,7 +1945,7 @@ export default function KeysView({ setCurrentView }) {
                             `${activeKeyType}_public_key.${pubKeyFormat === 'json' ? 'json' : 'pem'}`
                           )
                         }
-                        className={TAP_ICON} style={styles.iconActionBtn}
+                        className={`btn-ghost ${TAP_ICON}`} style={styles.iconActionBtn}
                         title={`Download Public Key (${pubKeyFormat.toUpperCase()})`}
                       >
                         <Download size={14} />
@@ -2055,9 +1957,9 @@ export default function KeysView({ setCurrentView }) {
                             'active-pub'
                           )
                         }
-                        className={TAP_ICON} style={styles.copyBtn}
+                        className={`btn-ghost ${TAP_ICON}`} style={styles.copyBtn}
                       >
-                        {copiedKey === 'active-pub' ? <Check size={14} style={{ color: '#10b981' }} /> : <Copy size={14} />}
+                        {copiedKey === 'active-pub' ? <Check size={14} style={{ color: 'var(--success-text)' }} /> : <Copy size={14} />}
                       </button>
                     </div>
                   </div>
@@ -2077,20 +1979,15 @@ export default function KeysView({ setCurrentView }) {
         </>
       )}
 
-      {/* Centered Action Button between Key Vault and EV SSL Guide */}
+      {/* Next step: the Certificate page */}
       {setCurrentView && (
-        <div style={{ display: 'flex', justifyContent: 'center', margin: '0.15rem 0' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="button"
             onClick={() => setCurrentView('certificate')}
-            style={{
-              ...styles.generateBtn,
-              padding: '0.85rem 1.75rem',
-              fontSize: '0.9rem'
-            }}
+            className={`btn-secondary ${FULL_BTN}`}
           >
-            <FileCode size={16} />
-            <span>Go to Certificate Management →</span>
+            <span>Go to Certificate →</span>
           </button>
         </div>
       )}
@@ -2103,19 +2000,19 @@ export default function KeysView({ setCurrentView }) {
           <div className={MODAL_BOX} style={{ ...styles.modalBox, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
+                <h3 style={styles.modalTitle}>
                   Save Encrypted Private Key ({activeKeyType})
                 </h3>
-                <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
-                  Your private key will be encrypted with <strong>AES-256-GCM</strong> using your wallet's <code>"aes256"</code> Vault Encryption Key. Choose where to store it:
+                <p className="hint" style={{ margin: '0.2rem 0 0' }} title={'AES-256-GCM with the "aes256" Vault Encryption Key of your wallet'}>
+                  Encrypted with your wallet's Vault Encryption Key (AES-256-GCM). Choose where to keep it.
                 </p>
               </div>
-              <button onClick={closeSaveModal} className={MODAL_CLOSE} style={styles.closeBtn}>
+              <button onClick={closeSaveModal} className={`btn-ghost ${MODAL_CLOSE}`} style={styles.closeBtn}>
                 <X size={18} />
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.1rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1.25rem' }}>
               {/* Preview of KeyRecord parameters (only in Advanced mode) */}
               {viewMode === 'advanced' && (
                 <div style={{ padding: '0.75rem 1rem', borderRadius: '10px', backgroundColor: 'var(--bg-mono)', border: '1px solid var(--border-color)', fontSize: '0.76rem' }}>
@@ -2134,26 +2031,24 @@ export default function KeysView({ setCurrentView }) {
                 </div>
               )}
 
-              {/* Option 1: Save to Hard Drive */}
+              {/* Option 1: Save to hard drive */}
               <button
                 type="button"
                 onClick={handleSaveEncryptedToDisk}
                 disabled={!vaultKeyReady}
-                style={{ ...styles.storageDestinationCard, ...(vaultKeyReady ? {} : { opacity: 0.55, cursor: 'not-allowed' }) }}
+                style={{ ...styles.storageDestinationCard, ...(vaultKeyReady ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}
                 title={vaultKeyReady ? undefined : 'Log in again with this wallet: its Vault Encryption Key is unlocked at login'}
               >
-                <div style={{ ...styles.cardIconBox, background: 'rgba(2, 132, 199, 0.12)' }}>
-                  <HardDrive size={22} style={{ color: '#0284c7' }} />
-                </div>
+                <HardDrive size={18} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
                 <div style={{ flex: 1, textAlign: 'left' }}>
-                  <div style={{ fontWeight: '800', fontSize: '0.95rem', color: 'hsl(var(--color-text-primary))' }}>
-                    Save to Hard Drive (.vault.json)
+                  <div style={{ fontWeight: '600', fontSize: '0.875rem', color: 'var(--text)' }}>
+                    Save to hard drive (.vault.json)
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.15rem' }}>
-                    Downloads the encrypted key record to your computer disk
+                  <div className="hint" style={{ marginTop: '0.15rem' }}>
+                    Downloads the encrypted key file.
                   </div>
                 </div>
-                <Download size={18} style={{ color: '#0284c7' }} />
+                <Download size={16} style={{ color: 'var(--text-muted)' }} />
               </button>
 
               {/* Option 2: Save to Gnosis Chain CredentialsStorage Smart Contract */}
@@ -2188,14 +2083,14 @@ export default function KeysView({ setCurrentView }) {
           <div className={MODAL_BOX} style={styles.modalBox} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
+                <h3 style={styles.modalTitle}>
                   Load Encrypted Key from Disk
                 </h3>
-                <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
-                  <span className="mono-display">{diskFile.name}</span>: enter the passphrase it was saved with.
+                <p className="hint" style={{ margin: '0.2rem 0 0' }}>
+                  <span className="mono-id">{diskFile.name}</span>: enter the passphrase it was saved with.
                 </p>
               </div>
-              <button onClick={() => setDiskFile(null)} className={MODAL_CLOSE} style={styles.closeBtn} disabled={isOpeningDisk}>
+              <button onClick={() => setDiskFile(null)} className={`btn-ghost ${MODAL_CLOSE}`} style={styles.closeBtn} disabled={isOpeningDisk}>
                 <X size={18} />
               </button>
             </div>
@@ -2210,12 +2105,12 @@ export default function KeysView({ setCurrentView }) {
                 style={styles.contractInput}
               />
               <div className={BTN_ROW} style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
-                <button type="button" onClick={() => setDiskFile(null)} className={TAP} style={styles.secondaryActionBtn}>
+                <button type="button" onClick={() => setDiskFile(null)} className={`btn-secondary ${TAP}`}>
                   Cancel
                 </button>
-                <button type="submit" disabled={!diskPass || isOpeningDisk} style={{ ...styles.generateBtn, opacity: diskPass ? 1 : 0.55 }}>
+                <button type="submit" disabled={!diskPass || isOpeningDisk} className="btn-primary">
                   {isOpeningDisk ? <RefreshCw size={15} className="animate-spin" /> : <HardDrive size={15} />}
-                  <span>{isOpeningDisk ? 'Decrypting (scrypt)...' : 'Load from Hard Drive'}</span>
+                  <span>{isOpeningDisk ? 'Decrypting (scrypt)...' : 'Load from hard drive'}</span>
                 </button>
               </div>
             </form>
@@ -2228,34 +2123,22 @@ export default function KeysView({ setCurrentView }) {
       {/* ================================================================= */}
       {isDeleteModalOpen && (
         <div style={styles.modalOverlay} onClick={() => !isDeletingOnChain && setIsDeleteModalOpen(false)}>
-          <div className={MODAL_BOX} style={{ ...styles.modalBox, maxWidth: '580px', border: '1px solid rgba(239, 68, 68, 0.45)', maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
+          <div className={MODAL_BOX} style={{ ...styles.modalBox, maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <div style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '10px',
-                  backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#ef4444',
-                  flexShrink: 0
-                }}>
-                  <AlertTriangle size={22} />
-                </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem' }}>
+                <AlertTriangle size={18} className="text-err" style={{ flexShrink: 0, marginTop: '0.1rem' }} />
                 <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: '#ef4444' }}>
+                  <h3 style={styles.modalTitle}>
                     Danger: Permanent Key Deletion
                   </h3>
-                  <p style={{ fontSize: '0.76rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.15rem' }}>
-                    This empties your key record on the contract. It cannot be undone, and it does not erase the chain's history.
+                  <p className="hint" style={{ margin: '0.2rem 0 0' }}>
+                    This empties your key record on the contract. It cannot be undone.
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => !isDeletingOnChain && setIsDeleteModalOpen(false)}
-                className={MODAL_CLOSE} style={styles.closeBtn}
+                className={`btn-ghost ${MODAL_CLOSE}`} style={styles.closeBtn}
                 disabled={isDeletingOnChain}
               >
                 <X size={18} />
@@ -2265,66 +2148,44 @@ export default function KeysView({ setCurrentView }) {
             {!storageConfigured ? (
               <div style={{ marginTop: '1rem' }}><ContractNotConfigured name="CredentialsStorage" chainId={chainId} /></div>
             ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.1rem' }}>
-              {/* Critical Alert Warning Box */}
-              <div style={{
-                padding: '1.1rem',
-                borderRadius: '12px',
-                backgroundColor: 'rgba(239, 68, 68, 0.1)',
-                border: '1px solid rgba(239, 68, 68, 0.35)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.65rem'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#ef4444', fontWeight: '800', fontSize: '0.9rem' }}>
-                  <AlertCircle size={20} style={{ flexShrink: 0 }} />
-                  <span>CRITICAL WARNING: WITHOUT ANOTHER BACKUP YOU CAN LOSE THIS PRIVATE KEY</span>
-                </div>
-                <p style={{ fontSize: '0.82rem', lineHeight: '1.5', color: 'hsl(var(--color-text-primary))', margin: 0 }}>
-                  You are about to send a transaction to the <strong>CredentialsStorage.sol</strong> Smart Contract on {activeChainName} executing <code>setKey("", "", "")</code>. This will clear and empty the current storage fields (<code>keyData</code>, <code>encType</code>, and <code>keyType</code>) registered for your address.
-                </p>
-                <p style={{ fontSize: '0.78rem', lineHeight: '1.45', color: 'hsl(var(--color-text-primary))', margin: 0 }}>
-                  <strong>History is kept:</strong> the earlier <code>setKey</code> transactions, with the encrypted key, stay readable on the chain, encrypted with your wallet's Vault Encryption Key.
-                </p>
-                <div style={{
-                  padding: '0.65rem 0.85rem',
-                  borderRadius: '8px',
-                  backgroundColor: 'rgba(239, 68, 68, 0.15)',
-                  border: '1px solid rgba(239, 68, 68, 0.4)',
-                  color: '#dc2626',
-                  fontSize: '0.82rem',
-                  fontWeight: '800',
-                  lineHeight: '1.4'
-                }}>
-                  ⚠️ IF YOU DO NOT HAVE A BACKUP SAVED, THIS APP WILL NO LONGER FIND THIS PRIVATE KEY FOR YOUR ADDRESS.
-                </div>
-                <p style={{ fontSize: '0.76rem', lineHeight: '1.4', color: 'hsl(var(--color-text-secondary))', margin: 0 }}>
-                  All Gaia-X credentials, digital signatures, and services linked to this public key need its matching private key. Without a copy you will no longer be able to sign or manage credentials under this identity.
-                </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1.25rem' }}>
+              {/* The one warning */}
+              <div className="status-err" role="alert">
+                <AlertCircle size={16} style={{ flexShrink: 0, marginTop: '0.1rem' }} />
+                <span>
+                  <strong style={{ fontWeight: '600' }}>Without another backup you can lose this private key.</strong>{' '}
+                  If you have no backup saved, this app will no longer find it for your address, and you will not be able to sign credentials under this identity.
+                </span>
               </div>
 
-              {/* Safety Recommendation & Quick Download */}
-              {hasKey && (
-                <div style={{
-                  padding: '0.85rem 1rem',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--bg-mono)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.75rem',
-                  flexWrap: 'wrap'
-                }}>
-                  <div style={{ flex: 1, minWidth: '200px' }}>
-                    <div style={{ fontWeight: '700', fontSize: '0.78rem', color: 'hsl(var(--color-text-primary))' }}>
-                      Security Recommendation
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: 'hsl(var(--color-text-secondary))' }}>
-                      Download a secure backup copy of your key before deleting it from the contract.
-                      {!shownReveal && ' Reveal the private key first (eye icon, typed confirmation), or use Save Encrypted for a .vault.json file.'}
-                    </div>
+              <details className="details">
+                <summary>Details</summary>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.8125rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  <p style={{ margin: 0 }}>
+                    Sends <code className="mono-id">setKey("", "", "")</code> to the <strong>CredentialsStorage.sol</strong> Smart Contract on {activeChainName}, which empties the <code className="mono-id">keyData</code>, <code className="mono-id">encType</code> and <code className="mono-id">keyType</code> fields of your address.
+                  </p>
+                  <p style={{ margin: 0 }}>
+                    History is kept: the earlier <code className="mono-id">setKey</code> transactions stay readable on the chain, encrypted with your wallet&apos;s Vault Encryption Key.
+                  </p>
+                  <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span className="muted">Network / Contract</span>
+                    <span className="mono-id">{activeChainName} · {(contractAddress || '').slice(0, 10)}...</span>
                   </div>
+                  <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <span className="muted">Sender wallet</span>
+                    <span className="mono-id">{owner || 'Wallet not connected'}</span>
+                  </div>
+                </div>
+              </details>
+
+              {/* Backup first */}
+              {hasKey && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <span className="hint" style={{ flex: 1, minWidth: '200px' }}>
+                    {shownReveal
+                      ? 'Download a backup of your key before deleting it.'
+                      : 'To download a backup, reveal the private key first, or use Save Encrypted.'}
+                  </span>
                   <button
                     type="button"
                     disabled={!shownReveal}
@@ -2334,21 +2195,7 @@ export default function KeysView({ setCurrentView }) {
                         `${activeKeyType}_private_key_backup.${privKeyFormat === 'json' ? 'json' : 'pem'}`
                       )
                     }
-                    className={`${TAP} ${FULL_BTN}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      padding: '0.45rem 0.8rem',
-                      borderRadius: '8px',
-                      background: 'rgba(37, 99, 235, 0.1)',
-                      border: '1px solid rgba(37, 99, 235, 0.3)',
-                      color: '#2563eb',
-                      fontSize: '0.75rem',
-                      fontWeight: '700',
-                      cursor: shownReveal ? 'pointer' : 'not-allowed',
-                      opacity: shownReveal ? 1 : 0.55
-                    }}
+                    className={`btn-secondary btn-sm ${TAP} ${FULL_BTN}`}
                   >
                     <Download size={13} />
                     <span>Download Backup (.pem / .json)</span>
@@ -2356,55 +2203,25 @@ export default function KeysView({ setCurrentView }) {
                 </div>
               )}
 
-              {/* Contract target details */}
-              <div style={{
-                padding: '0.65rem 0.85rem',
-                borderRadius: '8px',
-                backgroundColor: 'var(--bg-card-subtle)',
-                border: '1px solid var(--border-color)',
-                fontSize: '0.72rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.25rem'
-              }}>
-                <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'hsl(var(--color-text-muted))' }}>Network / Contract:</span>
-                  <strong className="mono-display">{activeChainName} · {(contractAddress || '').slice(0, 10)}...</strong>
-                </div>
-                <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'hsl(var(--color-text-muted))' }}>Sender Wallet (msg.sender):</span>
-                  <strong className="mono-display">{owner || 'Wallet not connected'}</strong>
-                </div>
-                <div className={KV_ROW} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'hsl(var(--color-text-muted))' }}>Gas Balance (xDAI):</span>
-                  <strong style={{ color: hasNoGas ? '#ef4444' : '#10b981' }} className="mono-display">{formattedGas} xDAI</strong>
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', fontSize: '0.8125rem' }}>
+                <span className={`dot ${hasNoGas ? 'dot-err' : 'dot-ok'}`} />
+                <span style={{ color: 'var(--text-secondary)' }}>Gas balance:</span>
+                <strong className={hasNoGas ? 'text-err' : ''} style={{ fontWeight: '600' }}>{formattedGas} xDAI</strong>
+                {hasNoGas && canRequestGas && (
+                  <button type="button" onClick={() => setIsGasModalOpen(true)} className={`btn-secondary btn-sm ${TAP}`} style={{ marginLeft: 'auto' }}>
+                    <Fuel size={13} />
+                    <span>Sol·licitar gas xDAI</span>
+                  </button>
+                )}
               </div>
 
-              {hasNoGas && canRequestGas && (
-                <button type="button" onClick={() => setIsGasModalOpen(true)} className={TAP} style={{ ...styles.dangerSmallBtn, alignSelf: 'flex-start' }}>
-                  <Fuel size={12} />
-                  <span>Sol·licitar gas xDAI</span>
-                </button>
-              )}
-
               {/* Action Buttons */}
-              <div className={BTN_ROW} style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+              <div className={BTN_ROW} style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', marginTop: '0.25rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   onClick={() => setIsDeleteModalOpen(false)}
                   disabled={isDeletingOnChain}
-                  className={TAP}
-                  style={{
-                    padding: '0.65rem 1.25rem',
-                    borderRadius: '10px',
-                    border: '1px solid var(--border-color)',
-                    background: 'var(--bg-card-subtle)',
-                    color: 'hsl(var(--color-text-primary))',
-                    fontSize: '0.82rem',
-                    fontWeight: '700',
-                    cursor: 'pointer'
-                  }}
+                  className={`btn-secondary ${TAP}`}
                 >
                   Cancel (Keep Key)
                 </button>
@@ -2413,22 +2230,8 @@ export default function KeysView({ setCurrentView }) {
                   type="button"
                   onClick={executeDeleteKeyFromSmartContract}
                   disabled={isDeletingOnChain || hasNoGas || !owner}
-                  className={TAP}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.5rem',
-                    padding: '0.65rem 1.25rem',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: 'linear-gradient(98deg, #dc2626 0%, #ef4444 100%)',
-                    color: '#ffffff',
-                    fontSize: '0.82rem',
-                    fontWeight: '800',
-                    cursor: (isDeletingOnChain || hasNoGas || !owner) ? 'not-allowed' : 'pointer',
-                    opacity: (isDeletingOnChain || hasNoGas || !owner) ? 0.7 : 1,
-                    boxShadow: '0 4px 14px rgba(239, 68, 68, 0.4)'
-                  }}
+                  className={`btn-secondary ${TAP}`}
+                  style={{ color: 'var(--danger-text)', borderColor: 'var(--danger-border)' }}
                 >
                   {isDeletingOnChain ? (
                     <RefreshCw size={15} className="animate-spin" />
@@ -2454,21 +2257,21 @@ export default function KeysView({ setCurrentView }) {
           <div className={MODAL_BOX} style={{ ...styles.modalBox, maxWidth: '680px', maxHeight: '92vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
+                <h3 style={styles.modalTitle}>
                   Gnosis Chain · CredentialsStorage.sol Smart Contract
                 </h3>
-                <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
+                <p className="hint" style={{ margin: '0.2rem 0 0' }}>
                   Deployed on Gnosis Chain (Chain ID {chainId}). Its address comes from the server configuration and is not edited here.
                 </p>
               </div>
-              <button onClick={() => setIsContractCodeModalOpen(false)} className={MODAL_CLOSE} style={styles.closeBtn}>
+              <button onClick={() => setIsContractCodeModalOpen(false)} className={`btn-ghost ${MODAL_CLOSE}`} style={styles.closeBtn}>
                 <X size={18} />
               </button>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
               <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-secondary))', display: 'block', marginBottom: '0.35rem' }}>
+                <label className="form-label">
                   Deployed Contract Address on {activeChainName}
                 </label>
                 {storageConfigured ? (
@@ -2481,16 +2284,16 @@ export default function KeysView({ setCurrentView }) {
               </div>
 
               {recordDetail?.keyData && (
-                <div style={{ padding: '0.75rem 1rem', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                <div style={{ padding: '0.75rem 1rem', borderRadius: '10px', background: 'var(--success-bg)', border: '1px solid var(--success-border)', fontSize: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
-                    <div style={{ fontWeight: '700', color: '#10b981' }}>
+                    <div style={{ fontWeight: '600', color: 'var(--success-text)' }}>
                       Stored Record in userKeys[{owner?.slice(0, 10)}...]:
                     </div>
                     <button
                       type="button"
                       onClick={handleDeleteKeyFromSmartContract}
                       disabled={isDeletingOnChain}
-                      className={TAP} style={styles.dangerSmallBtn}
+                      className={`btn-secondary btn-sm ${TAP}`} style={styles.dangerSmallBtn}
                       title="Empties the stored key record by calling setKey('', '', '') (history stays on the chain)"
                     >
                       {isDeletingOnChain ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
@@ -2517,24 +2320,24 @@ export default function KeysView({ setCurrentView }) {
                       type="button"
                       onClick={handlePublishPem}
                       disabled={!certPem || !pemDid || !owner || !vaultKeyReady || isPublishingPem}
-                      className={TAP} style={{ ...styles.smallCardBtn, opacity: certPem && pemDid && owner && vaultKeyReady ? 1 : 0.55 }}
+                      className={`btn-secondary btn-sm ${TAP}`} style={{ ...styles.smallCardBtn, opacity: certPem && pemDid && owner && vaultKeyReady ? 1 : 0.55 }}
                     >
                       {isPublishingPem ? <RefreshCw size={12} className="animate-spin" /> : <Upload size={12} />}
                       <span>Store certificate on-chain (setPem)</span>
                     </button>
-                    <button type="button" onClick={checkStoredCertificate} disabled={!owner} className={TAP} style={styles.smallCardBtn}>
+                    <button type="button" onClick={checkStoredCertificate} disabled={!owner} className={`btn-secondary btn-sm ${TAP}`} style={styles.smallCardBtn}>
                       <Database size={12} />
                       <span>Read stored certificate (getPem)</span>
                     </button>
                   </div>
                   {storedCert && (
-                    storedCert.error ? <span style={{ color: '#ef4444' }}>{storedCert.error}</span>
+                    storedCert.error ? <span style={{ color: 'var(--danger-text)' }}>{storedCert.error}</span>
                       : storedCert.readable === false ? <span>A certificate is stored for {short(storedCert.owner)}, encrypted by another wallet: it cannot be read with this login.</span>
                       : !storedCert.pemData ? <span>No certificate is stored for {short(storedCert.owner)}.</span>
                         : storedCert.fits ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <span>Stored: <code>{storedCert.did}</code>. Load it?</span>
-                            <button type="button" onClick={loadStoredCertificate} className={TAP} style={styles.smallCardBtn}>
+                            <button type="button" onClick={loadStoredCertificate} className={`btn-secondary btn-sm ${TAP}`} style={styles.smallCardBtn}>
                               <FileCode size={12} />
                               <span>Load it</span>
                             </button>
@@ -2546,15 +2349,15 @@ export default function KeysView({ setCurrentView }) {
 
               <div>
                 <div className={ROW_WRAP} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-secondary))' }}>
+                  <span className="form-label" style={{ margin: 0 }}>
                     Solidity Source Code (CredentialsStorage.sol)
                   </span>
                   <button
                     type="button"
                     onClick={() => copyToClipboard(KEY_STORAGE_SOLIDITY_CODE, 'sol-code')}
-                    className={TAP} style={styles.smallCardBtn}
+                    className={`btn-secondary btn-sm ${TAP}`} style={styles.smallCardBtn}
                   >
-                    {copiedKey === 'sol-code' ? <Check size={13} style={{ color: '#10b981' }} /> : <Copy size={13} />}
+                    {copiedKey === 'sol-code' ? <Check size={13} style={{ color: 'var(--success-text)' }} /> : <Copy size={13} />}
                     <span>{copiedKey === 'sol-code' ? 'Copied!' : 'Copy Solidity'}</span>
                   </button>
                 </div>
@@ -2575,24 +2378,24 @@ export default function KeysView({ setCurrentView }) {
           <div className={MODAL_BOX} style={styles.modalBox} onClick={(e) => e.stopPropagation()}>
             <div style={styles.modalHeader}>
               <div>
-                <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
+                <h3 style={styles.modalTitle}>
                   Enter Private Key Manually ({selectedAlgo})
                 </h3>
-                <p style={{ fontSize: '0.78rem', color: 'hsl(var(--color-text-secondary))', marginTop: '0.2rem' }}>
-                  Select the key type (<strong>secp256r1</strong> or <strong>secp384r1</strong>) and paste your Private Key (PEM PKCS#8, SEC1 EC PEM, JWK, or Hex) to derive its Public Key. It stays in this tab until you save an encrypted copy.
+                <p className="hint" style={{ margin: '0.2rem 0 0' }} title="PEM PKCS#8, SEC1 EC PEM, JWK or Hex. The public key is derived from it.">
+                  It stays in this tab until you save an encrypted copy.
                 </p>
               </div>
-              <button onClick={closeImportModal} className={MODAL_CLOSE} style={styles.closeBtn}>
+              <button onClick={closeImportModal} className={`btn-ghost ${MODAL_CLOSE}`} style={styles.closeBtn}>
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleRawPrivateKeyImport} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '1rem' }}>
               {/* Algorithm Selector inside Manual Entry Modal */}
               <div>
-                <label style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-secondary))', display: 'block', marginBottom: '0.4rem' }}>
+                <label className="form-label">
                   1. Select Private Key Type
                 </label>
-                <div style={{ display: 'flex', gap: '0.65rem' }}>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <button
                     type="button"
                     aria-label="secp256r1 NIST P-256"
@@ -2600,11 +2403,11 @@ export default function KeysView({ setCurrentView }) {
                     style={{
                       ...(selectedAlgo === 'secp256r1' ? styles.algoOptionActive : styles.algoOption),
                       minWidth: 'auto',
-                      padding: '0.65rem 0.9rem'
+                      padding: '0.55rem 0.8rem'
                     }}
                   >
                     <div className="max-sm:!flex-wrap max-sm:!gap-x-2 max-sm:!gap-y-1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                      <span style={{ fontWeight: '800', fontSize: '0.88rem' }}>secp256r1</span>
+                      <span style={{ fontWeight: '500', fontSize: '0.875rem' }}>secp256r1</span>
                       <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>NIST P-256</span>
                     </div>
                   </button>
@@ -2615,11 +2418,11 @@ export default function KeysView({ setCurrentView }) {
                     style={{
                       ...(selectedAlgo === 'secp384r1' ? styles.algoOptionActive : styles.algoOption),
                       minWidth: 'auto',
-                      padding: '0.65rem 0.9rem'
+                      padding: '0.55rem 0.8rem'
                     }}
                   >
                     <div className="max-sm:!flex-wrap max-sm:!gap-x-2 max-sm:!gap-y-1" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-                      <span style={{ fontWeight: '800', fontSize: '0.88rem' }}>secp384r1</span>
+                      <span style={{ fontWeight: '500', fontSize: '0.875rem' }}>secp384r1</span>
                       <span className="max-lg:!whitespace-nowrap" style={styles.algoTag}>NIST P-384</span>
                     </div>
                   </button>
@@ -2632,7 +2435,8 @@ export default function KeysView({ setCurrentView }) {
                   <label
                     htmlFor="manual-privkey-textarea"
                     title="2. Paste Private Key (PEM / JWK / Hex)"
-                    style={{ fontSize: '0.72rem', fontWeight: '700', textTransform: 'uppercase', color: 'hsl(var(--color-text-secondary))' }}
+                    className="form-label"
+                    style={{ margin: 0 }}
                   >
                     2. Paste {selectedAlgo} Private Key (PEM / JWK / Hex)
                   </label>
@@ -2645,10 +2449,10 @@ export default function KeysView({ setCurrentView }) {
                   />
                   <label
                     htmlFor="manual-privkey-file-input"
-                    className={TAP} style={styles.smallCardBtn}
+                    className={`btn-secondary btn-sm ${TAP}`}
                   >
-                    <Upload size={12} />
-                    <span>Load .pem / .key File</span>
+                    <Upload size={13} />
+                    <span>Load .pem / .key file</span>
                   </label>
                 </div>
                 <textarea
@@ -2666,46 +2470,24 @@ export default function KeysView({ setCurrentView }) {
                     height: '140px',
                     borderColor: manualKeyValidation
                       ? manualKeyValidation.valid
-                        ? 'rgba(16, 185, 129, 0.55)'
-                        : 'rgba(239, 68, 68, 0.65)'
+                        ? 'var(--success-border)'
+                        : 'var(--danger-border)'
                       : undefined
                   }}
-                  className="mono-display"
                 />
               </div>
 
               {/* Live Curve Verification Notification Box inside Modal */}
               {(importModalError || manualKeyValidation) && (
                 <div
-                  className="max-sm:!flex-wrap"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '0.75rem',
-                    padding: '0.75rem 1rem',
-                    borderRadius: '10px',
-                    fontSize: '0.82rem',
-                    fontWeight: '600',
-                    backgroundColor:
-                      !importModalError && manualKeyValidation?.valid
-                        ? 'rgba(16, 185, 129, 0.1)'
-                        : 'rgba(239, 68, 68, 0.1)',
-                    border:
-                      !importModalError && manualKeyValidation?.valid
-                        ? '1px solid rgba(16, 185, 129, 0.35)'
-                        : '1px solid rgba(239, 68, 68, 0.35)',
-                    color:
-                      !importModalError && manualKeyValidation?.valid
-                        ? '#10b981'
-                        : '#ef4444'
-                  }}
+                  className={`${!importModalError && manualKeyValidation?.valid ? 'status-ok' : 'status-err'} max-sm:!flex-wrap`}
+                  style={{ alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
                     {!importModalError && manualKeyValidation?.valid ? (
-                      <CheckCircle2 size={17} style={{ color: '#10b981', flexShrink: 0 }} />
+                      <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
                     ) : (
-                      <AlertCircle size={17} style={{ color: '#ef4444', flexShrink: 0 }} />
+                      <AlertCircle size={16} style={{ flexShrink: 0 }} />
                     )}
                     <span>{importModalError || manualKeyValidation?.message}</span>
                   </div>
@@ -2717,13 +2499,7 @@ export default function KeysView({ setCurrentView }) {
                         setSelectedAlgo(manualKeyValidation.detectedAlgo);
                         setImportModalError('');
                       }}
-                      style={{
-                        ...styles.smallCardBtn,
-                        backgroundColor: '#ef4444',
-                        color: '#ffffff',
-                        border: 'none',
-                        flexShrink: 0
-                      }}
+                      className="btn-secondary btn-sm" style={{ flexShrink: 0 }}
                     >
                       Switch to {manualKeyValidation.detectedAlgo}
                     </button>
@@ -2732,18 +2508,14 @@ export default function KeysView({ setCurrentView }) {
               )}
 
               <div className={BTN_ROW} style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
-                <button type="button" onClick={closeImportModal} className={TAP} style={styles.secondaryActionBtn}>
+                <button type="button" onClick={closeImportModal} className={`btn-secondary ${TAP}`}>
                   Cancel
                 </button>
                 <button
                   type="submit"
                   title="Apply Key & Derive Public Key"
                   disabled={Boolean(manualKeyValidation && !manualKeyValidation.valid)}
-                  style={{
-                    ...styles.generateBtn,
-                    opacity: manualKeyValidation && !manualKeyValidation.valid ? 0.5 : 1,
-                    cursor: manualKeyValidation && !manualKeyValidation.valid ? 'not-allowed' : 'pointer'
-                  }}
+                  className="btn-primary"
                 >
                   <Key size={15} />
                   <span>Apply {selectedAlgo} Key & Derive Public Key</span>
@@ -2760,74 +2532,68 @@ export default function KeysView({ setCurrentView }) {
   );
 }
 
+// Neutrals and the one accent (docs/DESIGN.md). Buttons take their look from the shared classes
+// (.btn-primary, .btn-secondary, .btn-ghost); these objects only lay them out.
 const styles = {
   container: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.5rem',
+    gap: '1.25rem',
   },
   header: {
-    marginBottom: '0.25rem',
     maxWidth: 'none',
   },
   title: {
-    fontSize: '2rem',
-    fontWeight: '800',
-    fontFamily: 'var(--font-display)',
     margin: 0,
   },
+  // Segmented control (PEM / JSON, P-256 / P-384): the selected segment is a white chip.
   modeToggleGroup: {
     display: 'inline-flex',
     alignItems: 'center',
-    padding: '0.22rem',
-    borderRadius: '10px',
-    backgroundColor: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    gap: '0.2rem',
+    padding: '2px',
+    borderRadius: 'var(--radius-sm)',
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    gap: '2px',
   },
   modeToggleBtn: {
-    padding: '0.35rem 0.85rem',
-    borderRadius: '8px',
-    fontSize: '0.76rem',
-    fontWeight: '700',
-    color: 'hsl(var(--color-text-secondary))',
+    padding: '0.25rem 0.65rem',
+    borderRadius: '6px',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
+    color: 'var(--text-muted)',
     backgroundColor: 'transparent',
-    border: 'none',
+    border: '1px solid transparent',
     cursor: 'pointer',
   },
   modeToggleBtnActive: {
-    padding: '0.35rem 0.85rem',
-    borderRadius: '8px',
-    fontSize: '0.76rem',
-    fontWeight: '800',
-    color: '#ffffff',
-    background: 'linear-gradient(98deg, #0284c7 0%, #2563eb 100%)',
-    border: 'none',
+    padding: '0.25rem 0.65rem',
+    borderRadius: '6px',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
+    color: 'var(--text)',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
     cursor: 'pointer',
-    boxShadow: '0 2px 8px rgba(37, 99, 235, 0.3)',
+    boxShadow: 'var(--shadow-sm)',
   },
   subtitle: {
-    color: 'hsl(var(--color-text-secondary))',
-    fontSize: '0.92rem',
-    lineHeight: '1.5',
-    whiteSpace: 'nowrap',
+    margin: '0.25rem 0 0',
   },
   generatorMenuCard: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.15rem',
-    padding: '1.35rem 1.5rem',
-    border: '1px solid rgba(59, 130, 246, 0.3)',
+    gap: '1rem',
   },
   algoOption: {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'flex-start',
-    padding: '0.85rem 1.1rem',
-    borderRadius: '12px',
-    border: '1px solid var(--border-color)',
-    backgroundColor: 'var(--bg-card-subtle)',
-    color: 'hsl(var(--color-text-primary))',
+    padding: '0.75rem 1rem',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--text)',
     cursor: 'pointer',
     minWidth: '240px',
     flex: 1,
@@ -2837,100 +2603,31 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'flex-start',
-    padding: '0.85rem 1.1rem',
-    borderRadius: '12px',
-    border: '2px solid #2563eb',
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
-    color: 'hsl(var(--color-text-primary))',
+    padding: '0.75rem 1rem',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--accent)',
+    backgroundColor: 'var(--surface)',
+    boxShadow: '0 0 0 1px var(--accent)',
+    color: 'var(--text)',
     cursor: 'pointer',
     minWidth: '240px',
     flex: 1,
     textAlign: 'left',
   },
   algoTag: {
-    fontSize: '0.68rem',
-    fontWeight: '700',
-    padding: '0.15rem 0.45rem',
-    borderRadius: '6px',
-    backgroundColor: 'rgba(37, 99, 235, 0.12)',
-    color: '#2563eb',
+    fontSize: '0.75rem',
+    fontWeight: '500',
+    color: 'var(--text-muted)',
   },
-  generateBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    padding: '0.75rem 1.2rem',
-    borderRadius: '12px',
-    fontSize: '0.84rem',
-    fontWeight: '700',
-    background: 'linear-gradient(98deg, #0284c7 0%, #2563eb 52%, #6366f1 100%)',
-    color: '#ffffff',
-    border: 'none',
-    cursor: 'pointer',
-    boxShadow: '0 6px 18px -4px rgba(37, 99, 235, 0.4)',
-  },
-  saveEncryptedBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '0.5rem',
-    padding: '0.75rem 1.2rem',
-    borderRadius: '12px',
-    fontSize: '0.84rem',
-    fontWeight: '700',
-    background: 'linear-gradient(98deg, #059669 0%, #10b981 100%)',
-    color: '#ffffff',
-    border: 'none',
-    cursor: 'pointer',
-    boxShadow: '0 6px 18px -4px rgba(16, 185, 129, 0.35)',
-  },
-  recoverContractBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    padding: '0.6rem 1.05rem',
-    borderRadius: '10px',
-    fontSize: '0.8rem',
-    fontWeight: '700',
-    background: 'linear-gradient(98deg, #4f46e5 0%, #7c3aed 100%)',
-    color: '#ffffff',
-    border: 'none',
-    cursor: 'pointer',
-    boxShadow: '0 4px 14px rgba(79, 70, 229, 0.3)',
-  },
-  deleteContractBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.45rem',
-    padding: '0.6rem 1.05rem',
-    borderRadius: '10px',
-    fontSize: '0.8rem',
-    fontWeight: '700',
-    background: 'rgba(239, 68, 68, 0.08)',
-    color: '#ef4444',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
-  },
-  secondaryActionBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.4rem',
-    padding: '0.6rem 0.95rem',
-    borderRadius: '10px',
-    fontSize: '0.8rem',
-    fontWeight: '600',
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    color: 'hsl(var(--color-text-primary))',
-    cursor: 'pointer',
-  },
+  generateBtn: {},
+  saveEncryptedBtn: {},
+  recoverContractBtn: {},
+  deleteContractBtn: {},
+  secondaryActionBtn: {},
   aesCard: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.9rem',
-    padding: '1.15rem 1.5rem',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
   },
   aesHeader: {
     display: 'flex',
@@ -2943,83 +2640,51 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.75rem',
-    paddingTop: '0.5rem',
-    borderTop: '1px solid var(--border-color)',
+    paddingTop: '0.75rem',
+    borderTop: '1px solid var(--border)',
   },
   toastBanner: {
-    display: 'flex',
     alignItems: 'center',
-    gap: '0.6rem',
-    padding: '0.75rem 1rem',
-    borderRadius: '10px',
-    background: 'rgba(16, 185, 129, 0.12)',
-    border: '1px solid rgba(16, 185, 129, 0.3)',
-    color: 'var(--color-success-text)',
-    fontSize: '0.84rem',
-    fontWeight: '600',
   },
   grid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))',
-    gap: '1.5rem',
+    gap: '1.25rem',
   },
   card: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.35rem',
+    gap: '1.25rem',
   },
   cardHeader: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '1rem',
-    borderBottom: '1px solid var(--border-color)',
+    borderBottom: '1px solid var(--border)',
     paddingBottom: '1rem',
     flexWrap: 'wrap',
   },
+  // Plain icon slot (no coloured tile).
   cardIconBox: {
-    width: '42px',
-    height: '42px',
-    borderRadius: '10px',
-    background: 'rgba(6, 182, 212, 0.1)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
+    color: 'var(--text-muted)',
   },
   cardTitle: {
-    fontSize: '1.08rem',
-    fontWeight: '700',
-    fontFamily: 'var(--font-display)',
+    fontSize: '1rem',
+    fontWeight: '600',
     margin: 0,
   },
   cardSubtitle: {
-    fontSize: '0.75rem',
-    color: 'hsl(var(--color-text-muted))',
+    fontSize: '0.8125rem',
+    color: 'var(--text-muted)',
   },
-  badgeImported: {
-    fontSize: '0.66rem',
-    fontWeight: '700',
-    padding: '0.15rem 0.5rem',
-    borderRadius: '999px',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    color: '#059669',
-    border: '1px solid',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  smallCardBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-    padding: '0.35rem 0.7rem',
-    borderRadius: '8px',
-    fontSize: '0.74rem',
-    fontWeight: '600',
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    color: 'hsl(var(--color-text-primary))',
-    cursor: 'pointer',
-  },
+  // A state pill (where the key came from): neutral; the .pill class gives the look.
+  badgeImported: {},
+  smallCardBtn: {},
   keyRow: {
     display: 'flex',
     flexDirection: 'column',
@@ -3029,63 +2694,49 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    fontSize: '0.76rem',
-    fontWeight: '600',
-    color: 'hsl(var(--color-text-secondary))',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
+    gap: '0.5rem',
+    fontSize: '0.8125rem',
+    fontWeight: '500',
+    color: 'var(--text-secondary)',
   },
   valDisplay: {
     padding: '0.75rem 1rem',
-    borderRadius: '8px',
-    backgroundColor: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)',
-    fontSize: '0.82rem',
+    borderRadius: 'var(--radius-sm)',
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    fontSize: '0.8125rem',
     wordBreak: 'break-all',
   },
   textareaDisplay: {
     width: '100%',
     height: '140px',
     padding: '0.75rem 1rem',
-    borderRadius: '8px',
-    backgroundColor: 'var(--bg-mono)',
-    border: '1px solid var(--border-color)',
+    borderRadius: 'var(--radius-sm)',
+    backgroundColor: 'var(--surface-subtle)',
+    border: '1px solid var(--border)',
+    fontFamily: 'var(--font-mono)',
     fontSize: '0.75rem',
-    color: 'var(--color-mono)',
+    color: 'var(--text-secondary)',
     resize: 'none',
     outline: 'none',
   },
   copyBtn: {
-    background: 'transparent',
-    border: 'none',
-    color: 'hsl(var(--color-text-muted))',
-    cursor: 'pointer',
-    padding: '0.25rem',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: '0.3rem',
+    minHeight: 0,
   },
   iconActionBtn: {
-    background: 'var(--bg-card-subtle)',
-    border: '1px solid var(--border-color)',
-    borderRadius: '4px',
-    color: 'hsl(var(--color-text-secondary))',
-    cursor: 'pointer',
-    padding: '0.25rem 0.5rem',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: '0.3rem',
+    minHeight: 0,
   },
   btnGroup: {
     display: 'flex',
-    gap: '0.5rem',
+    gap: '0.35rem',
     alignItems: 'center',
   },
   modalOverlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.55)',
-    backdropFilter: 'blur(6px)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -3094,73 +2745,52 @@ const styles = {
   },
   modalBox: {
     width: '100%',
-    maxWidth: '580px',
-    backgroundColor: 'hsl(var(--bg-card))',
-    border: '1px solid var(--border-color)',
-    borderRadius: '18px',
+    maxWidth: '560px',
+    backgroundColor: 'var(--surface)',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
     padding: '1.5rem',
-    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.25)',
+    boxShadow: 'var(--shadow-md)',
   },
   modalHeader: {
     display: 'flex',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: '1rem',
-    borderBottom: '1px solid var(--border-color)',
-    paddingBottom: '0.85rem',
+  },
+  modalTitle: {
+    fontSize: '1rem',
+    fontWeight: '600',
+    margin: 0,
   },
   closeBtn: {
-    background: 'transparent',
-    border: 'none',
-    color: 'hsl(var(--color-text-muted))',
-    cursor: 'pointer',
-    padding: '0.25rem',
+    padding: '0.3rem',
+    minHeight: 0,
   },
   storageDestinationCard: {
     display: 'flex',
     alignItems: 'center',
     gap: '0.85rem',
     width: '100%',
-    padding: '1rem 1.15rem',
-    borderRadius: '14px',
-    border: '1px solid var(--border-color)',
-    backgroundColor: 'var(--bg-card-subtle)',
+    padding: '1rem',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--text)',
     cursor: 'pointer',
   },
   contractInput: {
     width: '100%',
-    padding: '0.65rem 0.85rem',
-    borderRadius: '8px',
-    border: '1px solid var(--border-color)',
-    backgroundColor: 'var(--bg-mono)',
-    color: 'hsl(var(--color-text-primary))',
-    fontSize: '0.78rem',
+    padding: '0.5rem 0.75rem',
+    borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border-strong)',
+    backgroundColor: 'var(--surface)',
+    color: 'var(--text)',
+    fontSize: '0.8125rem',
     outline: 'none',
   },
   errorBox: {
-    display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
-    padding: '0.65rem 0.85rem',
-    borderRadius: '8px',
-    backgroundColor: 'rgba(239, 68, 68, 0.1)',
-    border: '1px solid rgba(239, 68, 68, 0.3)',
-    color: '#ef4444',
-    fontSize: '0.78rem',
-    fontWeight: '600',
   },
-  // P2 additions for the restored flows (D6, D7), in his palette.
-  dangerSmallBtn: {
-    background: 'rgba(239, 68, 68, 0.08)',
-    border: '1px solid rgba(239, 68, 68, 0.4)',
-    borderRadius: '6px',
-    padding: '0.3rem 0.65rem',
-    color: '#ef4444',
-    fontSize: '0.72rem',
-    fontWeight: '700',
-    cursor: 'pointer',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '0.35rem',
-  },
+  dangerSmallBtn: {},
 };

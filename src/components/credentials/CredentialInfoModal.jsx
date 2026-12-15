@@ -20,12 +20,12 @@ export default function CredentialInfoModal({ idKey, didWeb, issuerDid, rulesVer
   return (
     <ModalShell
       title="Credential Details"
-      icon={<HelpCircle size={20} style={{ color: 'hsl(var(--color-primary))' }} />}
+      icon={<HelpCircle size={18} style={{ color: 'var(--text-muted)' }} />}
       onClose={onClose}
-      footer={<button type="button" onClick={onClose} className="btn-secondary" style={{ padding: '0.5rem 1.25rem' }}>Close</button>}
+      footer={<button type="button" onClick={onClose} className="btn-secondary">Close</button>}
     >
       <div style={styles.infoRow}>
-        <strong style={styles.infoLabel}>Credential Name:</strong>
+        <strong style={styles.infoLabel}>Credential name</strong>
         <span style={styles.infoValue}>{info.name}</span>
       </div>
       <div style={styles.infoRow}>
@@ -41,7 +41,7 @@ export default function CredentialInfoModal({ idKey, didWeb, issuerDid, rulesVer
       <div style={styles.infoRow}>
         <strong style={styles.infoLabel}>Who signs it?</strong>
         <div style={styles.signerBox}>
-          <span style={{ fontWeight: '700', color: '#f43f5e', fontSize: '0.85rem' }}>{info.signerTitle}</span>
+          <span style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>{info.signerTitle}</span>
           <code style={styles.signerDid}>{info.signerDid}</code>
         </div>
       </div>
@@ -123,15 +123,15 @@ function credentialInfo(idKey, { didWeb, issuerDid, rulesVersion, engineVersion 
 }
 
 const styles = {
-  infoRow: { display: 'flex', flexDirection: 'column', gap: '0.35rem' },
-  infoLabel: { fontSize: '0.85rem', color: 'hsl(var(--color-text-secondary))', fontWeight: '600' },
-  infoValue: { fontSize: '0.95rem', color: 'hsl(var(--color-text-primary))', fontWeight: '700' },
-  infoDescription: { fontSize: '0.85rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.5', margin: 0 },
-  infoList: { margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' },
-  infoListItem: { fontSize: '0.82rem', color: 'hsl(var(--color-text-secondary))', lineHeight: '1.4' },
+  infoRow: { display: 'flex', flexDirection: 'column', gap: '0.3rem' },
+  infoLabel: { fontSize: '13px', color: 'var(--text-muted)', fontWeight: 500 },
+  infoValue: { fontSize: '14px', color: 'var(--text)', fontWeight: 600 },
+  infoDescription: { fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.5', margin: 0 },
+  infoList: { margin: 0, paddingLeft: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.3rem', listStyle: 'disc' },
+  infoListItem: { fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.45' },
   signerBox: {
-    display: 'flex', flexDirection: 'column', gap: '0.25rem', backgroundColor: 'var(--bg-mono)', padding: '0.75rem', borderRadius: '8px',
-    border: '1px solid var(--border-color)'
+    display: 'flex', flexDirection: 'column', gap: '0.25rem', backgroundColor: 'var(--surface-subtle)', padding: '0.75rem', borderRadius: 'var(--radius-sm)',
+    border: '1px solid var(--border)'
   },
-  signerDid: { fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#06b6d4', wordBreak: 'break-all' }
+  signerDid: { fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text)', wordBreak: 'break-all' }
 };
