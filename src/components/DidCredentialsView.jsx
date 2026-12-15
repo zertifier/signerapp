@@ -734,8 +734,6 @@ export default function DidCredentialsView({ setCurrentView }) {
         <h1 className="max-sm:!text-[1.55rem] max-sm:!leading-tight" style={styles.title}>Credentials Management</h1>
         <p className="max-sm:!text-[0.9rem]" style={styles.subtitle}>
           Configure the identity of the participant, sign the Gaia-X terms and conditions, and generate or manage your signed Verifiable Credentials.
-          {' '}The set is signed with your certificate&apos;s key, published at <code>https://&lt;domain&gt;/.well-known/danube/&lt;org&gt;/&lt;folder&gt;/</code> (DID <code>did:web:&lt;domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt;</code>)
-          and its published presentation is submitted to a Clearing House.
         </p>
       </div>
 
