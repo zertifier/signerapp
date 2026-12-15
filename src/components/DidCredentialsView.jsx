@@ -503,7 +503,13 @@ export default function DidCredentialsView({ setCurrentView }) {
     setSubmissionCH(currentCH);
     setSubmissionJwt(null);
     setShowLogsPopup(true);
-    const addLog = (text, type = 'info') => setSubmissionLogs(prev => [...prev, { text, type }]);
+    // posted: the presentation's POST started (gaiaxExtras logs "[HTTP] POST" just before it), so a
+    // failure from then on is the Clearing House's (or the way to it); before it, nothing was sent.
+    let posted = false;
+    const addLog = (text, type = 'info') => {
+      if (/^\[HTTP\] POST /.test(String(text))) posted = true;
+      setSubmissionLogs(prev => [...prev, { text, type }]);
+    };
 
     try {
       // His flow printed pre-flight lines first: here the real read-only checks (C19), information
@@ -560,7 +566,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       }
     } catch (err) {
       addLog(`[ERROR] ${err.message}`, 'error');
-      setComplianceError({ chName: currentCH.name, status: 0, message: err.message });
+      setComplianceError({ chName: currentCH.name, status: 0, message: err.message, notSent: !posted });
     } finally {
       setIsSubmittingCH(false);
     }
@@ -1107,7 +1113,8 @@ export default function DidCredentialsView({ setCurrentView }) {
                         error={complianceError ? {
                           status: complianceError.status || undefined,
                           detail: complianceError.message.slice(0, 400),
-                          chName: complianceError.chName
+                          chName: complianceError.chName,
+                          notSent: Boolean(complianceError.notSent)
                         } : null}
                         onViewLogs={complianceError ? () => setShowLogsPopup(true) : undefined}
                       />

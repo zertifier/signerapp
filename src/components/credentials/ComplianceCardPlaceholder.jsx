@@ -8,7 +8,8 @@ import { Eye, XCircle } from 'lucide-react';
 //
 // Props
 //   orgName
-//   error: { status?, title?, detail?, chName? } | null      the failed submission, if any
+//   error: { status?, title?, detail?, chName?, notSent? } | null   the failed submission, if any
+//                                   (notSent: it stopped before the POST, the Clearing House was not asked)
 //   onViewLogs()                                            opens <ComplianceLogModal/>
 export default function ComplianceCardPlaceholder({ orgName, error = null, onViewLogs }) {
   if (error) {
@@ -19,17 +20,17 @@ export default function ComplianceCardPlaceholder({ orgName, error = null, onVie
             <XCircle size={17} style={{ color: '#ef4444', flexShrink: 0 }} />
             <span style={{ fontWeight: '800', fontSize: '0.92rem', color: '#991b1b' }}>{orgName || 'Organization'}</span>
             <span style={styles.httpPill}>
-              {error.status ? `HTTP ${error.status}` : 'No answer'}{error.title ? ` · ${error.title}` : ''}
+              {error.notSent ? 'Not sent' : error.status ? `HTTP ${error.status}` : 'No answer'}{error.title ? ` · ${error.title}` : ''}
             </span>
           </div>
           <div style={{ fontSize: '0.82rem', fontWeight: '600', color: '#7f1d1d' }}>Gaia-X Compliance Verifiable Credential (GXDCH)</div>
           {error.detail && <div style={{ fontSize: '0.75rem', color: '#b91c1c', lineHeight: '1.45', wordBreak: 'break-word' }}>{error.detail}</div>}
           {error.chName && (
-            <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: '#991b1b', opacity: 0.85, marginTop: '0.1rem' }}>Clearing House: {error.chName}</div>
+            <div style={{ fontSize: '0.72rem', fontFamily: 'var(--font-mono)', color: '#991b1b', opacity: 0.85, marginTop: '0.1rem' }}>{error.notSent ? 'Clearing House (not asked)' : 'Clearing House'}: {error.chName}</div>
           )}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.55rem', flexShrink: 0 }}>
-          <span className="badge" style={styles.failBadge}>GXDCH Failed</span>
+          <span className="badge" style={styles.failBadge}>{error.notSent ? 'Not Submitted' : 'GXDCH Failed'}</span>
           {onViewLogs && (
             <button type="button" onClick={onViewLogs} style={styles.logsBtn}>
               <Eye size={13} />

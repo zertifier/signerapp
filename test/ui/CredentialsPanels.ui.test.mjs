@@ -432,6 +432,11 @@ test('C20 ComplianceLogModal: real lines only; success banner only when a compli
   const card = C('ComplianceCardPlaceholder');
   has(textOf(render(h(card, { orgName: 'ACME', error: { status: 409, detail: 'x' }, onViewLogs() {} }))), ['GXDCH Failed', 'View Logs', 'HTTP 409']);
   has(textOf(render(h(card, { orgName: 'ACME' }))), ['Not Generated']);
+  // Stopped before the POST: the card says so and does not call it a Clearing House failure.
+  const notSentCard = textOf(render(h(card, { orgName: 'ACME', error: { notSent: true, detail: 'Nothing was sent', chName: 'CH One' }, onViewLogs() {} })));
+  has(notSentCard, ['Not sent', 'Not Submitted', 'Clearing House (not asked): CH One', 'View Logs']);
+  assert.doesNotMatch(notSentCard, /No answer|GXDCH Failed/);
+  has(textOf(render(h(card, { orgName: 'ACME', error: { status: 0, detail: 'timeout', chName: 'CH One' } }))), ['No answer', 'GXDCH Failed', 'Clearing House: CH One']);
 });
 
 // ---------------------------------------------------------------- C19 preflight (F2)
