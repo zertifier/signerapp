@@ -247,6 +247,25 @@ export async function preflightChecks(gaiax, deps = {}) {
 }
 
 /**
+ * Why a submission stopped before the POST: the presentation shown here is not the published one.
+ * Says which is which (their validFrom) and both ways out. Nothing was sent.
+ */
+function presentationMismatchMessage(location, localVpJwt, publishedVpJwt) {
+  const issuedAt = (jwt) => {
+    try {
+      const p = decodeJwt(jwt).payload;
+      return p.validFrom || (p.iat ? new Date(p.iat * 1000).toISOString() : null);
+    } catch {
+      return null;
+    }
+  };
+  const here = issuedAt(localVpJwt);
+  const online = issuedAt(publishedVpJwt);
+  return `Nothing was sent: the presentation shown here${here ? ` (signed ${here})` : ''} is not the one published at ${location.baseUrl}${online ? ` (signed ${online})` : ''}. `
+    + 'To submit the set that is online, click "Load published set" and submit again; to submit the set shown here, publish its ZIP\'s files there first.';
+}
+
+/**
  * The Clearing House submission (C20, §11.1 F1): reads and verifies the set published at
  * location.baseUrl, refuses when the published presentation is not the one shown here (`localVpJwt`,
  * if any), and POSTs exactly the published verifiablePresentation.jwt bytes. Nothing is signed here:
@@ -272,7 +291,7 @@ export async function submitPublishedPresentationWith({ location, clearingHouse,
   }
   const vpJwt = published.jwts.verifiablePresentation;
   if (localVpJwt && localVpJwt !== vpJwt) {
-    throw new Error(`Publish the ZIP's files at ${location.baseUrl} first: the published presentation differs from the one shown here.`);
+    throw new Error(presentationMismatchMessage(location, localVpJwt, vpJwt));
   }
   log('The published files verify' + (localVpJwt ? ' and are the ones shown here.' : '.'), 'success');
   if (onVerified) await onVerified(published);

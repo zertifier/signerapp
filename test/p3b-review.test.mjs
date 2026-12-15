@@ -157,7 +157,7 @@ test('F1: Submit POSTs exactly the published verifiablePresentation.jwt bytes, w
     await assert.rejects(extras.submitPublishedPresentationWith(
       { location: LOCATION, clearingHouse: CH, localVpJwt: SET_B.verifiablePresentation },
       { fetchPublished: async () => ({ jwts: { ...SET_A } }), submit: submitToClearingHouse }
-    ), /published presentation differs/);
+    ), /Nothing was sent: the presentation shown here .*is not the one published at .*click "Load published set"/);
     // The published set does not verify: nothing is posted.
     await assert.rejects(extras.submitPublishedPresentationWith(
       { location: LOCATION, clearingHouse: CH },

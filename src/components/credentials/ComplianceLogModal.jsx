@@ -35,6 +35,9 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
   }, [logs.length, preflightLines.length]);
 
   const failed = !isSubmitting && (!issued || logs.some(l => l.type === 'error'));
+  // The presentation was POSTed only once its "[HTTP] POST" line was logged (gaiaxExtras): a failure
+  // before it (the published set unreadable or not the one shown here) is not the Clearing House's.
+  const sent = logs.some(l => /^\[HTTP\] POST /.test(String(l.text)));
   const name = chName || clearingHouse?.name;
   const routeLabel = clearingHouse ? clearingHouseReleaseLabel(clearingHouse) : null;
   const viaDispatcher = isDanubeDispatcher(clearingHouse);
@@ -83,7 +86,11 @@ export default function ComplianceLogModal({ logs = [], preflight = null, isSubm
           <div style={styles.banner(false)}>
             <XCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
             <span>
-              {logs.length === 0 ? 'No compliance credential was issued.' : `Compliance verification failed by the Clearing House${name ? `: ${name}` : ''}. Please review the error details above.`}
+              {logs.length === 0
+                ? 'No compliance credential was issued.'
+                : !sent
+                  ? `Nothing was sent to ${name || 'the Clearing House'}: the submission stopped before it, see the error above.`
+                  : `Compliance verification failed by the Clearing House${name ? `: ${name}` : ''}. Please review the error details above.`}
             </span>
           </div>
         ) : (

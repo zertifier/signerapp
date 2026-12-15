@@ -418,11 +418,15 @@ test('CredentialsToolbar: Signed Gaia-X Credentials, n/5 Ready, Download (.zip),
 
 test('C20 ComplianceLogModal: real lines only; success banner only when a compliance credential was issued', () => {
   const M = C('ComplianceLogModal');
-  const failed = textOf(render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], chName: 'CH One' })));
+  const failed = textOf(render(h(M, { logs: [{ type: 'info', text: '[HTTP] POST https://x.example/vp.jwt (application/vp+jwt) to CH One: https://ch.example/' }, { type: 'error', text: 'HTTP 409 from the Clearing House' }], chName: 'CH One' })));
   has(failed, ['GAIA-X COMPLIANCE ENGINE', 'GAIA-X COMPLIANCE LOGS', 'HTTP 409 from the Clearing House', 'Compliance verification failed', 'Accept']);
   assert.doesNotMatch(failed, /Danube v3 \/ v2/);
   assert.doesNotMatch(failed, /Conformant|Approved/);
   assert.match(textOf(render(h(M, { logs: [], issued: false }))), /No compliance credential was issued/);
+  // Stopped before the POST (the published set is not the one shown here): the Clearing House is not blamed.
+  const notSent = textOf(render(h(M, { logs: [{ type: 'info', text: 'Reading and verifying the set published at https://x.example/' }, { type: 'error', text: 'Nothing was sent: the presentation shown here is not the one published' }], chName: 'CH One' })));
+  assert.match(notSent, /Nothing was sent to CH One: the submission stopped before it/);
+  assert.doesNotMatch(notSent, /failed by the Clearing House/);
   assert.match(textOf(render(h(M, { logs: [{ type: 'success', text: 'compliance.jwt received' }], issued: true }))), /Compliance credential issued/);
   assert.match(textOf(render(h(M, { logs: [], isSubmitting: true }))), /Verifying\.\.\./);
   const card = C('ComplianceCardPlaceholder');
@@ -532,7 +536,7 @@ test('C20/C19 ComplianceLogModal: the real pre-flight results are printed as log
     { id: 'vies', name: 'VIES answer', status: 'fail', detail: 'invalid VAT', source: 'notary' },
     { id: 'dry', name: 'Clearing House dry check', status: 'skipped', detail: 'not run' }
   ] };
-  const html = render(h(M, { logs: [{ type: 'error', text: 'HTTP 409 from the Clearing House' }], preflight, chName: 'CH One' }));
+  const html = render(h(M, { logs: [{ type: 'info', text: '[HTTP] POST https://acme.example/vp.jwt (application/vp+jwt) to CH One: https://ch.example/' }, { type: 'error', text: 'HTTP 409 from the Clearing House' }], preflight, chName: 'CH One' }));
   const text = textOf(html);
   has(text, ['[PRE-FLIGHT] OK did.json resolves (source: https://acme.example/.well-known/danube/acme/main/did.json, HTTP 200)', '[PRE-FLIGHT] FAILED VIES answer: invalid VAT (source: notary)',
     '[PRE-FLIGHT] NOT RUN Clearing House dry check: not run', '1 of 3 checks passed (information only — the Clearing House decides)', 'Compliance verification failed']);
