@@ -32,3 +32,10 @@ test('SOON: App refuses those views from any link (How To included)', () => {
   assert.doesNotMatch(howto, /setCurrentView\('(adhesion|empower-x-governance)'\)/);
   assert.match(howto, /Data Spaces \(Adhesion\) · SOON/);
 });
+
+test('removed (the user, 2026-12-15): no "Load legacy Zertifier set" button, no Basic/Advanced toggle on Keys', () => {
+  assert.doesNotMatch(src('components/DidCredentialsView.jsx'), /Load legacy Zertifier set|handleLoadLegacySet/);
+  const keys = src('components/KeysView.jsx');
+  assert.doesNotMatch(keys, /setViewMode|setViewMode\('advanced'\)/);
+  assert.match(keys, /const viewMode = 'basic';/);
+});

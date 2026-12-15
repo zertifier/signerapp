@@ -17,7 +17,8 @@
 // - The "Vault Encryption Key (AES)" card shows how stored copies are protected: no such key exists.
 // - setPem/getPem keep his encrypted certificate chain + DID on the contract (D9); a stored one is only
 //   offered as a suggestion when its DID is a set DID on a name of that certificate (did:web:<name>:.well-known:danube:<org>:<sub>); nothing is signed.
-// - His Advanced mode was unreachable (no toggle); his own toggle styles now switch it.
+// - Basic mode only: the Basic/Advanced toggle is removed (the user, 2026-12-15), so Advanced is
+//   unreachable again, as in his b4290ec.
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Copy, Check, Download, Upload, Eye, EyeOff, Lock, Shield,
@@ -649,7 +650,8 @@ export default function KeysView({ setCurrentView }) {
   }, [storageConfigured, owner, session.softWallet, app.childXDaiBalance, app.xDaiBalance, minGasThreshold]);
 
   // View Mode: 'basic' | 'advanced'
-  const [viewMode, setViewMode] = useState('basic');
+  // Basic only (the user, 2026-12-15: no Advanced tab on Keys); the advanced branches are not reachable.
+  const viewMode = 'basic';
 
   // Algorithm selector for random generation ('secp256r1' | 'secp384r1')
   const [selectedAlgo, setSelectedAlgo] = useState(() => (vault.gaiaPublicJwk?.crv === 'P-384' ? 'secp384r1' : 'secp256r1'));
@@ -1167,14 +1169,6 @@ export default function KeysView({ setCurrentView }) {
         <div style={styles.header}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
             <h1 style={styles.title} className="max-sm:!text-[1.5rem]">Cryptographic Key Vault</h1>
-            <div style={styles.modeToggleGroup}>
-              <button type="button" onClick={() => setViewMode('basic')} className={TOGGLE_TAP} style={viewMode === 'basic' ? styles.modeToggleBtnActive : styles.modeToggleBtn}>
-                Basic
-              </button>
-              <button type="button" onClick={() => setViewMode('advanced')} className={TOGGLE_TAP} style={viewMode === 'advanced' ? styles.modeToggleBtnActive : styles.modeToggleBtn}>
-                Advanced
-              </button>
-            </div>
           </div>
           <p style={styles.subtitle} className="max-lg:!whitespace-normal">
             {viewMode === 'basic'

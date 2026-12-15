@@ -4,7 +4,7 @@ import {
   KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { ZERTIFIER_LEGACY_CREDENTIALS, didWebToDocumentUrl, generateZipBlob, normalizeCredentialSub, parseLeafCertificate } from '../services/crypto';
+import { didWebToDocumentUrl, generateZipBlob, normalizeCredentialSub, parseLeafCertificate } from '../services/crypto';
 import {
   CREDENTIAL_FILES,
   HOSTED_FILE_NAMES,
@@ -15,7 +15,6 @@ import {
   credentialSetFiles,
   credentialSetLocation,
   decodeJwt,
-  locationFromBaseUrl,
   locationFromDid,
   verifyJwsWithJwk,
   verifyNotaryCredential,
@@ -228,25 +227,6 @@ export default function DidCredentialsView({ setCurrentView }) {
       showTempStatus(`Loaded and verified the credential set published at ${location.baseUrl}`);
     } catch (err) {
       showTempStatus(`Could not load the published set: ${err.message}`);
-    } finally {
-      setIsLoadingPublished(false);
-    }
-  };
-
-  // Loads Zertifier's legacy set (https://zertifier.com/credentials/1/) to look at and verify only:
-  // it is never exported, submitted or signed again. Its published certificate replaces the loaded one.
-  const handleLoadLegacySet = async () => {
-    const legacyDomain = locationFromBaseUrl(ZERTIFIER_LEGACY_CREDENTIALS.baseUrl).domain;
-    if (x509Cert?.content && !certDomains?.includes(legacyDomain)
-      && !window.confirm(`The legacy set's certificate (${legacyDomain}) replaces the loaded one, and the loaded key is not used with it. Continue?`)) {
-      return;
-    }
-    setIsLoadingPublished(true);
-    try {
-      await loadPublishedCredentialSet(ZERTIFIER_LEGACY_CREDENTIALS.baseUrl);
-      showTempStatus(`Loaded and verified the legacy set published at ${ZERTIFIER_LEGACY_CREDENTIALS.baseUrl}/ (read-only)`);
-    } catch (err) {
-      showTempStatus(`Could not load the legacy set: ${err.message}`);
     } finally {
       setIsLoadingPublished(false);
     }
@@ -835,18 +815,6 @@ export default function DidCredentialsView({ setCurrentView }) {
             </button>
           )}
         />
-        <div>
-          <button
-            type="button"
-            onClick={handleLoadLegacySet}
-            disabled={isLoadingPublished}
-            title={`Loads and verifies the older set at ${ZERTIFIER_LEGACY_CREDENTIALS.baseUrl}/ (DID ${ZERTIFIER_LEGACY_CREDENTIALS.did}) to look at only: it is not exported, submitted or signed`}
-            style={styles.miniBtn}
-          >
-            <Download size={11} />
-            <span>{isLoadingPublished ? 'Loading...' : 'Load legacy Zertifier set'}</span>
-          </button>
-        </div>
       </DomainSelector>
 
       <div style={styles.workspace}>

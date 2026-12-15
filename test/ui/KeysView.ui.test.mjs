@@ -56,9 +56,11 @@ function withKey({ storage = true, balance = null, extra = {}, vault = {} } = {}
 
 const render = (overrides) => renderWithApp(h(KeysView, { setCurrentView: () => {} }), overrides);
 
-test('KeysView renders his page: title, Basic/Advanced switch, restore and create panels (K1-K3)', () => {
+test('KeysView renders his page: title, restore and create panels, no Basic/Advanced switch (K1-K3; the user, 2026-12-15)', () => {
   const text = textOf(render({}));
-  for (const label of ['Cryptographic Key Vault', 'Basic', 'Advanced', 'Restore Stored Key', 'Recover from Smart Contract',
+  assert.doesNotMatch(text, /\bAdvanced\b/, 'no Advanced tab');
+  assert.ok(!/>Basic</.test(render({})), 'no Basic tab');
+  for (const label of ['Cryptographic Key Vault', 'Restore Stored Key', 'Recover from Smart Contract',
     'Load from Hard Drive', 'Delete On-Chain', 'Create or Import Key', 'Generate Random secp256r1 Key',
     'Enter secp256r1 Key Manually', 'Go to Certificate Management →']) {
     assert.ok(text.includes(label), `missing ${label}`);
