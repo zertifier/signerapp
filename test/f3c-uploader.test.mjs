@@ -257,7 +257,9 @@ test('the Credentials view asks after signing and after compliance, and keeps a 
   const view = read('../src/components/DidCredentialsView.jsx');
   assert.match(view, /if \(uploaderEligible\(config, ownSetLocation\)\) setUploaderPrompt\('signed'\);/);
   assert.match(view, /setPendingUploaderPrompt\('compliance'\)/);
-  assert.match(view, /onPublishUploader=\{uploaderOn \? \(\) => setUploaderPrompt\('button'\) : undefined\}/);
+  // The standing button (toolbar, and the Clearing House card's publish row) shares one handler.
+  assert.match(view, /const uploaderAction = uploaderOn \? \(\) => setUploaderPrompt\('button'\) : undefined;/);
+  assert.equal(view.match(/onPublishUploader=\{uploaderAction\}/g)?.length, 2, 'toolbar and publish row');
   assert.match(view, /f\.name === 'did\.json' \|\| f\.name === 'compliance\.jwt'/, 'after compliance: did.json and compliance.jwt');
   const modal = read('../src/components/common/UploaderPublishModal.jsx');
   assert.match(modal, /const getSigner = publishSignerSource\(app, getSignerProp\);/, 'the certificate signer the set was signed with');

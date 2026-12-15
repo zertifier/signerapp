@@ -217,6 +217,20 @@ test('runPreflight: names the DID and presentation it checked, reuses only that 
     assert.equal(hook.current.autoPreflightRuns.has('k1'), true);
     assert.equal(hook.current.autoPreflightRuns.has('k2'), false);
 
+    // The ended submission (it unlocks "Signed Gaia-X Credentials") outlives the view too, and is
+    // dropped with the set.
+    assert.equal(hook.current.submissionEnded, null);
+    gaiax = { ...gaiax, isCredentialsSigned: true };
+    hook.rerender();
+    hook.current.recordSubmissionEnded({ did: DID, vpJwt: VP1 });
+    hook.rerender();
+    assert.deepEqual(hook.current.submissionEnded, { did: DID, vpJwt: VP1 });
+    gaiax = { ...gaiax, isCredentialsSigned: false };
+    hook.rerender();
+    assert.equal(hook.current.submissionEnded, null, 'cleared with the set');
+    gaiax = { ...gaiax, isCredentialsSigned: undefined };
+    hook.rerender();
+
     const first = hook.current.runPreflight();
     const second = hook.current.runPreflight();
     assert.equal(first, second, 'a second call while the first runs gets the same run');

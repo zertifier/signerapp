@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import React from 'react';
 import * as ui from './.out/entry.js';
+import { submitReadiness } from '../../src/components/credentials/submitReadiness.js';
 
 const { components, renderWithApp, textOf } = ui;
 const h = React.createElement;
@@ -152,9 +153,10 @@ test('blocked: the pre-flight of this set did not find the published set, or fou
 test('submitting, the legacy set and no certificate keep their behaviour', () => {
   const legacy = submitButton(renderWithApp(h(DCV, {}), signedSet({ didWeb: 'did:web:zertifier.com:credentials:1', preflight: preflightOf(VP._jwt.jwt) })));
   assert.equal(legacy.disabled, true);
-  const none = submitButton(renderWithApp(h(DCV, {}), { ...signedSet(), didWeb: null, isCredentialsSigned: false, presentationVP: null, credentialSetInfo: null }));
-  assert.equal(none.state, 'unavailable');
-  assert.equal(none.disabled, true);
+  // No certificate and no set: the Clearing House card (and its button) is not unlocked yet.
+  const none = renderWithApp(h(DCV, {}), { ...signedSet(), didWeb: null, isCredentialsSigned: false, presentationVP: null, credentialSetInfo: null, termsAccepted: true });
+  assert.doesNotMatch(none, /data-readiness=/);
+  assert.equal(submitReadiness({ location: null, did: null }).state, 'unavailable');
 });
 
 test('wiring: both publish modals report a running publish; the view auto-runs the pre-flight once per key', () => {

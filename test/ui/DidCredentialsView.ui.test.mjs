@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import React from 'react';
 import { Wallet } from 'ethers/wallet';
 import * as ui from './.out/entry.js';
@@ -47,8 +48,12 @@ const signed = (features) => ({
   slices: slicesWith(features)
 });
 
+// "Signed Gaia-X Credentials" unlocked: a compliance credential is shown for the set (credentialsStage).
+const COMPLIANCE = vc('gx:ParticipantComplianceCredential', 'compliance.jwt', 'did:web:ch.example:v2');
+const complete = (features) => ({ ...signed(features), complianceVC: COMPLIANCE });
+
 test("his layout: banner, terms, notary and Clearing House cards, credential cards and the tabs", () => {
-  const text = textOf(renderWithApp(h(DCV, {}), signed()));
+  const text = textOf(renderWithApp(h(DCV, {}), complete()));
   for (const label of [
     'Credentials Management', 'Credential Set to Publish (domain of your certificate)', 'Gaia-X Terms & Conditions',
     'Ask the notary and sign the credential set', 'Submit the published presentation to a GXDCH for compliance checking',
@@ -59,16 +64,124 @@ test("his layout: banner, terms, notary and Clearing House cards, credential car
 });
 
 test('D20: the publish button is hidden when features.publish is off (the ZIP stays)', () => {
-  const text = textOf(renderWithApp(h(DCV, {}), signed({ publish: false })));
+  const text = textOf(renderWithApp(h(DCV, {}), complete({ publish: false })));
   assert.ok(!text.includes('Publish to your server'), 'no publish button');
   assert.ok(text.includes("Download (.zip)"), "the ZIP stays");
+  const row = textOf(renderWithApp(h(DCV, {}), signed({ publish: false })));
+  assert.ok(!row.includes('Publish over FTPS / SFTP'), 'nor in the publish row');
+  assert.ok(row.includes('Download ZIP'), 'the ZIP stays in the publish row');
 });
 
 test('D20: the publish button shows when features.publish is on, for a signed set of did:web:<domain>', () => {
-  const on = textOf(renderWithApp(h(DCV, {}), signed({ publish: true })));
+  const on = textOf(renderWithApp(h(DCV, {}), complete({ publish: true })));
   assert.ok(on.includes('Publish to your server (FTPS / SFTP)'));
-  const unsigned = textOf(renderWithApp(h(DCV, {}), { ...signed({ publish: true }), isCredentialsSigned: false }));
-  assert.ok(!unsigned.includes('Publish to your server'), 'nothing to publish before signing');
+  assert.ok(textOf(renderWithApp(h(DCV, {}), signed({ publish: true }))).includes('Publish over FTPS / SFTP'), 'in the publish row before the toolbar unlocks');
+  const unsigned = textOf(renderWithApp(h(DCV, {}), { ...complete({ publish: true }), isCredentialsSigned: false, termsAccepted: true }));
+  assert.ok(!/Publish to your server|Publish over FTPS/.test(unsigned), 'nothing to publish before signing');
+});
+
+// ---------------------------------------------------------------- progress: cards unlock step by step
+
+const CARDS = ['Gaia-X Registration Notary Service', 'Select Gaia-X Clearing House', 'Signed Gaia-X Credentials'];
+const cardsIn = (ctx) => {
+  const text = textOf(renderWithApp(h(DCV, {}), ctx));
+  return CARDS.filter(t => text.includes(t));
+};
+const noSet = {
+  ...signed(), isCredentialsSigned: false, credentialSetInfo: null,
+  legalPersonVC: null, issuerTermsVC: null, notaryVC: null, presentationVP: null
+};
+
+test('progress: nothing below the Terms box until the terms are ticked', () => {
+  const html = renderWithApp(h(DCV, {}), { ...noSet, termsAccepted: false });
+  const text = textOf(html);
+  assert.deepEqual(cardsIn({ ...noSet, termsAccepted: false }), []);
+  assert.ok(text.includes('Gaia-X Terms & Conditions') && text.includes('I accept the Gaia-X Terms and Conditions'), 'the terms box stays');
+  for (const gone of ['Ask the notary and sign the credential set', 'Submit the published presentation', 'Web3 (did:pkh)', 'On-chain registration']) {
+    assert.ok(!text.includes(gone), gone);
+  }
+  assert.match(html, /<input type="checkbox"\/>/, 'the box unticked');
+});
+
+test('progress: terms ticked shows the notary card only', () => {
+  const text = textOf(renderWithApp(h(DCV, {}), { ...noSet, termsAccepted: true }));
+  assert.deepEqual(cardsIn({ ...noSet, termsAccepted: true }), [CARDS[0]]);
+  assert.ok(text.includes('Ask the notary and sign the credential set'));
+  assert.ok(!text.includes('Submit the published presentation'));
+});
+
+test('progress: a signed set unlocks the Clearing House card, with its publish row while not published', () => {
+  const html = renderWithApp(h(DCV, {}), { ...signed(), termsAccepted: true });
+  assert.deepEqual(cardsIn({ ...signed(), termsAccepted: true }), CARDS.slice(0, 2));
+  const row = html.match(/<div data-publish-row=""[^>]*>([\s\S]*?)<\/div>/);
+  assert.ok(row, 'publish row in the Clearing House card');
+  const rowText = textOf(row[1]);
+  assert.ok(rowText.includes('Download ZIP') && rowText.includes('Where to host did.json?'), rowText);
+  assert.ok(html.indexOf('data-publish-row') > html.indexOf('Select Gaia-X Clearing House'), 'inside the Clearing House card');
+  assert.ok(html.indexOf('data-publish-row') < html.indexOf('data-readiness='), 'above the submit button');
+  // Published and its pre-flight passed: ready to submit, no publish row.
+  const ctx = signed();
+  const preflight = { checks: [{ id: 'published', name: 'p', status: 'ok' }, { id: 'same-vp', name: 's', status: 'ok' }], did: ctx.didWeb, vpJwt: ctx.presentationVP._jwt.jwt };
+  const ready = renderWithApp(h(DCV, {}), { ...ctx, preflight });
+  assert.match(ready, /data-readiness="ready"/);
+  assert.doesNotMatch(ready, /data-publish-row/);
+});
+
+test('progress: until the toolbar unlocks, the Clearing House card has its clear action (in the publish row, or alone once published)', () => {
+  const ctx = signed();
+  const notPublished = renderWithApp(h(DCV, {}), ctx);
+  const row = notPublished.match(/<div data-publish-row=""[^>]*>[\s\S]*?data-clear-set=""/);
+  assert.ok(row, 'clear inside the publish row');
+  const preflight = { checks: [{ id: 'published', name: 'p', status: 'ok' }, { id: 'same-vp', name: 's', status: 'ok' }], did: ctx.didWeb, vpJwt: ctx.presentationVP._jwt.jwt };
+  const ready = renderWithApp(h(DCV, {}), { ...ctx, preflight });
+  assert.match(ready, /data-readiness="ready"/);
+  assert.doesNotMatch(ready, /data-publish-row/);
+  assert.equal((ready.match(/data-clear-set=""/g) || []).length, 1, 'clear on its own');
+  assert.ok(ready.indexOf('data-clear-set') > ready.indexOf('Select Gaia-X Clearing House'), 'in the Clearing House card');
+  assert.match(ready, /aria-label="Clear local credentials"/);
+  // Unlocked: the toolbar's own clear action, not the card's.
+  assert.doesNotMatch(renderWithApp(h(DCV, {}), complete()), /data-clear-set/);
+});
+
+test('progress: a submission that ended (kept in the extras slice) still unlocks the credentials after coming back to the page', () => {
+  const ctx = signed();
+  const vpJwt = ctx.presentationVP._jwt.jwt;
+  // A new mount of the view reads the record the slice kept: no compliance credential (e.g. a 504).
+  assert.deepEqual(cardsIn({ ...ctx, submissionEnded: { did: ctx.didWeb, vpJwt } }), CARDS);
+  // Another presentation of the same folder (signed again) starts over.
+  assert.deepEqual(cardsIn({ ...ctx, submissionEnded: { did: ctx.didWeb, vpJwt: `${vpJwt}x` } }), CARDS.slice(0, 2));
+});
+
+test('progress: a set loaded or restored counts as past the terms; with compliance.jwt everything shows', () => {
+  // Loaded from its URL (or restored), the box unticked, no compliance credential.
+  const loaded = { ...signed(), termsAccepted: false, credentialSetInfo: { ...signed().credentialSetInfo, published: true } };
+  assert.deepEqual(cardsIn(loaded), CARDS.slice(0, 2));
+  const restored = { ...signed(), termsAccepted: false, credentialSetInfo: { ...signed().credentialSetInfo, restored: true } };
+  assert.deepEqual(cardsIn(restored), CARDS.slice(0, 2));
+  // With compliance.jwt (e.g. main or 10): the credentials too, and no publish row.
+  const html = renderWithApp(h(DCV, {}), { ...loaded, complianceVC: COMPLIANCE });
+  assert.deepEqual(cardsIn({ ...loaded, complianceVC: COMPLIANCE }), CARDS);
+  assert.doesNotMatch(html, /data-publish-row/);
+  assert.ok(textOf(html).includes('Gaia-X Compliance Verifiable Credential (GXDCH)'));
+});
+
+test('progress: the legacy set is shown and verified at once (it is never submitted)', () => {
+  const legacy = { ...signed(), didWeb: 'did:web:acme.example:credentials:1', credentialSetInfo: { did: 'did:web:acme.example:credentials:1', legacy: true, published: true } };
+  assert.deepEqual(cardsIn(legacy), CARDS);
+  assert.doesNotMatch(renderWithApp(h(DCV, {}), legacy), /data-publish-row/);
+});
+
+test('progress wiring: an ended submission (any outcome) unlocks the credentials for its set; cards fade in', () => {
+  const view = fs.readFileSync(new URL('../../src/components/DidCredentialsView.jsx', import.meta.url), 'utf8');
+  const finallyBlock = view.split('const submitPublishedPresentation = async')[1].split('\n  };\n')[0];
+  assert.match(finallyBlock, /\} finally \{\n\s+setIsSubmittingCH\(false\);\n\s+if \(isCurrent\(\)\) setSubmissionEnded\(\{ did: didWeb, vpJwt: submittedVp \}\);/);
+  assert.match(view, /submissionFinished: submissionEndedFor\(submissionEnded, \{ did: didWeb, vpJwt: shownVpJwt \}\)/);
+  assert.match(view, /const submissionEnded = recordSubmissionEnded \? storedSubmissionEnded : localSubmissionEnded;/, 'kept in the extras slice');
+  // The automatic pre-flight and the modals live in the view itself, not in a locked card.
+  assert.ok(view.indexOf('const autoKey = autoPreflightKey(') < view.indexOf('<div className={`cred-view'), 'pre-flight effect outside the render');
+  const css = fs.readFileSync(new URL('../../src/index.css', import.meta.url), 'utf8');
+  assert.match(css, /\.stage-unlock \{\n\s+animation: stageUnlock/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\n\s+\.stage-unlock \{\n\s+animation: none;/);
 });
 
 test('the vault key is named as such, not as a key loaded for this tab (F1)', () => {

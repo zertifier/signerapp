@@ -6,6 +6,8 @@
 //     signWeb3Variants(): Promise<object>, isSigningWeb3, web3Error, checkWeb3Variant(name): Promise<checks[]>,
 //     preflight: { checks, ranAt, did, vpJwt } | null, runPreflight({ reuseRecent? }): Promise<object|null>, isRunningPreflight, preflightError,
 //     autoPreflightRuns: { has(key), add(key) } (the automatic pre-flights that already ran, for this app session),
+//     submissionEnded: { did, vpJwt } | null, recordSubmissionEnded(record) (the set of the latest
+//       Clearing House submission that ended, whatever its outcome, for this app session),
 //     web3VariantsForSet(variants): object,
 //     submitPublishedPresentation({ clearingHouse, log, onVerified }): Promise<{ published, vpJwt, res, route, startAssessment }>,
 //     complianceAssessment: { jwt, release, validated, label, detail, checks, signer, basicFunctions, routeKnown, route, checkedAt, bfError } | null,
@@ -407,6 +409,14 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
     const keys = new Set();
     return { has: (key) => keys.has(key), add: (key) => { if (key) keys.add(key); } };
   });
+  // The set ({ did, vpJwt }) of the latest Clearing House submission that ended (DidCredentialsView,
+  // whatever its outcome): it unlocks "Signed Gaia-X Credentials" for that set (credentialsStage).
+  // Kept here, not in the view, for the same reason as autoPreflightRuns: going to another page and
+  // back must not lock the panel again. Cleared with the set (a set shown later starts over).
+  const [endedRecord, setSubmissionEnded] = useState(null);
+  const setShown = Boolean(gaiax?.isCredentialsSigned);
+  if (!setShown && endedRecord !== null) setSubmissionEnded(null);
+  const submissionEnded = setShown ? endedRecord : null;
   const runPreflight = useCallback(({ reuseRecent = false } = {}) => {
     const did = gaiax?.didWeb ?? null;
     const vpJwt = SOURCE_JWT.verifiablePresentation(gaiax) ?? null;
@@ -476,7 +486,8 @@ export function useGaiaxExtrasSlice({ gaiax, session } = {}) {
   return useMemo(() => ({
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
     preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation,
+    submissionEnded, recordSubmissionEnded: setSubmissionEnded,
     complianceAssessment, isAssessingCompliance, assessCompliance
   }), [web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant, preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation,
-    complianceAssessment, isAssessingCompliance, assessCompliance]);
+    submissionEnded, complianceAssessment, isAssessingCompliance, assessCompliance]);
 }

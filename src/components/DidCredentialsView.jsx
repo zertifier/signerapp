@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  FileText, CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, AlertTriangle, XCircle,
+  CheckCircle2, ChevronDown, ChevronUp, Download, RefreshCw, AlertTriangle, XCircle,
   KeyRound, Building, Server, Blocks
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -50,6 +50,8 @@ import Preflight from './credentials/Preflight';
 import SubmitPresentationButton from './credentials/SubmitPresentationButton';
 import { autoPreflightDue, autoPreflightKey, isPublishedSet, publishCompleted, publishedAutoKey, setKeyOf, submitReadiness } from './credentials/submitReadiness';
 import OnChainTab from './credentials/OnChainTab';
+import PublishRow, { ClearSetButton } from './credentials/PublishRow';
+import { credentialsStage, showsPublishRow, stageReached, submissionEndedFor } from './credentials/credentialsStage';
 
 // Josep's Credentials Management page (b4290ec DidCredentialsView) on HEAD's signing, notary,
 // compliance and publishing logic (§1.1 rule 2): his banner, terms box, notary and Clearing House
@@ -152,6 +154,7 @@ export default function DidCredentialsView({ setCurrentView }) {
     walletAddress,
     web3Variants, web3VariantsForSet, signWeb3Variants, isSigningWeb3, web3Error, checkWeb3Variant,
     preflight, runPreflight, isRunningPreflight, preflightError, autoPreflightRuns, submitPublishedPresentation: submitPublished,
+    submissionEnded: storedSubmissionEnded, recordSubmissionEnded,
     complianceAssessment, isAssessingCompliance, assessCompliance,
     registeredCredentials, registerCredentialOnChain, deleteCredentialOnChain,
     slices
@@ -453,6 +456,7 @@ export default function DidCredentialsView({ setCurrentView }) {
 
   // Publish over FTPS/SFTP (D20): only when the server has it on; the ZIP stays the default.
   const [showPublish, setShowPublish] = useState(false);
+  const ftpPublishOn = isCredentialsSigned && publishEnabled && location && !location.legacy;
   const publishFiles = (() => {
     if (!showPublish) return [];
     try {
@@ -469,6 +473,9 @@ export default function DidCredentialsView({ setCurrentView }) {
   const [uploaderPrompt, setUploaderPrompt] = useState(null);
   const [pendingUploaderPrompt, setPendingUploaderPrompt] = useState(null);
   const uploaderOn = isCredentialsSigned && uploaderEligible(config, location);
+  // The ZIP and the publish actions, shared by the toolbar and the Clearing House card's publish row.
+  const zipAction = location && !location.legacy ? handleDownloadZip : undefined;
+  const uploaderAction = uploaderOn ? () => setUploaderPrompt('button') : undefined;
   // The files at the moment the prompt shows (state of this render, so compliance.jwt is in once
   // issued). After a compliance credential only did.json and compliance.jwt: the Clearing House
   // issues one only for the presentation already published in this folder, so the rest of the set
@@ -498,6 +505,13 @@ export default function DidCredentialsView({ setCurrentView }) {
   // Which submission is the latest: the [RELEASE] lines of an earlier one's classification that
   // arrive late are not appended to a newer submission's log.
   const [submissions] = useState(submissionCounter);
+  // The set ({ did, vpJwt }) of the latest submission that ended (whatever its outcome): it unlocks
+  // "Signed Gaia-X Credentials" for that set (credentialsStage). Kept in the extras slice, which
+  // outlives this view (leaving the page and coming back keeps the panel open); a view-local
+  // fallback only when the context has none.
+  const [localSubmissionEnded, setLocalSubmissionEnded] = useState(null);
+  const submissionEnded = recordSubmissionEnded ? storedSubmissionEnded : localSubmissionEnded;
+  const setSubmissionEnded = recordSubmissionEnded || setLocalSubmissionEnded;
 
   // ---------------------------------------------------------------- submit readiness (one place)
   // The submit button is clickable only once the published set is known to be there
@@ -552,6 +566,15 @@ export default function DidCredentialsView({ setCurrentView }) {
     preflight
   });
 
+  // How far the page has progressed: each card shows once the step before it is done.
+  const stage = credentialsStage({
+    termsAccepted,
+    setShown: Boolean(isCredentialsSigned),
+    legacy: Boolean(location?.legacy),
+    complianceShown: Boolean(complianceVC),
+    submissionFinished: submissionEndedFor(submissionEnded, { did: didWeb, vpJwt: shownVpJwt })
+  });
+
   // onPublished of both publish modals: marks the set published (gaiax), checks the hosted files
   // again and, when the whole set went online and verified (publishCompleted: not after uploading
   // only compliance.jwt), asks for the automatic pre-flight. A set newly marked published gets it
@@ -585,6 +608,8 @@ export default function DidCredentialsView({ setCurrentView }) {
     // posted: the presentation's POST started (gaiaxExtras logs "[HTTP] POST" just before it), so a
     // failure from then on is the Clearing House's (or the way to it); before it, nothing was sent.
     let posted = false;
+    // The presentation submitted: the one shown, or the published one when none was shown.
+    let submittedVp = shownVpJwt;
     const addLog = (text, type = 'info') => {
       if (/^\[HTTP\] POST /.test(String(text))) posted = true;
       setSubmissionLogs(prev => [...prev, { text, type }]);
@@ -607,6 +632,7 @@ export default function DidCredentialsView({ setCurrentView }) {
           return loadPublishedCredentialSet(location.baseUrl);
         }
       });
+      submittedVp = published?.jwts?.verifiablePresentation ?? submittedVp;
       const body = res.text.trim();
 
       if (res.status !== 200 && res.status !== 201) {
@@ -662,6 +688,7 @@ export default function DidCredentialsView({ setCurrentView }) {
       setComplianceError({ chName: currentCH.name, status: 0, message: err.message, notSent: !posted });
     } finally {
       setIsSubmittingCH(false);
+      if (isCurrent()) setSubmissionEnded({ did: didWeb, vpJwt: submittedVp });
     }
   };
 
@@ -675,6 +702,14 @@ export default function DidCredentialsView({ setCurrentView }) {
   const [showHostingHelp, setShowHostingHelp] = useState(false);
   const [activeCredTab, setActiveCredTab] = useState('x509');
   const [showOnChain, setShowOnChain] = useState(false);
+  // Clears the shown set after a confirm: the toolbar, the hosting guide and, while the toolbar is
+  // still locked, the Clearing House card.
+  const confirmClear = () => {
+    if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) {
+      clearCredentials();
+      setShowHostingHelp(false);
+    }
+  };
 
   const ownKey = credentialSetInfo?.didDocument?.verificationMethod?.[0]?.publicKeyJwk || x509Cert?.publicKeyJwk;
 
@@ -1006,244 +1041,259 @@ export default function DidCredentialsView({ setCurrentView }) {
           </div>
         </div>
 
-        {/* Right Output Panel */}
-        <div style={styles.outputPanel}>
-          {/* Gaia-X Registration Notary Service: the notary's credential, then the set signed with the certificate's key */}
-          <NotaryCard notaries={notaries} selectedNotary={selectedNotary} onSelect={setSelectedNotary} {...actorProps}>
-            <button
-              type="button"
-              onClick={handleSign}
-              disabled={isSigning || missing.length > 0}
-              className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
-              style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
-              title="Asks the notary for the registration number credential, then signs legal person, terms and presentation with the certificate's key"
-            >
-              {isSigning ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} className="shrink-0" />}
-              <span>{isSigning ? 'Asking the notary and signing...' : 'Ask the notary and sign the credential set'}</span>
-            </button>
-            {missing.length > 0 && (
-              <p style={styles.hint}>Needs {missing.join(', ')}.</p>
-            )}
-            <button type="button" onClick={() => setShowNotaryPaste(v => !v)} style={{ ...styles.linkBtn, marginTop: '0.5rem' }}>
-              {showNotaryPaste ? 'Hide' : 'Use a notary credential I already have'}
-            </button>
-            {showNotaryPaste && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
-                <textarea
-                  className="form-input mono-display"
-                  rows={3}
-                  value={notaryPaste}
-                  onChange={(e) => setNotaryPaste(e.target.value)}
-                  placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
-                  style={{ fontSize: '0.72rem' }}
-                />
-                <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem', opacity: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 0.55 : 1, cursor: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 'not-allowed' : 'pointer' }}>
-                  Verify it and sign the set
-                </button>
-                {/* Say why the button is disabled right under it (a user clicked it without the Terms ticked and saw nothing). */}
-                {(missing.length > 0 || !notaryPaste.trim()) && (
-                  <p data-notary-paste-hint style={styles.hint}>
-                    Needs {[...missing, ...(notaryPaste.trim() ? [] : ["the notary's JWT pasted above"])].join(', ')}.
-                  </p>
-                )}
-              </div>
-            )}
-          </NotaryCard>
-
-          {/* Clearing House Selection */}
-          <ClearingHouseCard clearingHouses={clearingHouses} selectedCH={selectedCH} onSelect={setSelectedCH} {...actorProps}>
-            <div style={{ marginTop: '1rem' }}>
-              <Preflight
-                preflight={preflight}
-                onRun={() => runPreflight()}
-                isRunning={isRunningPreflight}
-                disabled={!location || location.legacy}
-                error={preflightError}
-              />
-            </div>
-            <SubmitPresentationButton
-              readiness={submitState}
-              onClick={submitPublishedPresentation}
-              style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)' }}
-              title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
-            />
-            <p style={styles.hint}>
-              First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
-              the VAT number to VIES; a result from the last 5 minutes is reused). They run on their own once the set is published or loaded from its URL
-              (the button shows a spinner meanwhile). The button is ready once the set is marked published or a pre-flight finds the published set;
-              only the published-set and same-presentation lines can hold it back, the others are information only. Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
-              after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
-            </p>
-            {x509Cert && !x509Cert.isEvSsl && (
-              <div style={styles.warnBox}>
-                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1). This is a local check of the certificate only: the Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate, so they are likely to reject the submission.</span>
-              </div>
-            )}
-            {complianceVC && (
-              <div style={styles.complianceAlert}>
-                <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--color-success-text)' }} />
-                <span style={{ fontSize: '0.8rem', color: 'var(--color-success-text)', fontWeight: '600' }}>
-                  Compliance credential for {location?.complianceVcId}: it is in the ZIP as compliance.jwt.
-                </span>
-              </div>
-            )}
-            {complianceVC && (() => {
-              // Danube v3 or GXDCH v2 (Loire): the classification of the compliance credential shown here
-              // (services/danube.js). One submitted from this page knows its route; one loaded from the
-              // published set, the chain or an import does not, so it can only be classified on click.
-              const shownJwt = jwtOf(complianceVC);
-              const assessment = complianceAssessment?.jwt === shownJwt ? complianceAssessment : null;
-              return (
-                <div style={{ marginTop: '0.5rem' }}>
-                  {!assessment && !isAssessingCompliance && assessCompliance && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      onClick={() => assessCompliance(shownJwt, { route: null }).catch(() => {})}
-                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem' }}
-                      title="Sends this compliance.jwt to the Basic Functions v3 nodes (compliance-verification) through the SignerApp server"
-                    >
-                      Classify: {RELEASE_LABELS.danubeCredential} or {RELEASE_LABELS.loireCompliance}
-                    </button>
-                  )}
-                  <ComplianceClassification
-                    assessment={assessment}
-                    isAssessing={isAssessingCompliance && !assessment}
-                    publishedOnly={Boolean(assessment) && !assessment.routeKnown}
-                  />
-                  {/* The nodes could not be asked, or none could settle criterion 3: ask again, keeping the route that is known. */}
-                  {assessment && needsReclassification(assessment) && assessCompliance && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      data-classify-again=""
-                      disabled={isAssessingCompliance}
-                      onClick={() => assessCompliance(shownJwt, { route: assessment.route ?? null }).catch(() => {})}
-                      style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', marginTop: '0.5rem', opacity: isAssessingCompliance ? 0.6 : 1 }}
-                      title="Asks the Basic Functions v3 nodes (compliance-verification) again through the SignerApp server"
-                    >
-                      {isAssessingCompliance ? 'Classifying…' : 'Classify again'}
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-          </ClearingHouseCard>
-
-          {/* Credentials Visualization */}
-          <div className="glass-panel max-sm:!p-4" style={{ flex: 1 }}>
-            <CredentialsToolbar
-              signed={isCredentialsSigned}
-              readyCount={readyCount}
-              totalCount={5}
-              onDownloadZip={location && !location.legacy ? handleDownloadZip : undefined}
-              onPublishUploader={uploaderOn ? () => setUploaderPrompt('button') : undefined}
-              uploaderHost={uploaderOn ? location.domain : undefined}
-              onHostingGuide={() => setShowHostingHelp(true)}
-              onClear={() => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) clearCredentials(); }}
-            />
-            {isCredentialsSigned && publishEnabled && location && !location.legacy && (
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+        {/* Right Output Panel: its cards unlock one by one as the steps are done (credentialsStage) */}
+        {stageReached(stage, 'notary') && (
+          <div style={styles.outputPanel}>
+            {/* Gaia-X Registration Notary Service: the notary's credential, then the set signed with the certificate's key */}
+            <div className="stage-unlock">
+              <NotaryCard notaries={notaries} selectedNotary={selectedNotary} onSelect={setSelectedNotary} {...actorProps}>
                 <button
                   type="button"
-                  onClick={() => setShowPublish(true)}
-                  title={`Uploads the set to ${location.baseUrl} on your server over FTPS or SFTP, authorised with your certificate's key`}
-                  className="max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
-                  style={styles.publishBtn}
+                  onClick={handleSign}
+                  disabled={isSigning || missing.length > 0}
+                  className="btn-primary max-sm:!h-auto max-sm:min-h-[50px] max-sm:!py-2"
+                  style={{ ...styles.bigBtn, opacity: (isSigning || missing.length > 0) ? 0.55 : 1, cursor: (isSigning || missing.length > 0) ? 'not-allowed' : 'pointer' }}
+                  title="Asks the notary for the registration number credential, then signs legal person, terms and presentation with the certificate's key"
                 >
-                  <Server size={15} className="shrink-0" />
-                  <span>Publish to your server (FTPS / SFTP)</span>
+                  {isSigning ? <RefreshCw size={16} className="shrink-0" style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={16} className="shrink-0" />}
+                  <span>{isSigning ? 'Asking the notary and signing...' : 'Ask the notary and sign the credential set'}</span>
                 </button>
+                {missing.length > 0 && (
+                  <p style={styles.hint}>Needs {missing.join(', ')}.</p>
+                )}
+                <button type="button" onClick={() => setShowNotaryPaste(v => !v)} style={{ ...styles.linkBtn, marginTop: '0.5rem' }}>
+                  {showNotaryPaste ? 'Hide' : 'Use a notary credential I already have'}
+                </button>
+                {showNotaryPaste && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.5rem' }}>
+                    <textarea
+                      className="form-input mono-display"
+                      rows={3}
+                      value={notaryPaste}
+                      onChange={(e) => setNotaryPaste(e.target.value)}
+                      placeholder="eyJhbGciOiJQUzI1NiIs... (the notary's JWT for this set)"
+                      style={{ fontSize: '0.72rem' }}
+                    />
+                    <button type="button" className="btn-secondary" disabled={isSigning || missing.length > 0 || !notaryPaste.trim()} onClick={handleImportNotary} style={{ alignSelf: 'flex-start', fontSize: '0.8rem', opacity: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 0.55 : 1, cursor: (isSigning || missing.length > 0 || !notaryPaste.trim()) ? 'not-allowed' : 'pointer' }}>
+                      Verify it and sign the set
+                    </button>
+                    {/* Say why the button is disabled right under it (a user clicked it without the Terms ticked and saw nothing). */}
+                    {(missing.length > 0 || !notaryPaste.trim()) && (
+                      <p data-notary-paste-hint style={styles.hint}>
+                        Needs {[...missing, ...(notaryPaste.trim() ? [] : ["the notary's JWT pasted above"])].join(', ')}.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </NotaryCard>
+            </div>
+
+            {/* Clearing House Selection: once a set is signed (or loaded) */}
+            {stageReached(stage, 'clearingHouse') && (
+              <div className="stage-unlock">
+                <ClearingHouseCard clearingHouses={clearingHouses} selectedCH={selectedCH} onSelect={setSelectedCH} {...actorProps}>
+                  {/* The set must be online before it is submitted: its ZIP and publish actions, while the toolbar below is locked. */}
+                  {showsPublishRow({ stage, readiness: submitState.state, legacy: location?.legacy }) ? (
+                    <PublishRow
+                      onDownloadZip={zipAction}
+                      onPublishUploader={uploaderAction}
+                      uploaderHost={uploaderOn ? location.domain : undefined}
+                      onPublishFtp={ftpPublishOn ? () => setShowPublish(true) : undefined}
+                      onHostingGuide={() => setShowHostingHelp(true)}
+                      onClear={confirmClear}
+                    />
+                  ) : stage === 'clearingHouse' && (
+                    // Published (or being checked or submitted): the toolbar's clear action is still locked.
+                    <ClearSetButton onClick={confirmClear} />
+                  )}
+                  <div style={{ marginTop: '1rem' }}>
+                    <Preflight
+                      preflight={preflight}
+                      onRun={() => runPreflight()}
+                      isRunning={isRunningPreflight}
+                      disabled={!location || location.legacy}
+                      error={preflightError}
+                    />
+                  </div>
+                  <SubmitPresentationButton
+                    readiness={submitState}
+                    onClick={submitPublishedPresentation}
+                    style={{ ...styles.bigBtn, background: 'linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%)' }}
+                    title={location ? `Runs the pre-flight checks (Trust Anchor, Basic Functions, VIES), verifies the files at ${location.baseUrl} and submits ${location.presentationUrl} unchanged` : ''}
+                  />
+                  <p style={styles.hint}>
+                    First the pre-flight checks above run (your certificate chain to the Trust Anchor registries, the presentation to Basic Functions nodes,
+                    the VAT number to VIES; a result from the last 5 minutes is reused). They run on their own once the set is published or loaded from its URL
+                    (the button shows a spinner meanwhile). The button is ready once the set is marked published or a pre-flight finds the published set;
+                    only the published-set and same-presentation lines can hold it back, the others are information only. Then only the presentation published at {location ? <code>{location.presentationUrl}</code> : 'https://<domain>/.well-known/danube/<org>/<folder>/'} is submitted,
+                    after the published files verify{presentationVP ? ' and match the ones shown here' : ''}.
+                  </p>
+                  {x509Cert && !x509Cert.isEvSsl && (
+                    <div style={styles.warnBox}>
+                      <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                      <span><strong>Clearing House Warning:</strong> This certificate has no EV-SSL OID (2.23.140.1.1). This is a local check of the certificate only: the Gaia-X Clearing Houses (Danube v3 dispatchers and GXDCH v2) expect an EV SSL certificate, so they are likely to reject the submission.</span>
+                    </div>
+                  )}
+                  {complianceVC && (
+                    <div style={styles.complianceAlert}>
+                      <CheckCircle2 size={16} className="shrink-0" style={{ color: 'var(--color-success-text)' }} />
+                      <span style={{ fontSize: '0.8rem', color: 'var(--color-success-text)', fontWeight: '600' }}>
+                        Compliance credential for {location?.complianceVcId}: it is in the ZIP as compliance.jwt.
+                      </span>
+                    </div>
+                  )}
+                  {complianceVC && (() => {
+                    // Danube v3 or GXDCH v2 (Loire): the classification of the compliance credential shown here
+                    // (services/danube.js). One submitted from this page knows its route; one loaded from the
+                    // published set, the chain or an import does not, so it can only be classified on click.
+                    const shownJwt = jwtOf(complianceVC);
+                    const assessment = complianceAssessment?.jwt === shownJwt ? complianceAssessment : null;
+                    return (
+                      <div style={{ marginTop: '0.5rem' }}>
+                        {!assessment && !isAssessingCompliance && assessCompliance && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => assessCompliance(shownJwt, { route: null }).catch(() => {})}
+                            style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem' }}
+                            title="Sends this compliance.jwt to the Basic Functions v3 nodes (compliance-verification) through the SignerApp server"
+                          >
+                            Classify: {RELEASE_LABELS.danubeCredential} or {RELEASE_LABELS.loireCompliance}
+                          </button>
+                        )}
+                        <ComplianceClassification
+                          assessment={assessment}
+                          isAssessing={isAssessingCompliance && !assessment}
+                          publishedOnly={Boolean(assessment) && !assessment.routeKnown}
+                        />
+                        {/* The nodes could not be asked, or none could settle criterion 3: ask again, keeping the route that is known. */}
+                        {assessment && needsReclassification(assessment) && assessCompliance && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            data-classify-again=""
+                            disabled={isAssessingCompliance}
+                            onClick={() => assessCompliance(shownJwt, { route: assessment.route ?? null }).catch(() => {})}
+                            style={{ fontSize: '0.76rem', padding: '0.35rem 0.8rem', marginTop: '0.5rem', opacity: isAssessingCompliance ? 0.6 : 1 }}
+                            title="Asks the Basic Functions v3 nodes (compliance-verification) again through the SignerApp server"
+                          >
+                            {isAssessingCompliance ? 'Classifying…' : 'Classify again'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </ClearingHouseCard>
               </div>
             )}
 
-            <Web3Tab
-              activeTab={activeCredTab}
-              onTabChange={setActiveCredTab}
-              walletAddress={walletAddress || null}
-              hasSignedSet={Boolean(setJwts.legalPerson && setJwts.termsAndConditions && setJwts.verifiablePresentation) && !location?.legacy}
-              variants={shownWeb3}
-              onSign={handleSignWeb3}
-              isSigning={isSigningWeb3}
-              signError={web3Error}
-              onVerify={verifyWeb3}
-              onView={(k) => setViewing({ web3: k })}
-              verifyingKey={verifyingKey?.startsWith?.('web3:') ? verifyingKey.slice(5) : null}
-              failedKeys={failedCredentials.filter(k => k.startsWith('web3:')).map(k => k.slice(5))}
-              zipHasWeb3
-            >
-              {!isCredentialsSigned ? (
-                <div style={styles.emptyCredentials}>
-                  <FileText size={48} style={{ color: 'var(--border-color)', marginBottom: '1rem' }} />
-                  <p style={{ color: 'hsl(var(--color-text-muted))' }}>
-                    Sign the set with &quot;Ask the notary and sign the credential set&quot;, or load the published set if its files are already online.
-                  </p>
-                </div>
-              ) : (
-                <div style={styles.credentialsList}>
-                  {presentCards.filter(([idKey, credential]) => credential && idKey !== 'compliance').map(([idKey, credential]) => renderCard(idKey, credential))}
-                  {complianceVC
-                    ? renderCard('compliance', complianceVC)
-                    : (
-                      <ComplianceCardPlaceholder
-                        orgName={orgName}
-                        error={complianceError ? {
-                          status: complianceError.status || undefined,
-                          detail: complianceError.message.slice(0, 400),
-                          chName: complianceError.chName,
-                          notSent: Boolean(complianceError.notSent)
-                        } : null}
-                        onViewLogs={complianceError ? () => setShowLogsPopup(true) : undefined}
-                      />
-                    )}
-                </div>
-              )}
-            </Web3Tab>
-            {web3Notice && activeCredTab === 'web3' && <p style={{ ...styles.hint, color: 'var(--color-success-text)' }}>{web3Notice}</p>}
+            {/* Credentials Visualization: once a submission of the set ended, or it has a compliance credential */}
+            {stageReached(stage, 'credentials') && (
+              <div className="glass-panel stage-unlock max-sm:!p-4" style={{ flex: 1 }}>
+                <CredentialsToolbar
+                  signed={isCredentialsSigned}
+                  readyCount={readyCount}
+                  totalCount={5}
+                  onDownloadZip={zipAction}
+                  onPublishUploader={uploaderAction}
+                  uploaderHost={uploaderOn ? location.domain : undefined}
+                  onHostingGuide={() => setShowHostingHelp(true)}
+                  onClear={confirmClear}
+                />
+                {ftpPublishOn && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowPublish(true)}
+                      title={`Uploads the set to ${location.baseUrl} on your server over FTPS or SFTP, authorised with your certificate's key`}
+                      className="max-sm:!h-auto max-sm:min-h-10 max-sm:!py-2 max-sm:text-left"
+                      style={styles.publishBtn}
+                    >
+                      <Server size={15} className="shrink-0" />
+                      <span>Publish to your server (FTPS / SFTP)</span>
+                    </button>
+                  </div>
+                )}
 
-            {/* On-chain registration of the published credentials (C21, D27) */}
-            <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
-              <div
-                role="button"
-                tabIndex={0}
-                aria-expanded={showOnChain}
-                onClick={() => setShowOnChain(v => !v)}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOnChain(v => !v); } }}
-                style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, cursor: 'pointer', fontSize: '0.95rem' }}
-              >
-                <Blocks size={17} className="shrink-0" style={{ color: '#8b5cf6' }} />
-                <span style={{ flex: 1 }}>On-chain registration (GaiaXCredentialRegistry)</span>
-                {showOnChain ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-              </div>
-              {showOnChain && (
-                <div style={{ marginTop: '0.85rem' }}>
-                  {!credentialSetInfo?.published && credentialRegistryAddress && (
-                    <p style={{ ...styles.hint, marginTop: 0, marginBottom: '0.6rem' }}>
-                      Only published bytes are registered: publish the set, then &quot;Load published set&quot; above.
-                    </p>
+                <Web3Tab
+                  activeTab={activeCredTab}
+                  onTabChange={setActiveCredTab}
+                  walletAddress={walletAddress || null}
+                  hasSignedSet={Boolean(setJwts.legalPerson && setJwts.termsAndConditions && setJwts.verifiablePresentation) && !location?.legacy}
+                  variants={shownWeb3}
+                  onSign={handleSignWeb3}
+                  isSigning={isSigningWeb3}
+                  signError={web3Error}
+                  onVerify={verifyWeb3}
+                  onView={(k) => setViewing({ web3: k })}
+                  verifyingKey={verifyingKey?.startsWith?.('web3:') ? verifyingKey.slice(5) : null}
+                  failedKeys={failedCredentials.filter(k => k.startsWith('web3:')).map(k => k.slice(5))}
+                  zipHasWeb3
+                >
+                  <div style={styles.credentialsList}>
+                    {presentCards.filter(([idKey, credential]) => credential && idKey !== 'compliance').map(([idKey, credential]) => renderCard(idKey, credential))}
+                    {complianceVC
+                      ? renderCard('compliance', complianceVC)
+                      : (
+                        <ComplianceCardPlaceholder
+                          orgName={orgName}
+                          error={complianceError ? {
+                            status: complianceError.status || undefined,
+                            detail: complianceError.message.slice(0, 400),
+                            chName: complianceError.chName,
+                            notSent: Boolean(complianceError.notSent)
+                          } : null}
+                          onViewLogs={complianceError ? () => setShowLogsPopup(true) : undefined}
+                        />
+                      )}
+                  </div>
+                </Web3Tab>
+                {web3Notice && activeCredTab === 'web3' && <p style={{ ...styles.hint, color: 'var(--color-success-text)' }}>{web3Notice}</p>}
+
+                {/* On-chain registration of the published credentials (C21, D27) */}
+                <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={showOnChain}
+                    onClick={() => setShowOnChain(v => !v)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowOnChain(v => !v); } }}
+                    style={{ ...styles.sectionTitle, borderBottom: 'none', paddingBottom: 0, cursor: 'pointer', fontSize: '0.95rem' }}
+                  >
+                    <Blocks size={17} className="shrink-0" style={{ color: '#8b5cf6' }} />
+                    <span style={{ flex: 1 }}>On-chain registration (GaiaXCredentialRegistry)</span>
+                    {showOnChain ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </div>
+                  {showOnChain && (
+                    <div style={{ marginTop: '0.85rem' }}>
+                      {!credentialSetInfo?.published && credentialRegistryAddress && (
+                        <p style={{ ...styles.hint, marginTop: 0, marginBottom: '0.6rem' }}>
+                          Only published bytes are registered: publish the set, then &quot;Load published set&quot; above.
+                        </p>
+                      )}
+                      <OnChainTab
+                        configured={Boolean(credentialRegistryAddress)}
+                        chainId={chainId}
+                        baseUrl={location && !location.legacy ? location.baseUrl : null}
+                        credentials={publishedForChain}
+                        registered={walletAddress ? (registeredCredentials ?? null) : null}
+                        isLoadingList={Boolean(chainSlice?.loading)}
+                        listError={chainSlice?.errors?.registeredCredentials || null}
+                        onRefresh={chainSlice?.refresh}
+                        walletAddress={walletAddress || null}
+                        onRegister={handleRegister}
+                        onDelete={handleDeleteRegistration}
+                        pending={chainTx.pending}
+                        txHash={chainTx.txHash}
+                        error={chainTx.error}
+                      />
+                    </div>
                   )}
-                  <OnChainTab
-                    configured={Boolean(credentialRegistryAddress)}
-                    chainId={chainId}
-                    baseUrl={location && !location.legacy ? location.baseUrl : null}
-                    credentials={publishedForChain}
-                    registered={walletAddress ? (registeredCredentials ?? null) : null}
-                    isLoadingList={Boolean(chainSlice?.loading)}
-                    listError={chainSlice?.errors?.registeredCredentials || null}
-                    onRefresh={chainSlice?.refresh}
-                    walletAddress={walletAddress || null}
-                    onRegister={handleRegister}
-                    onDelete={handleDeleteRegistration}
-                    pending={chainTx.pending}
-                    txHash={chainTx.txHash}
-                    error={chainTx.error}
-                  />
                 </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
       {viewing && (() => {
@@ -1307,7 +1357,7 @@ export default function DidCredentialsView({ setCurrentView }) {
           zipFiles={isCredentialsSigned && location && !location.legacy ? (() => { try { return zipFilesOf().map(f => f.name); } catch { return null; } })() : null}
           onDownloadZip={handleDownloadZip}
           zipDisabled={!isCredentialsSigned || !location || location.legacy}
-          onClear={isCredentialsSigned ? () => { if (window.confirm('Clear the certificate, the key and the credentials from this tab?')) { clearCredentials(); setShowHostingHelp(false); } } : undefined}
+          onClear={isCredentialsSigned ? confirmClear : undefined}
           onClose={() => setShowHostingHelp(false)}
         />
       )}
@@ -1517,15 +1567,6 @@ const styles = {
     border: '1px solid var(--border-color)',
     borderRadius: '10px',
     padding: '1rem',
-  },
-  emptyCredentials: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: '240px',
-    textAlign: 'center',
-    padding: '2rem',
   },
   credentialsList: {
     display: 'flex',

@@ -60,22 +60,34 @@ test('no signing key loaded (a set loaded from its URL for a Clearing House): sa
   assert.match(html, />Not now<\/button>/);
 });
 
+const b64u = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+const vpOf = (n) => {
+  const payload = { type: ['VerifiablePresentation'], id: `${location.baseUrl}verifiablePresentation.jwt`, issuer: DID, validFrom: `2026-12-0${n}T00:00:00Z`, validUntil: '2027-06-01T00:00:00Z' };
+  return { ...payload, _jwt: { jwt: `${b64u({ alg: 'ES256', iss: DID })}.${b64u(payload)}.c2ln`, header: { iss: DID }, payload } };
+};
 const signedSet = (features, hosts = ['zertifier.com']) => ({
   didWeb: DID, certDomain: 'zertifier.com', certDomains: ['zertifier.com'],
   x509Cert: { content: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n', filename: 'fullchain.pem' },
   activeSigningKey: { alg: 'ES256', source: 'tab' },
   isCredentialsSigned: true,
+  presentationVP: vpOf(1),
   credentialSetInfo: { did: DID },
   slices: {
     config: { features: { publish: false, mydid: false, ...features }, uploader: { hosts }, defaultChainId: 100, config: null },
     chain: { contracts: {}, chainId: 100 }, persist: {}, vault: {}
   }
 });
+// "Signed Gaia-X Credentials" (the toolbar) unlocked: a compliance credential is shown for the set.
+const withCompliance = (ctx) => ({ ...ctx, complianceVC: { ...vpOf(2), type: ['VerifiableCredential'], _jwt: { ...vpOf(2)._jwt, header: { iss: 'did:web:ch.example' } } } });
 
 test('the standing "Publish to zertifier.com" button: only when the server has the uploader on and the set is on a listed host', () => {
-  assert.match(textOf(renderWithApp(h(DCV, {}), signedSet({ uploader: true }))), /Publish to zertifier\.com/);
-  assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), signedSet({ uploader: false }))), /Publish to zertifier\.com/, 'no key on the server');
-  assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), signedSet({ uploader: true }, ['other.example']))), /Publish to zertifier\.com/, 'host not listed');
-  assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), { ...signedSet({ uploader: true }), isCredentialsSigned: false })), /Publish to zertifier\.com/, 'nothing signed');
-  assert.match(textOf(renderWithApp(h(DCV, {}), signedSet({ uploader: true }))), /Download \(\.zip\)/, 'the ZIP stays');
+  // Signed, not published: in the Clearing House card's publish row (the toolbar is still locked).
+  for (const ctx of [signedSet({ uploader: true }), withCompliance(signedSet({ uploader: true }))]) {
+    assert.match(textOf(renderWithApp(h(DCV, {}), ctx)), /Publish to zertifier\.com/);
+    assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), { ...ctx, slices: signedSet({ uploader: false }).slices })), /Publish to zertifier\.com/, 'no key on the server');
+    assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), { ...ctx, slices: signedSet({ uploader: true }, ['other.example']).slices })), /Publish to zertifier\.com/, 'host not listed');
+    assert.doesNotMatch(textOf(renderWithApp(h(DCV, {}), { ...ctx, isCredentialsSigned: false })), /Publish to zertifier\.com/, 'nothing signed');
+  }
+  assert.match(textOf(renderWithApp(h(DCV, {}), signedSet({ uploader: true }))), /Download ZIP/, 'the ZIP stays (publish row)');
+  assert.match(textOf(renderWithApp(h(DCV, {}), withCompliance(signedSet({ uploader: true })))), /Download \(\.zip\)/, 'the ZIP stays (toolbar)');
 });
