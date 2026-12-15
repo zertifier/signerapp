@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { isSoonView } from './navigation/soonViews.js';
 import { useApp } from './context/AppContext';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -42,7 +43,10 @@ function App() {
     isWalletConnected, isPendingSignature, pendingAction, setIsPendingSignature, connectWallet,
     errorDetails, setErrorDetails, isVerifyingCredentialsOnStartup
   } = useApp();
-  const [currentView, setCurrentView] = useState('howto');
+  const [currentView, setCurrentViewRaw] = useState('howto');
+  // SOON views (Josep, 2026-12-15): Service Offering and each data space's Adhesion and Governance
+  // are marked SOON in the sidebar and stay empty: no link anywhere opens them.
+  const setCurrentView = useCallback((view) => { if (!isSoonView(view)) setCurrentViewRaw(view); }, []);
   // Phones and tablets: the sidebar is a drawer opened from the header's menu button.
   const [navOpenRequested, setIsNavOpen] = useState(false);
   const isNarrow = useNarrowScreen();

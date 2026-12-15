@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, ChevronDown, ChevronRight, Award, HelpCircle, SearchCheck } from 'lucide-react';
+import React from 'react';
+import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, Award, HelpCircle, SearchCheck } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
-// Josep's sidebar (b4290ec): no "SOON" badges and a "Forget this browser" link under Disconnect.
+// Josep's sidebar (b4290ec) with a "Forget this browser" link under Disconnect. SERVICE OFFERING and
+// DATA SPACES say SOON next to them and are not clickable (Josep, 2026-12-15: "em poses soon, i ho
+// deixes buit, no click"); App.jsx refuses their views too (isSoonView), so no other link opens them.
 // DAO, TOKENS, SMART CONTRACT and DATA PROVIDER are not in the menu (Josep, 2026-12-14), as in b4;
 // their views stay in App.jsx for links from other screens. The logo is Zertifier's Z (Paco). The logo path follows Vite's base (/signerapp/app/).
 // On screens under 1024 px it is a drawer (index.css .app-sidebar): App opens it from the header's
@@ -10,22 +12,14 @@ import { useApp } from '../context/AppContext';
 export default function Sidebar({ currentView, setCurrentView, isNarrow = false, isOpen = false, onClose }) {
   const { logout, forgetBrowserData, theme, toggleTheme } = useApp();
 
-  const [isDataSpacesExpanded, setIsDataSpacesExpanded] = useState(() => {
-    return currentView.startsWith('empower-x-') || currentView.startsWith('regenag-x-') || currentView === 'adhesion';
-  });
-  const [expandedSpace, setExpandedSpace] = useState(() => {
-    if (currentView.includes('regenag-x')) return 'regenag-x';
-    return 'empower-x'; // default
-  });
-
   const menuItems = [
     { id: 'howto',       label: 'HOW TO',                 icon: HelpCircle },
     { id: 'keys',        label: 'KEYS',                   icon: Key },
     { id: 'certificate', label: 'CERTIFICATE',            icon: Award },
     { id: 'did',         label: 'CREDENTIALS',            icon: ShieldCheck },
     { id: 'verifier',    label: 'DID VERIFIER',           icon: SearchCheck },
-    { id: 'service',     label: 'SERVICE OFFERING',       icon: Briefcase },
-    { id: 'adhesion',    label: 'DATA SPACES',            icon: FileSignature },
+    { id: 'service',     label: 'SERVICE OFFERING',       icon: Briefcase, soon: true },
+    { id: 'adhesion',    label: 'DATA SPACES',            icon: FileSignature, soon: true },
   ];
 
   // Disconnects and removes this browser's saved public data (certificate chain, published
@@ -69,123 +63,25 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
       {/* Navigation Menu */}
       <nav style={styles.nav}>
         {menuItems.map((item) => {
-          if (item.id === 'adhesion') {
-            const isAnySubActive = currentView.startsWith('empower-x-') || currentView.startsWith('regenag-x-') || currentView === 'adhesion';
-            return (
-              <div key="adhesion-menu-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                {/* Level 1: DATA SPACES */}
-                <button
-                  onClick={() => {
-                    setIsDataSpacesExpanded(!isDataSpacesExpanded);
-                    if (!isAnySubActive) {
-                      setCurrentView('adhesion');
-                    }
-                  }}
-                  style={{
-                    ...styles.navBtn,
-                    ...(isAnySubActive ? styles.navBtnActive : {}),
-                  }}
-                >
-                  <FileSignature size={16} style={{ flexShrink: 0, ...(isAnySubActive ? { color: 'hsl(var(--color-primary))' } : { color: 'hsl(var(--color-text-secondary))' }) }} />
-                  <span style={isAnySubActive ? styles.navLabelActive : styles.navLabel}>DATA SPACES</span>
-                  <div style={{ display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))', flexShrink: 0, marginLeft: 'auto' }}>
-                    {isDataSpacesExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                  </div>
-                  {isAnySubActive && <div style={styles.activeIndicator} />}
-                </button>
-
-                {/* Level 2: Sub-items */}
-                {isDataSpacesExpanded && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginTop: '0.1rem' }}>
-                    
-                    {/* EMPOWER-X Space */}
-                    <button
-                      onClick={() => setExpandedSpace(expandedSpace === 'empower-x' ? null : 'empower-x')}
-                      style={{
-                        ...styles.subNavBtnL2,
-                        ...(currentView.startsWith('empower-x-') ? styles.subNavBtnL2Active : {})
-                      }}
-                    >
-                      <span className="mono-display" style={{ fontSize: '0.78rem' }}>EMPOWER-X</span>
-                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))' }}>
-                        {expandedSpace === 'empower-x' ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      </div>
-                    </button>
-
-                    {/* Level 3 under EMPOWER-X */}
-                    {expandedSpace === 'empower-x' && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', margin: '0.1rem 0' }}>
-                        <button
-                          onClick={() => setCurrentView('empower-x-adhesion')}
-                          style={{
-                            ...styles.subNavBtnL3,
-                            ...(currentView === 'empower-x-adhesion' ? styles.subNavBtnL3Active : {})
-                          }}
-                        >
-                          <FileSignature size={14} style={{ color: currentView === 'empower-x-adhesion' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
-                          <span>Adhesion</span>
-                        </button>
-                        <button
-                          onClick={() => setCurrentView('empower-x-governance')}
-                          style={{
-                            ...styles.subNavBtnL3,
-                            ...(currentView === 'empower-x-governance' ? styles.subNavBtnL3Active : {})
-                          }}
-                        >
-                          <ShieldCheck size={14} style={{ color: currentView === 'empower-x-governance' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
-                          <span>Governance</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {/* REGENAG-X Space */}
-                    <button
-                      onClick={() => setExpandedSpace(expandedSpace === 'regenag-x' ? null : 'regenag-x')}
-                      style={{
-                        ...styles.subNavBtnL2,
-                        ...(currentView.startsWith('regenag-x-') ? styles.subNavBtnL2Active : {})
-                      }}
-                    >
-                      <span className="mono-display" style={{ fontSize: '0.78rem' }}>REGENAG-X</span>
-                      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', color: 'hsl(var(--color-text-muted))' }}>
-                        {expandedSpace === 'regenag-x' ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                      </div>
-                    </button>
-
-                    {/* Level 3 under REGENAG-X */}
-                    {expandedSpace === 'regenag-x' && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', margin: '0.1rem 0' }}>
-                        <button
-                          onClick={() => setCurrentView('regenag-x-adhesion')}
-                          style={{
-                            ...styles.subNavBtnL3,
-                            ...(currentView === 'regenag-x-adhesion' ? styles.subNavBtnL3Active : {})
-                          }}
-                        >
-                          <FileSignature size={14} style={{ color: currentView === 'regenag-x-adhesion' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
-                          <span>Adhesion</span>
-                        </button>
-                        <button
-                          onClick={() => setCurrentView('regenag-x-governance')}
-                          style={{
-                            ...styles.subNavBtnL3,
-                            ...(currentView === 'regenag-x-governance' ? styles.subNavBtnL3Active : {})
-                          }}
-                        >
-                          <ShieldCheck size={14} style={{ color: currentView === 'regenag-x-governance' ? 'hsl(var(--color-primary))' : 'hsl(var(--color-text-muted))' }} />
-                          <span>Governance</span>
-                        </button>
-                      </div>
-                    )}
-
-                  </div>
-                )}
-              </div>
-            );
-          }
-
           // Render normal items
           const Icon = item.icon;
+          if (item.soon) {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled
+                aria-disabled="true"
+                title={`${item.label}: coming soon`}
+                data-soon={item.id}
+                style={{ ...styles.navBtn, ...styles.soonItem }}
+              >
+                <Icon size={16} style={{ flexShrink: 0, color: 'hsl(var(--color-text-muted))' }} />
+                <span style={styles.navLabel}>{item.label}</span>
+                <span style={styles.soonBadge}>SOON</span>
+              </button>
+            );
+          }
           const isActive = currentView === item.id;
           return (
             <button
@@ -324,6 +220,22 @@ const styles = {
     cursor: 'pointer',
     textAlign: 'left',
     position: 'relative',
+  },
+  // SOON items (Josep, 2026-12-15): visibly off and not clickable.
+  soonItem: {
+    cursor: 'not-allowed',
+    opacity: 0.55,
+  },
+  soonBadge: {
+    marginLeft: 'auto',
+    fontSize: '0.6rem',
+    fontWeight: '800',
+    letterSpacing: '0.06em',
+    padding: '0.1rem 0.4rem',
+    borderRadius: '999px',
+    border: '1px solid hsl(var(--color-text-muted) / 0.4)',
+    color: 'hsl(var(--color-text-muted))',
+    flexShrink: 0,
   },
   navBtnActive: {
     backgroundColor: 'rgba(139, 92, 246, 0.08)',

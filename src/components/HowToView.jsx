@@ -584,21 +584,25 @@ export default function HowToView({ setCurrentView }) {
                 <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => setCurrentView('adhesion')}
-                    style={styles.navLinkBtn}
+                    disabled
+                    aria-disabled="true"
+                    title="Coming soon"
+                    style={{ ...styles.navLinkBtn, cursor: 'not-allowed', opacity: 0.55 }}
                     className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <FileSignature size={14} />
-                    <span>Go to Data Spaces (Adhesion) →</span>
+                    <span>Data Spaces (Adhesion) · SOON</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCurrentView('empower-x-governance')}
-                    style={styles.navLinkBtn}
+                    disabled
+                    aria-disabled="true"
+                    title="Coming soon"
+                    style={{ ...styles.navLinkBtn, cursor: 'not-allowed', opacity: 0.55 }}
                     className="max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
                   >
                     <ShieldCheck size={14} />
-                    <span>Go to Data Space Governance (Authority) →</span>
+                    <span>Data Space Governance (Authority) · SOON</span>
                   </button>
                   <button
                     type="button"

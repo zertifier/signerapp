@@ -39,10 +39,13 @@ export const ROWS = [
     labels: ['Verifying Identity and restoring data', 'Pending signature acceptance', 'Please check your wallet and accept the request',
       'System Runtime Error', 'Ignore & Continue', 'Reload Page']
   },
+  // Josep, 2026-12-15: SERVICE OFFERING and DATA SPACES say SOON and are not clickable, so the
+  // sidebar no longer lists EMPOWER-X / REGENAG-X › Adhesion / Governance, and How To no longer links
+  // into Data Spaces ("Go to Data Spaces (Adhesion) →" is now "Data Spaces (Adhesion) · SOON").
   {
     view: 'Sidebar', pkg: 'INT-A', files: ['Sidebar.jsx'],
     labels: ['Gaia-X DANUBE', 'Verifiable credentials generator', 'HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER',
-      'SERVICE OFFERING', 'DATA SPACES', 'EMPOWER-X', 'REGENAG-X', 'Adhesion', 'Governance', 'Light Mode', 'Dark Mode', 'Disconnect', 'Forget this browser']
+      'SERVICE OFFERING', 'DATA SPACES', 'Light Mode', 'Dark Mode', 'Disconnect', 'Forget this browser']
   },
   {
     view: 'LandingPage', pkg: 'P1', files: ['LandingPage.jsx'],
@@ -143,7 +146,7 @@ export const ROWS = [
     labels: ['How-To & Guides', 'How to Request an EV SSL Certificate & Generate fullchain.pem',
       'Go to Keys Vault to export your Public Key →', 'Go to Certificate Management to upload & generate fullchain.pem →',
       'How to Configure your Domain & Publish did.json', 'How to Encrypt, Save & Recover Keys (Vault Key & Gnosis Chain)',
-      'Digitization of the Adhesion Contract & Data Space DAO Governance', 'Go to Data Spaces (Adhesion) →', 'DAO Governance Portal →']
+      'Digitization of the Adhesion Contract & Data Space DAO Governance', 'DAO Governance Portal →']
   }
 ];
 

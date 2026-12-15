@@ -46,10 +46,9 @@ test('connected: the dashboard opens on HOW TO, no overlay', () => {
   assert.match(text, /Gaia-X DANUBE/);
 });
 
-test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or DATA PROVIDER entry (Josep, 2026-12-14); no SOON badge', () => {
-  const text = textOf(renderWithApp(h(C('Sidebar.jsx'), { currentView: 'empower-x-adhesion', setCurrentView: () => {} })));
-  const order = ['HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER', 'SERVICE OFFERING', 'DATA SPACES',
-    'EMPOWER-X', 'Adhesion', 'Governance', 'REGENAG-X',
+test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or DATA PROVIDER entry (Josep, 2026-12-14); SERVICE OFFERING and DATA SPACES say SOON (Josep, 2026-12-15)', () => {
+  const text = textOf(renderWithApp(h(C('Sidebar.jsx'), { currentView: 'howto', setCurrentView: () => {} })));
+  const order = ['HOW TO', 'KEYS', 'CERTIFICATE', 'CREDENTIALS', 'DID VERIFIER', 'SERVICE OFFERING', 'SOON', 'DATA SPACES', 'SOON',
     'Dark Mode', 'Disconnect', 'Forget this browser'];
   let at = -1;
   for (const label of order) {
@@ -57,7 +56,8 @@ test('the sidebar has his items in his order; no DAO, TOKENS, SMART CONTRACT or 
     assert.ok(i > at, `${label} after the previous item`);
     at = i;
   }
-  assert.doesNotMatch(text, /SOON/);
+  assert.equal(text.match(/SOON/g)?.length, 2, 'only SERVICE OFFERING and DATA SPACES are SOON');
+  for (const gone of ['EMPOWER-X', 'REGENAG-X', 'Adhesion', 'Governance']) assert.ok(!text.includes(gone), `${gone} is not in the menu`);
   for (const gone of ['TOKENS', 'SMART CONTRACT', 'DATA PROVIDER']) assert.ok(!text.includes(gone), `${gone} is not in the menu`);
   assert.doesNotMatch(text, /\bDAO\b/);
 });

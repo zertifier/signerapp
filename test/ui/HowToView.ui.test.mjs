@@ -109,8 +109,6 @@ test('the navigation buttons go to views App.jsx routes (H1x, H3x)', () => {
   assert.deepEqual(Object.fromEntries(nav), {
     'Go to Keys Vault to export your Public Key →': 'keys',
     'Go to Certificate Management to upload & generate fullchain.pem →': 'certificate',
-    'Go to Data Spaces (Adhesion) →': 'adhesion',
-    'Go to Data Space Governance (Authority) →': 'empower-x-governance',
     'DAO Governance Portal →': 'dao'
   });
   for (const id of nav.values()) {
