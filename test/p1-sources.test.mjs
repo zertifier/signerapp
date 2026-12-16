@@ -23,7 +23,7 @@ test('removed paths stay removed (§11.1): Trezor Connect, typed TPM address, fo
     const s = source(f);
     assert.doesNotMatch(s, /\bTrezorConnect\b/, `${f} uses Trezor Connect`);
     for (const bad of ['connect.trezor.io', 'trezor-login:', 'connectWithTpm', 'tpmAddress', 'trezorPath',
-      ':docs:danube:', 'did:web:zertifier.com:v2:1', 'josep@zertifier.com', '/api/send-gas-request', 'Math.random']) {
+      ':docs:danube:', 'did:web:zertifier.com:v2:1', ['josep', 'zertifier.com'].join('@'), '/api/send-gas-request', 'Math.random']) {
       assert.ok(!s.includes(bad), `${f} contains ${bad}`);
     }
     assert.doesNotMatch(s, /enteredWithoutWallet|ContinueWithoutWallet/i, `${f} keeps the wave-0 entry without a wallet`);

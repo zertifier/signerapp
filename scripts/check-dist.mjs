@@ -64,7 +64,7 @@ export const FORBIDDEN_IN_BUNDLE = [
   'simulateFtp',               // scripted FTP log
   'Math.random().toString(16)', // made-up addresses and hashes
   'ipfs.io/ipfs/Qm',           // made-up CIDs
-  'josep@zertifier.com',       // a personal address once hard-coded as the gas-request recipient
+  ['josep', 'zertifier.com'].join('@'), // a personal address once hard-coded as the gas-request recipient (assembled so the tree does not carry it)
   // Forgery paths F1-F7 (§11.1): their string literals.
   'rands-2023',
   'Simulated address',

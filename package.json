@@ -1,5 +1,5 @@
 {
-  "name": "loire2",
+  "name": "signerapp",
   "private": true,
   "version": "0.0.0",
   "description": "Zertifier's Gaia-X credentials signer (SignerApp), used by the EMPOWER-X data space",
