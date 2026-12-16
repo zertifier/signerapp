@@ -4,8 +4,9 @@
 //   node scripts/pin-agreements.mjs --check    exit 1 if the committed file differs from a fresh run
 //   options: --docx <path>  --out <path>  --expect <sha256 of the docx>
 //
-// EMPOWER-X: the published Participation Agreement (website/content/agreements/*.docx, served
-// same-origin at /agreements/ by website/build.mjs). Its paragraphs are extracted here from
+// EMPOWER-X: the published Participation Agreement (website/content/agreements/*.docx, served at
+// /agreements/ by the website build on empower-x.io; the app's own site, signerapp.zertifier.com,
+// does not serve it yet: docs/DEPLOY.md, "Files from the EMPOWER-X website"). Its paragraphs are extracted here from
 // word/document.xml (ZIP read with node:zlib, no dependency) and its sha256 is the hash of the
 // docx bytes; at run time src/services/agreements.js fetches /agreements/<file>, re-hashes it and
 // refuses to sign on a mismatch. A new agreement version means: replace the docx, re-run this

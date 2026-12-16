@@ -1,5 +1,6 @@
 // Expected answers for test/smoke.mjs (docs/RESTORE-SPEC.md §4.2, §4.3, §7.4, §8.2 N-RPC/N-U/N-CSP).
-// Pure: reads only repository files (website/deploy/nginx.conf and signerapp/deploy/nginx.conf,
+// Pure: reads only repository files (signerapp/deploy/nginx.conf, the SignerApp's image, and
+// website/deploy/nginx.conf, empower-x.io's, which only redirects to it now;
 // website/signerapp-api/*.php, website/contact/gas-request.php, config.d/*.json,
 // test/fixtures/relay-vectors/*.json), never the
 // network. selfCheck() proves that what the smoke expects is what those files say, so a change in
@@ -15,7 +16,9 @@ const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 /**
  * The image the smoke talks to: 'website' (website/Dockerfile, the default) or 'signerapp'
  * (signerapp/Dockerfile, the SignerApp's own stack), from SMOKE_IMAGE, else HARNESS_IMAGE.
- * Both are deployed while the SignerApp moves to its own stack, so selfCheck() checks both configs.
+ * Only the signerapp image serves the app and its relay (https://signerapp.zertifier.com/); the
+ * website image redirects every /signerapp* address there and answers /signerapp/api/* with a JSON
+ * 404. selfCheck() checks both configs for that.
  */
 export const IMAGE = (process.env.SMOKE_IMAGE || process.env.HARNESS_IMAGE || 'website') === 'signerapp' ? 'signerapp' : 'website';
 export const CONFS = { website: ['website', 'deploy', 'nginx.conf'], signerapp: ['signerapp', 'deploy', 'nginx.conf'] };
@@ -23,7 +26,8 @@ export const CONFS = { website: ['website', 'deploy', 'nginx.conf'], signerapp: 
 // §4.3 / D32, exactly. The app is never framed and is the only page on the origin allowed WebAuthn.
 export const APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 export const APP_PP = 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()';
-// The website's headers (HEAD's CSP unchanged; Permissions-Policy denies WebAuthn), also on every API answer.
+// The website's headers (HEAD's CSP unchanged; Permissions-Policy denies WebAuthn), also on every API answer
+// and redirect of the signerapp image.
 export const SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self' mailto:";
 export const SITE_PP = 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(), publickey-credentials-get=()';
 export const SITE_HEADERS = {
@@ -51,6 +55,8 @@ export const UPLOADER_OFF = 'publishing to zertifier.com is not enabled on this 
 export const MYDID_OFF = 'DID creation on mydid.info is not enabled on this server';
 export const GAS_OFF = 'gas requests are not configured on this server';
 export const VP = 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln';
+// Where empower-x.io sends every old address of the app.
+export const NEW_HOME = 'https://signerapp.zertifier.com/';
 
 /**
  * Every /signerapp/api route (§4.2 plus HEAD's three), its one method, the script nginx hands it to,
@@ -145,10 +151,11 @@ export function connZones(conf) {
 }
 
 /**
- * Every `location = /signerapp/api/<name>` of nginx.conf: {name, pool, script, maxBody, perVisitor, global}
+ * Every `location = /signerapp/api/<name>` of nginx.conf (default: the signerapp image's, the only
+ * one that has any): {name, pool, script, maxBody, perVisitor, global}
  * where perVisitor/global are the smallest concurrent-request limits that apply to one visitor / to everyone.
  */
-export function apiLocations(conf = nginxConf()) {
+export function apiLocations(conf = nginxConf('signerapp')) {
   const zones = connZones(conf);
   const out = [];
   for (const m of conf.matchAll(/location\s*=\s*\/signerapp\/api\/([\w-]+)\s*\{/g)) {
@@ -219,16 +226,35 @@ export function selfCheck() {
     const at = conf.indexOf('server_name _;');
     const server = at < 0 ? '' : conf.slice(at);
     const site = addHeaders(server);
-    add(site['content-security-policy'] === SITE_CSP, `${name}: website CSP is the one the smoke expects (frame-ancestors 'self', HEAD)`);
-    add(site['permissions-policy'] === SITE_PP, `${name}: website Permissions-Policy denies publickey-credentials (§4.3)`);
-    add(site['x-frame-options'] === 'SAMEORIGIN', `${name}: website X-Frame-Options SAMEORIGIN`);
-    const app = addHeaders(block(server, 'location ^~ /signerapp/app/ {') ?? '');
-    add(app['content-security-policy'] === APP_CSP, `${name}: app CSP equals §4.3 (frame-ancestors 'none')`, app['content-security-policy']);
-    add(app['permissions-policy'] === APP_PP, `${name}: app Permissions-Policy equals §4.3`, app['permissions-policy']);
-    add(app['x-frame-options'] === 'DENY', `${name}: app X-Frame-Options DENY`);
+    add(site['content-security-policy'] === SITE_CSP, `${name}: server-level CSP is the website's one the smoke expects (frame-ancestors 'self', HEAD)`);
+    add(site['permissions-policy'] === SITE_PP, `${name}: server-level Permissions-Policy denies publickey-credentials (§4.3)`);
+    add(site['x-frame-options'] === 'SAMEORIGIN', `${name}: server-level X-Frame-Options SAMEORIGIN`);
     add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read(...CONFS[image])), `${name} never sets the test switch (I13)`);
-
     const locs = apiLocations(conf);
+    if (image === 'website') {
+      // empower-x.io: no app, no relay; the old addresses redirect to the new domain.
+      add(locs.length === 0 && !conf.includes('fastcgi_pass 127.0.0.1:9001'), `${name}: no /signerapp/api/ route and no signerapp pool`, locs.map(l => l.name).join(' '));
+      add(!conf.includes(APP_CSP) && !conf.includes('publickey-credentials-create=(self)'), `${name}: no app CSP, no page allowed WebAuthn`);
+      add(/location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404 '\{"error":"not found"\}\\n';\s*\}/.test(conf), `${name}: /signerapp/api/* is a JSON 404`);
+      for (const head of ['location = /signerapp/app {', 'location ^~ /signerapp/app/ {']) {
+        add((block(conf, head) ?? '').trim() === `return 301 ${NEW_HOME};`, `${name}: ${head} return 301 ${NEW_HOME}; }`);
+      }
+      const re = /location ~ (\S+) \{\s*return 301 (\S+);\s*\}/.exec(conf);
+      const old = re && new RegExp(re[1]);
+      add(re?.[2] === NEW_HOME && ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp.html'].every(p => old.test(p)),
+        `${name}: the old information page, in every language, redirects to ${NEW_HOME}`);
+      continue;
+    }
+    // The signerapp image: the app at / (and every built file under it), with its own headers.
+    for (const head of ['location = / {', 'location / {']) {
+      const app = addHeaders(block(server, head) ?? '');
+      add(app['content-security-policy'] === APP_CSP, `${name}: ${head} app CSP equals §4.3 (frame-ancestors 'none')`, app['content-security-policy']);
+      add(app['permissions-policy'] === APP_PP, `${name}: ${head} app Permissions-Policy equals §4.3`, app['permissions-policy']);
+      add(app['x-frame-options'] === 'DENY', `${name}: ${head} app X-Frame-Options DENY`);
+      add(app['cross-origin-opener-policy'] === 'same-origin', `${name}: ${head} Cross-Origin-Opener-Policy same-origin`);
+    }
+    add(/try_files \/index\.html =404;/.test(block(server, 'location = / {') ?? '') && /try_files \$uri =404;/.test(block(server, 'location / {') ?? ''),
+      `${name}: / serves index.html, every other path only an existing file (no fallback)`);
     const names = locs.map(l => l.name).sort();
     add(JSON.stringify(names) === JSON.stringify(ROUTES.map(r => r.name).sort()),
       `every exact /signerapp/api/ location of ${name} is a route the smoke covers, and no other`, names.join(' '));

@@ -13,7 +13,7 @@ import {
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'signerapp-check-dist-'));
 after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 
-const CLEAN_HTML = '<!doctype html><html><head><script type="module" crossorigin src="/signerapp/app/assets/index-a.js"></script></head><body><div id="root"></div></body></html>';
+const CLEAN_HTML = '<!doctype html><html><head><script type="module" crossorigin src="/assets/index-a.js"></script></head><body><div id="root"></div></body></html>';
 let n = 0;
 
 /** A dist/ folder with the given assets, a server config folder and an endpoints.json. */

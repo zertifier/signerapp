@@ -1,4 +1,4 @@
-// Dev-only layout preview, served by `npm run dev` at /signerapp/app/test/visual/preview.html and
+// Dev-only layout preview, served by `npm run dev` at /test/visual/preview.html and
 // never part of the production build (vite builds index.html only). It renders the real <App/> as
 // if a wallet were connected, so screens behind the login can be checked at phone width without
 // creating a wallet. Query parameters:

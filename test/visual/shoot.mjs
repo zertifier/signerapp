@@ -20,7 +20,7 @@ const port = args.port ?? '5179';
 const out = args.out ?? join(tmpdir(), 'signerapp-shot.png');
 const width = Number(args.width ?? 375);
 const height = Number(args.height ?? 812);
-const url = `http://localhost:${port}/signerapp/app/test/visual/preview.html?${args.query ?? ''}`;
+const url = `http://localhost:${port}/test/visual/preview.html?${args.query ?? ''}`;
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 const profile = mkdtempSync(join(tmpdir(), 'shot-'));

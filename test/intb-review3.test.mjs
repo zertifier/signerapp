@@ -128,13 +128,16 @@ test('the Credentials page puts the signed adhesions next to the set (ZIP and Pu
   assert.match(read('../src/components/DataSpaceAdhesionView.jsx'), /persist\?\.saveSection\?\.\('adhesion', next\)/);
 });
 
-// ---- D32: the app is isolated from website pages that open it --------------------------------
-// Both images serve the app: the website's and the SignerApp's own (docker-compose.signerapp.yml).
-for (const [label, conf] of [['website/deploy/nginx.conf', '../../website/deploy/nginx.conf'], ['signerapp/deploy/nginx.conf', '../deploy/nginx.conf']]) test(`nginx (${label}): the app location sends Cross-Origin-Opener-Policy same-origin, the website pages do not need it`, () => {
-  const nginx = read(conf);
-  const app = /location \^~ \/signerapp\/app\/ \{([\s\S]*?)\n {4}\}/.exec(nginx)[1];
-  assert.match(app, /add_header Cross-Origin-Opener-Policy "same-origin" always;/);
-  // The nested assets location adds no header of its own, so it inherits the app's (COOP included).
-  const assets = /location \^~ \/signerapp\/app\/assets\/ \{([\s\S]*?)\}/.exec(app)[1];
-  assert.doesNotMatch(assets, /add_header/);
+// ---- D32: the app is isolated from pages that open it --------------------------------
+// Only the SignerApp's own image serves the app (https://signerapp.zertifier.com/), at / and its built files.
+test('nginx (signerapp/deploy/nginx.conf): the app\'s locations send Cross-Origin-Opener-Policy same-origin; the website serves no app page', () => {
+  const nginx = read('../deploy/nginx.conf');
+  for (const re of [/location = \/ \{([\s\S]*?)\n {4}\}/, /location \/ \{([\s\S]*?)\n {4}\}/]) {
+    const app = re.exec(nginx)[1];
+    assert.match(app, /add_header Cross-Origin-Opener-Policy "same-origin" always;/);
+    assert.match(app, /add_header X-Frame-Options "DENY" always;/);
+  }
+  // No other location sends the app's HTML (no fallback, no nested asset location to forget a header in).
+  assert.doesNotMatch(nginx, /location \^~ \/(signerapp\/app\/)?assets\//);
+  assert.doesNotMatch(read('../../website/deploy/nginx.conf'), /Cross-Origin-Opener-Policy|publickey-credentials-create=\(self\)/);
 });

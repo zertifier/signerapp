@@ -10,7 +10,10 @@ Commands run from `signerapp/` unless they say otherwise. Shorthands (§7.0):
 - `UI` = `npm run test:ui`
 - `PHPL` = from the repo root, `for f in website/signerapp-api/*.php website/contact/*.php; do php -l "$f" || exit 1; done`
 - `PHPT` = `npm run test:php` (`php test/php/run.php`)
-- `HARN` = `npm run harness -- start && BASE_URL=http://127.0.0.1:28480 npm run test:smoke; npm run harness -- stop`
+- `HARN` = `HARNESS_IMAGE=signerapp npm run harness -- start && HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 npm run test:smoke; HARNESS_IMAGE=signerapp npm run harness -- stop`
+  (the SignerApp's own image, the only one that serves the app and its relay since 2026-12-16; the
+  harness's default mode is the website image, which only redirects `/signerapp*` to
+  https://signerapp.zertifier.com/)
 - `FORGE` = `cd contracts && forge build && forge test -vvv && forge coverage --report summary`
 
 Status words: **verified now** (run on 2026-12-14 against the final wave-3 working tree by INT-B,
@@ -37,6 +40,10 @@ result given), **needs CI** (an automated check that still has to run on CI for 
 Tooling on this machine: Foundry 1.10.1 (`$HOME/.foundry/bin`), PHP, Homebrew nginx and php-fpm,
 Docker. **slither is not installed** (H0).
 
+The table records the 2026-12-14 run, when the website image still served the app at
+`/signerapp/app/`. Since 2026-12-16 the app is served only by `signerapp/Dockerfile`, at the root of
+https://signerapp.zertifier.com; the commands below are the current ones.
+
 A gate passes only when every line in it is done. A release needs all of them, or a written decision
 to ship with that feature switched off (G-PUBLISH, G-MAIL).
 
@@ -50,7 +57,7 @@ to ship with that feature switched off (G-PUBLISH, G-MAIL).
 3. `PHPL` and `PHPT`.
 4. `FORGE` (see G-CONTRACTS).
 5. `HARN` (nginx + php-fpm stand-in of the image, smoke test).
-6. Chain e2e: `HARNESS_ANVIL=1 npm run harness -- start && BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs; npm run harness -- stop`
+6. Chain e2e: `HARNESS_IMAGE=signerapp HARNESS_ANVIL=1 npm run harness -- start && BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs; HARNESS_IMAGE=signerapp npm run harness -- stop`
    (anvil with chain id 100, contracts from `contracts/script/DeployLocal.s.sol`).
 7. HEAD e2e: `BASE_URL=http://127.0.0.1:28480 node --test test/e2e.mjs` (one real request to the
    deltaDAO notary through the relay, unless `E2E_NOTARY_JWT=<file>` reuses a saved answer).
@@ -74,7 +81,7 @@ to ship with that feature switched off (G-PUBLISH, G-MAIL).
 
 `node --test test/check-dist.test.mjs` proves on fixture `dist/` folders that each list fires.
 In Docker the signer stage copies `server-config.json` and `config.d/` before `npm run build`, so the
-image applies the same dynamic bans (`website/Dockerfile`).
+image applies the same dynamic bans (`signerapp/Dockerfile`).
 
 **Status:** verified now: `test/check-dist.test.mjs`, `npm run build` and the build inside the
 Docker image all pass with the required strings checked.
@@ -82,16 +89,18 @@ Docker image all pass with the required strings checked.
 ## G-CSP — CSP and Permissions-Policy exactly as §4.3
 
 **Check:**
-1. Static: `node --test test/contract.test.mjs` parses `website/deploy/nginx.conf` and
-   `website/Dockerfile`: app CSP unchanged except `frame-ancestors 'none'` (+ `X-Frame-Options DENY`
-   and `Cross-Origin-Opener-Policy: same-origin`, so a website page that opens the app keeps no handle to it),
-   app Permissions-Policy with `publickey-credentials-create=(self), publickey-credentials-get=(self)`,
-   website Permissions-Policy denies both, one exact `location =` per relay route, pools and scripts,
-   no `SIGNERAPP_TEST_PRIVATE_UPSTREAMS` in the Dockerfile or nginx.conf (I13).
+1. Static: `node --test test/contract.test.mjs` parses `signerapp/deploy/nginx.conf` and
+   `signerapp/Dockerfile`: app CSP (on `/` and every built file) unchanged except
+   `frame-ancestors 'none'` (+ `X-Frame-Options DENY` and `Cross-Origin-Opener-Policy: same-origin`,
+   so a page that opens the app keeps no handle to it), app Permissions-Policy with
+   `publickey-credentials-create=(self), publickey-credentials-get=(self)`, every other answer's
+   Permissions-Policy denies both, one exact `location =` per relay route, pools and scripts, no
+   `SIGNERAPP_TEST_PRIVATE_UPSTREAMS` in the Dockerfile or nginx.conf (I13); and that
+   `website/deploy/nginx.conf` (empower-x.io) serves no app page and no relay route.
 2. Served headers: `HARN` (smoke compares the app CSP string exactly and checks the app's
    `Cross-Origin-Opener-Policy: same-origin`).
-3. Image: `docker build -f website/Dockerfile -t empowerx-website .` from the repo root, run it, and run
-   `BASE_URL=<that container or staging> npm run test:smoke` (H15).
+3. Image: `docker build -f signerapp/Dockerfile -t empowerx-signerapp .` from the repo root, run it, and run
+   `SMOKE_IMAGE=signerapp BASE_URL=<that container or https://signerapp.zertifier.com> npm run test:smoke` (H15).
 4. **Human step H11:** DevTools console shows no CSP violation on any view.
 
 **Status:** 1 and 2 verified now (`HARN`, exact CSP and Permissions-Policy). 3: the image builds
@@ -108,8 +117,10 @@ human H-step (H11).
 - G-CSP item 1 (`frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin` on the app so a
   website page cannot script it through `window.open()`, WebAuthn denied on website pages).
 
-**Human step (optional) H8:** a dedicated origin (`signer.empower-x.io`) that also serves
-`/agreements/`; only then set `dedicatedOrigin`.
+**Human step (optional) H8:** a dedicated origin that also serves `/agreements/`; only then set
+`dedicatedOrigin`. Since 2026-12-16 the app has an origin of its own,
+`https://signerapp.zertifier.com` (no website pages on it), but it does not serve `/agreements/`
+yet, so `dedicatedOrigin` stays `null` (an owner decision).
 
 **Status:** verified now (unit test, config files and served headers through `HARN`).
 

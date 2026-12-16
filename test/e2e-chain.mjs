@@ -5,9 +5,9 @@
 // is set:
 //
 //   export PATH="$HOME/.foundry/bin:$PATH"
-//   HARNESS_ANVIL=1 npm run harness -- start
+//   HARNESS_IMAGE=signerapp HARNESS_ANVIL=1 npm run harness -- start
 //   BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs
-//   npm run harness -- stop
+//   HARNESS_IMAGE=signerapp npm run harness -- stop
 //
 // Steps: 1 config → 2 keystore wallets funded by anvil → 3 his setKey (AES-256-GCM, Vault Key), getKey,
 // recover, his code opens it, setPem/getPem, delete →
@@ -40,12 +40,13 @@ import { routeAppFetch, anvil, encode, publishedSites, visitorAddress, ZERO } fr
 
 const BASE_URL = (process.env.BASE_URL || '').replace(/\/$/, '');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const DEPLOYMENT = path.join(HERE, 'harness', 'run', 'anvil', 'contracts.json');
+// The SignerApp image's harness (HARNESS_IMAGE=signerapp): the only one with the relay.
+const DEPLOYMENT = path.join(HERE, 'harness', 'run-signerapp', 'anvil', 'contracts.json');
 const ANVIL_URL = process.env.ANVIL_URL || (BASE_URL ? `http://127.0.0.1:${Number(new URL(BASE_URL).port || 80) + 2000}` : '');
 // The https origin the app is served from in production; the harness serves http, and the adhesion
 // VC makes a same-origin agreement path absolute only against an https origin (credentialSet.js).
 const SITE_ORIGIN = 'https://signer.empower-x.localhost';
-const APP_PATH = '/signerapp/app/'; // import.meta.env.BASE_URL of the build (DataSpaceAdhesionView agreementUrlOf)
+const APP_PATH = '/'; // import.meta.env.BASE_URL of the build (DataSpaceAdhesionView agreementUrlOf)
 const NOT_ALLOWLISTED = '0x00000000000000000000000000000000DeaDBeef';
 const XDAI = 10n * 10n ** 18n;
 

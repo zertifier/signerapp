@@ -11,7 +11,7 @@
  * load (a refused override key, a malformed file) is a 500.
  *
  * Caching (§4.2): the 200 answer sends `Cache-Control: max-age=60` itself; nginx
- * then adds none for this route (map $empx_cache in website/deploy/nginx.conf).
+ * then adds none for this route (map $empx_cache in signerapp/deploy/nginx.conf).
  * Errors send no Cache-Control, and nginx adds no-store as for every API route.
  */
 

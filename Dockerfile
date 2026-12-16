@@ -1,17 +1,18 @@
-# SignerApp image: the app (static Vite build at /signerapp/app/) and its PHP relay
-# (/signerapp/api/*), plus the EMPOWER-X ODRL policy files the app links and fetches; nothing else
-# of the website. Build from the project root (the folder that holds
-# signerapp/ and website/), as docker-compose.signerapp.yml does:
+# SignerApp image: the app (static Vite build at the root, /) and its PHP relay (/signerapp/api/*),
+# plus the EMPOWER-X ODRL policy files the app links and fetches; nothing of the website. Build from
+# the project root (the folder that holds signerapp/ and website/), as docker-compose.signerapp.yml
+# does:
 #   docker build -f signerapp/Dockerfile -t empowerx-signerapp .
-# It is the whole site of the SignerApp's own domain (docker-compose.signerapp.yml, SIGNERAPP_HOSTS):
-# nginx-proxy sends every request for that domain here. website/Dockerfile still carries the same
-# SignerApp for empower-x.io/signerapp/app/: the stages and pools below are copies of it, and
-# signerapp/test/signerapp-stack.test.mjs keeps them equal.
+# It is the whole site of the SignerApp's own domain, https://signerapp.zertifier.com
+# (docker-compose.signerapp.yml, SIGNERAPP_HOSTS): nginx-proxy sends every request for that domain
+# here. It is the only image that serves the SignerApp: website/Dockerfile (empower-x.io) no longer
+# carries a copy, and its /signerapp* addresses redirect here. The relay's PHP sources stay in
+# website/signerapp-api/ (and gas-request.php, mail.php, net.php in website/contact/), copied below.
 
-# SignerApp (signerapp/): a static Vite build served at /signerapp/app/ (the base set in
-# vite.config.js). `npm run build` also runs scripts/check-dist.mjs, which fails the image if the
-# bundle would load third-party code or brings back a removed feature. The lockfile carries the
-# linux-x64-musl builds of rolldown and lightningcss, so no install script is needed.
+# SignerApp (signerapp/): a static Vite build served at / (the base set in vite.config.js).
+# `npm run build` also runs scripts/check-dist.mjs, which fails the image if the bundle would load
+# third-party code or brings back a removed feature. The lockfile carries the linux-x64-musl builds
+# of rolldown and lightningcss, so no install script is needed.
 FROM node:22-alpine AS signer
 WORKDIR /src/signerapp
 COPY signerapp/package.json signerapp/package-lock.json ./
@@ -31,7 +32,7 @@ RUN npm run build
 # and in website/Dockerfile) when it comes out.
 FROM nginx:1.30-alpine
 # PHP-FPM runs next to nginx (nginx's entrypoint starts it first), in two pools:
-# - [signerapp] on 127.0.0.1:9001, exactly as in website/Dockerfile: the relays of
+# - [signerapp] on 127.0.0.1:9001: the relays of
 #   /signerapp/api/*. They can wait up to 80 s on a Compliance Dispatcher or Clearing House
 #   (compliance.php; the others 50 s at most); request_terminate_timeout (90 s, wall clock) is a
 #   backstop above the longest relay: nginx gives up on compliance at 85 s and on every other route
@@ -106,12 +107,16 @@ COPY website/contact/gas-request.php website/contact/mail.php website/contact/ne
 COPY website/signerapp-api/*.php website/signerapp-api/*.json website/contact/net.php signerapp/endpoints.json /srv/signerapp-api/
 COPY website/signerapp-api/config.d /srv/signerapp-api/config.d
 RUN mkdir -p /srv/signerapp-config
-COPY --from=signer /src/signerapp/dist /usr/share/nginx/html/signerapp/app
+# The app's built files are the web root. nginx:alpine's own index.html and 50x.html go first, so
+# no file but the app's (and the policy files below) can be served from it.
+RUN rm -rf /usr/share/nginx/html/*
+COPY --from=signer /src/signerapp/dist /usr/share/nginx/html
 # The EMPOWER-X ODRL policy files the app links (Data Provider) and fetches (Service Offering), at
 # the paths empower-x.io serves them (the website build copies the same directory to files/).
 COPY CONTEXT/empowerx-machine-readable/policies /usr/share/nginx/html/files/policies
 EXPOSE 80
-# nginx (/healthz), then PHP-FPM through the signerapp pool (/signerapp/api/config: no upstream, and
-# a request without Origin or Sec-Fetch headers is same-origin for any Host): a dead php-fpm makes the
-# container unhealthy, as the website image's second request does for its contact pool.
-HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1/healthz > /dev/null && wget -qO- http://127.0.0.1/signerapp/api/config > /dev/null || exit 1
+# nginx (/healthz), the app's index.html at /, then PHP-FPM through the signerapp pool
+# (/signerapp/api/config: no upstream, and a request without Origin or Sec-Fetch headers is
+# same-origin for any Host): a missing app or a dead php-fpm makes the container unhealthy, as the
+# website image's second request does for its contact pool.
+HEALTHCHECK --interval=30s --timeout=3s --retries=3 CMD wget -qO- http://127.0.0.1/healthz > /dev/null && wget -qO- http://127.0.0.1/ > /dev/null && wget -qO- http://127.0.0.1/signerapp/api/config > /dev/null || exit 1

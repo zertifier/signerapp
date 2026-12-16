@@ -54,7 +54,7 @@ const resolveKey = makeKeyResolver({
 
 const signWith = async (cert, payload) => createVcJwtWith({ signer: await signerFromPem(cert.keyPem), certPem: cert.certPem, payload });
 const adhesionOf = (domain, { space = 'empower-x', agreement = EMPOWER, address = ALICE, sha } = {}) => buildAdhesionVc({
-  domain, space, agreement: { url: agreement.url || '/signerapp/app/', sha256: sha || agreement.sha256, title: agreement.title },
+  domain, space, agreement: { url: agreement.url || '/', sha256: sha || agreement.sha256, title: agreement.title },
   form: { spaceName: space.toUpperCase(), walletAddress: address, orgName: 'Alice SL' }, did: buildDidWeb(domain), origin: ORIGIN
 });
 const decisionOf = (req, decision, { authorityDid = AUTHORITY_DID } = {}) => buildApprovalVc({

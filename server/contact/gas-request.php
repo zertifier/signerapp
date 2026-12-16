@@ -4,8 +4,8 @@
  *
  * Josep's gas request form (GasRequestModal): a SignerApp user asks the EMPOWER-X team for a
  * little xDAI on Gnosis. The request is mailed to GAS_REQUEST_TO over the SMTP settings the
- * contact form uses. Runs in the contact pool (127.0.0.1:9000), which has those settings; the
- * signerapp pool never sees them. It includes only mail.php (which brings net.php): lib.php
+ * contact form uses. Runs in the SignerApp image's gas-request pool (127.0.0.1:9000,
+ * signerapp/Dockerfile), which has those settings; the signerapp pool never sees them. It includes only mail.php (which brings net.php): lib.php
  * defines a different rate_limit() and including both is a fatal redeclaration.
  *
  * Body (application/json, at most 8 KiB): {name, email, address, reason, consent: true}

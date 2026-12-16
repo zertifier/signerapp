@@ -1,7 +1,7 @@
 // The app <-> backend contract: every request the app's api.js can send is served by nginx
-// (website/deploy/nginx.conf, and signerapp/deploy/nginx.conf of the SignerApp's own stack: both are
-// deployed while it moves, so every nginx and Dockerfile check runs on both images) and the PHP
-// script it routes to, and by the dev middleware, with
+// (signerapp/deploy/nginx.conf of the SignerApp's own image, the only one that serves the app and its
+// relay: website/deploy/nginx.conf only redirects to it and answers /signerapp/api/* with a JSON
+// 404, checked at the end) and the PHP script it routes to, and by the dev middleware, with
 // the same method, parameters and body type; endpoints.json is the only list of notaries and
 // Clearing Houses (app, dev middleware and PHP all read that one file). No network access.
 import { test, before, after } from 'node:test';
@@ -11,12 +11,13 @@ import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
-const NGINX = read('../../website/deploy/nginx.conf');
-const DOCKERFILE = read('../../website/Dockerfile');
-// The two images that serve the SignerApp: the website's and its own (docker-compose.signerapp.yml).
+const NGINX = read('../deploy/nginx.conf');
+const DOCKERFILE = read('../Dockerfile');
+const SITE_NGINX = read('../../website/deploy/nginx.conf');
+const SITE_DOCKERFILE = read('../../website/Dockerfile');
+// The image that serves the SignerApp (docker-compose.signerapp.yml, https://signerapp.zertifier.com).
 const IMAGES = [
-  { name: 'website', nginx: NGINX, docker: DOCKERFILE },
-  { name: 'signerapp', nginx: read('../deploy/nginx.conf'), docker: read('../Dockerfile') }
+  { name: 'signerapp', nginx: NGINX, docker: DOCKERFILE }
 ];
 const ENDPOINTS = JSON.parse(read('../endpoints.json'));
 const php = (route) => read(`../../website/signerapp-api/${route}.php`);
@@ -53,7 +54,7 @@ const calls = () => recorded.map(r => {
   return { ...r, path: u.pathname, route: u.pathname.replace(/^\/signerapp\/api\//, ''), params: [...u.searchParams.keys()].sort(), search: u.search };
 });
 
-/** `location = /signerapp/api/<route> { ... }` blocks of an nginx.conf (default: the website's). */
+/** `location = /signerapp/api/<route> { ... }` blocks of an nginx.conf (default: the signerapp image's). */
 function nginxApiLocations(nginx = NGINX) {
   const out = {};
   for (const m of nginx.matchAll(/location = \/signerapp\/api\/([\w-]+) \{([^}]*)\}/g)) {
@@ -133,8 +134,8 @@ test(`[${image} image] nginx never waits longer than the PHP pool lets a request
   for (const [route, loc] of Object.entries(locations)) {
     if (loc.pool === '127.0.0.1:9001') assert.ok(Number(loc.readTimeout) <= terminate, `${route}: fastcgi_read_timeout ${loc.readTimeout}s > ${terminate}s`);
   }
-  // The harness copies the pool's limit from the Dockerfile instead of writing its own.
-  assert.match(read('harness/harness.sh'), /request_terminate_timeout = \$TERM_API/);
+  // The harness copies the pools (and so this limit) from signerapp/Dockerfile instead of writing its own.
+  assert.match(read('harness/harness.sh'), /D=\$ROOT\/signerapp\/Dockerfile/);
 });
 
 test(`[${image} image] gas-request (its pool on 9000) can hold at most 2 of its 5 workers, 1 per visitor`, () => {
@@ -212,7 +213,9 @@ test('gas-request.php calls mail.php rate_limit(\'gas\', 3, 3600) after its orig
 
 for (const { name: image, nginx: NGINX, docker: DOCKERFILE } of IMAGES) {
 test(`[${image} image] the app CSP and Permissions-Policy are those of §4.3; the website (and every other answer) denies WebAuthn (D32, G-ORIGIN)`, () => {
-  const app = /location \^~ \/signerapp\/app\/ \{([\s\S]*?)\n    \}/.exec(NGINX)[1];
+  // The app's two locations (/ and every built file) send the same headers.
+  const app = /location = \/ \{([\s\S]*?)\n    \}/.exec(NGINX)[1];
+  const files = /location \/ \{([\s\S]*?)\n    \}/.exec(NGINX)[1];
   const header = (block, name) => new RegExp(`add_header ${name} "([^"]*)" always;`).exec(block)?.[1];
   assert.equal(header(app, 'Content-Security-Policy'),
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
@@ -221,6 +224,9 @@ test(`[${image} image] the app CSP and Permissions-Policy are those of §4.3; th
   assert.equal(header(app, 'Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(header(app, 'Permissions-Policy'),
     'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()');
+  for (const name of ['Content-Security-Policy', 'X-Frame-Options', 'Cross-Origin-Opener-Policy', 'Permissions-Policy', 'X-Content-Type-Options', 'Referrer-Policy']) {
+    assert.equal(header(files, name), header(app, name), `location / ${name}`);
+  }
   // The server level: from server_name _ to its first location.
   const at = NGINX.indexOf('server_name _;');
   const server = NGINX.slice(at, at + NGINX.slice(at).search(/\n\s*location\s/));
@@ -250,7 +256,7 @@ test('each request has the method, parameters and body type its PHP script reads
   }
 });
 
-test("the app's in-flight limit fits every nginx limit_conn on the API (both images)", async () => {
+test("the app's in-flight limit fits every nginx limit_conn on the API", async () => {
   const { MAX_CONCURRENT_REQUESTS } = await import('../src/services/rateLimit.js');
   // A gas request is one form submission (GasRequestModal disables its button while it is sent):
   // never more than one at a time, which is all nginx allows per visitor there.
@@ -328,4 +334,18 @@ test('the built bundle carries this endpoints.json and talks only to /signerapp/
   // fetch() is called by the module-preload polyfill (same-origin assets) and by the API limiter only.
   assert.equal((js.match(/\bfetch\(/g) || []).length, 2);
   assert.ok(!/XMLHttpRequest|sendBeacon|new WebSocket|new EventSource/.test(js));
+});
+
+test('[website image] empower-x.io serves no SignerApp: no relay route or pool, no app headers, /signerapp/api/* a JSON 404, the old addresses redirect to https://signerapp.zertifier.com/', () => {
+  assert.deepEqual(nginxApiLocations(SITE_NGINX), {});
+  assert.match(SITE_NGINX, /location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404 '\{"error":"not found"\}\\n';\s*\}/);
+  assert.doesNotMatch(SITE_NGINX, /127\.0\.0\.1:9001|\/srv\/signerapp-api|publickey-credentials-create=\(self\)|frame-ancestors 'none'/);
+  for (const head of ['location = /signerapp/app {', 'location ^~ /signerapp/app/ {']) {
+    assert.ok(SITE_NGINX.includes(`${head} return 301 https://signerapp.zertifier.com/; }`), head);
+  }
+  // The website pages never get WebAuthn (server level, D32).
+  const at = SITE_NGINX.indexOf('server_name _;');
+  const server = SITE_NGINX.slice(at, at + SITE_NGINX.slice(at).search(/\n\s*location\s/));
+  assert.match(server, /add_header Permissions-Policy "camera=\(\), microphone=\(\), geolocation=\(\), publickey-credentials-create=\(\), publickey-credentials-get=\(\)" always;/);
+  assert.doesNotMatch(SITE_DOCKERFILE, /\[signerapp\]|127\.0\.0\.1:9001|signerapp-api|gas-request|UPLOADER_API_KEY|SIGNERAPP_TEST_PRIVATE_UPSTREAMS/);
 });

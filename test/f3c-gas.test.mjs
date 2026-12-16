@@ -111,5 +111,5 @@ test('the server config ships with the gas form off and no address in it (J24)',
   assert.equal(cfg.public.features.gasRequest, false);
   assert.equal(cfg.public.gasRequest.mailto, null);
   const php = fs.readFileSync(new URL('../../website/contact/gas-request.php', import.meta.url), 'utf8');
-  assert.match(php, /env\('GAS_REQUEST_TO'\)/, 'recipient from the contact pool environment only');
+  assert.match(php, /env\('GAS_REQUEST_TO'\)/, 'recipient from the gas-request pool environment only');
 });

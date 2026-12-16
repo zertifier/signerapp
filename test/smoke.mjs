@@ -1,18 +1,21 @@
 // SignerApp smoke, INT-B extension (docs/RESTORE-SPEC.md §7.4, §8.1 "Harness smoke", gates G-CSP and
-// G-RPC of §10.2). Runs against a live site: the harness (`npm run harness -- start`, BASE_URL
-// http://127.0.0.1:28480) or the real image / staging (H15).
+// G-RPC of §10.2). Runs against a live site: the SignerApp's own image (signerapp/Dockerfile, the
+// only one that serves the app and its relay: the harness with HARNESS_IMAGE=signerapp, BASE_URL
+// http://127.0.0.1:28480, `docker run`, or https://signerapp.zertifier.com), or the website image
+// (empower-x.io), where only the redirects to the new domain and the /signerapp/api 404 are left.
 //
-//   BASE_URL=http://127.0.0.1:28480 node test/smoke.mjs     the base smoke, then the checks below
-//   SMOKE_IMAGE=signerapp BASE_URL=... node test/smoke.mjs   against the SignerApp's own image
-//                                                            (signerapp/Dockerfile; HARNESS_IMAGE=signerapp works too):
-//                                                            its nginx.conf, no website page checks
+//   SMOKE_IMAGE=signerapp BASE_URL=... node test/smoke.mjs   the SignerApp's image (HARNESS_IMAGE=signerapp
+//                                                            works too): the base smoke, then the checks below
+//   BASE_URL=http://127.0.0.1:28480 node test/smoke.mjs     the website image: the base smoke (its pages,
+//                                                            the redirects to https://signerapp.zertifier.com/)
+//                                                            and every /signerapp/api route a JSON 404
 //   node test/smoke.mjs --self-check                         only the expectations vs the repository files (no server)
 //
 // First runs test/harness/smoke.mjs (site, app files, HEAD relays; SMOKE_SKIP_BASE=1 skips it), then:
 //   - expectations vs repository files (test/smoke/expect.mjs selfCheck(): nginx.conf headers and routes,
 //     relay scripts' method/origin/limit calls, relay vectors), so the smoke cannot drift silently;
-//   - CSP and Permissions-Policy exactly as §4.3 on the app (index, SPA fallback, a hashed asset) and on
-//     the website pages and every API answer; frame-ancestors 'none' + X-Frame-Options DENY on the app;
+//   - CSP and Permissions-Policy exactly as §4.3 on the app (/, /index.html, a hashed asset) and on
+//     the redirects and every API answer; frame-ancestors 'none' + X-Frame-Options DENY on the app;
 //   - every /signerapp/api route (all exact nginx locations): its one method (405 + Allow for every
 //     other method, HEAD included, before the origin check), its origin answers (403 for cross-site,
 //     same-site, navigation, non-fetch destinations, a foreign/"null"/other-port Origin; a browser's
@@ -82,6 +85,24 @@ if (process.env.SMOKE_SKIP_BASE !== '1') {
 
 const { request, hold } = client(BASE);
 const ME = visitor(); // this run's visitor for everything but the limit checks
+
+if (IMAGE === 'website') {
+  // empower-x.io no longer serves the SignerApp (2026-12-16): every route of its old relay is a
+  // JSON 404 for its own method, with the site's headers; nothing reaches PHP.
+  section('website image: the SignerApp and its relay are gone (https://signerapp.zertifier.com/)');
+  for (const route of ROUTES) {
+    const r = await request(`/signerapp/api/${route.probe.path}`, { method: route.method, from: ME,
+      ...(route.method === 'POST' ? { headers: { 'Content-Type': route.probe.type ?? 'application/json' }, body: route.probe.body ?? '{}' } : {}) });
+    const bad = Object.entries(SITE_HEADERS).filter(([k, v]) => r.h.get(k) !== v).map(([k]) => k).join(' ');
+    check(r.status === 404 && r.json?.error === 'not found' && r.h.get('cache-control') === 'no-store' && !bad,
+      `${route.method} /signerapp/api/${route.name} -> 404 {"error":"not found"}, no-store, site headers`, `${r.status} ${r.body.trim().slice(0, 80)} ${bad}`);
+  }
+  for (const p of ['/signerapp', '/signerapp/app/', '/es/signerapp.html']) {
+    const r = await request(p, { from: ME });
+    check(r.status === 301 && r.h.get('location') === 'https://signerapp.zertifier.com/', `GET ${p} -> 301 https://signerapp.zertifier.com/`, `${r.status} ${r.h.get('location')}`);
+  }
+  finish();
+}
 const api = (name, opts = {}) => request(`/signerapp/api/${name}`, { from: ME, ...opts });
 const ct = (r) => (r.h.get('content-type') || '').split(';')[0];
 const UPSTREAMS = rpcUpstreams();
@@ -141,11 +162,11 @@ const appBad = (r) => Object.entries(APP_HEADERS).filter(([k, v]) => r.h.get(k) 
 const siteBad = (r) => Object.entries(SITE_HEADERS).filter(([k, v]) => r.h.get(k) !== v).map(([k]) => `${k}: ${r.h.get(k)}`).join('; ');
 const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split(';').map(s => s.trim()).filter(s => s.startsWith('frame-ancestors'));
 {
-  const index = await request('/signerapp/app/');
-  const asset = index.body.match(/(?:src|href)="(\/signerapp\/app\/assets\/[^"]+\.(?:js|css))"/)?.[1];
-  const pages = [['/signerapp/app/', index], ['/signerapp/app/x/y', await request('/signerapp/app/x/y')]];
+  const index = await request('/');
+  const asset = index.body.match(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/)?.[1];
+  const pages = [['/', index], ['/index.html', await request('/index.html')]];
   if (asset) pages.push([asset, await request(asset)]);
-  else check(false, 'the app index names a hashed asset under /signerapp/app/assets/', index.status);
+  else check(false, 'the app index names a hashed asset under /assets/', index.status);
   for (const [p, r] of pages) {
     const bad = appBad(r);
     check(r.status === 200 && !bad, `GET ${p}: app CSP, Permissions-Policy (WebAuthn self only), X-Frame-Options DENY exactly`, `${r.status} ${bad}`);
@@ -153,23 +174,12 @@ const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split('
     check(fa.length === 1 && fa[0] === "frame-ancestors 'none'" && r.h.get('x-frame-options') === 'DENY',
       `GET ${p}: frame-ancestors 'none' (one directive) and X-Frame-Options DENY`, `${fa} ${r.h.get('x-frame-options')}`);
   }
-  if (IMAGE === 'website') {
-    const r = await request('/');
+  for (const p of ['/signerapp', '/signerapp/app/']) {
+    // The old addresses only redirect to the app at /, with the site's headers.
+    const r = await request(p);
     const bad = siteBad(r);
-    check(r.status === 200 && !bad, 'GET /: website CSP and Permissions-Policy (publickey-credentials denied) exactly', `${r.status} ${bad}`);
-  } else {
-    // The SignerApp's own domain: / only redirects to the app, with the site's headers.
-    const r = await request('/');
-    const bad = siteBad(r);
-    check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && !bad,
-      'GET / (signerapp image): 301 /signerapp/app/, website CSP and Permissions-Policy exactly', `${r.status} ${r.h.get('location')} ${bad}`);
-  }
-  {
-    // /signerapp only redirects to the app (the old information page is gone), with the site's headers.
-    const r = await request('/signerapp');
-    const bad = siteBad(r);
-    check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && !bad,
-      'GET /signerapp: 301 /signerapp/app/, website CSP and Permissions-Policy exactly', `${r.status} ${r.h.get('location')} ${bad}`);
+    check(r.status === 301 && r.h.get('location') === '/' && !bad,
+      `GET ${p}: 301 /, website CSP and Permissions-Policy exactly`, `${r.status} ${r.h.get('location')} ${bad}`);
   }
   const r = await api('other');
   const bad = answer(r, { status: 404, error: 'not found' });

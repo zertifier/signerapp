@@ -1,6 +1,7 @@
-// End-to-end check of the signing flow against a running site (the harness in test/harness/,
-// or the real image). Skipped unless BASE_URL is set:
+// End-to-end check of the signing flow against a running SignerApp site (the harness in
+// test/harness/ with HARNESS_IMAGE=signerapp, or the real image). Skipped unless BASE_URL is set:
 //
+//   HARNESS_IMAGE=signerapp npm run harness -- start
 //   BASE_URL=http://127.0.0.1:28480 node --test test/e2e.mjs
 //
 // It uses the app's own modules, with fetch() pointed at BASE_URL (any other URL is refused, so
@@ -22,7 +23,7 @@
 // as a DID on a domain the certificate does not name (both checked below with a fake domain) and
 // never signs in the legacy layout did:web:<domain>:credentials:<n>. The throwaway certificate
 // therefore names zertifier.com. Nothing is uploaded or submitted: the ZIP
-// is written to a temporary folder and deleted (E2E_KEEP=1 keeps it in test/harness/run/e2e/).
+// is written to a temporary folder and deleted (E2E_KEEP=1 keeps it in test/harness/run-signerapp/e2e/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -34,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 
 const BASE_URL = (process.env.BASE_URL || '').replace(/\/$/, '');
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(HERE, 'harness', 'run', 'e2e');
+const OUT = path.join(HERE, 'harness', 'run-signerapp', 'e2e');
 const VAT = 'ESB05303755';
 const NOTARY_ID = 'notary-deltadao-v2';
 const DOMAIN = 'zertifier.com';

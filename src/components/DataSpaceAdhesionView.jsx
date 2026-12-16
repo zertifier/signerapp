@@ -52,7 +52,7 @@ const NAME_OF = Object.fromEntries(DATA_SPACE_LIST.map(s => [s.id, s.name]));
 
 // What the agreement URL of the adhesion VC names: the published file, or for an unpublished
 // agreement (REGENAG-X) this app, where its exact text is shown and hashed.
-const agreementUrlOf = (entry) => entry?.url || import.meta.env.BASE_URL || '/signerapp/app/';
+const agreementUrlOf = (entry) => entry?.url || import.meta.env.BASE_URL || '/';
 
 function downloadJson(fileName, value) {
   downloadBlob(fileName, new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json' }));

@@ -9,7 +9,7 @@ import { createApiFetch } from '../services/rateLimit.js';
 
 export const GAS_REQUEST_URL = '/signerapp/api/gas-request';
 
-// One request at a time: nginx gives gas requests one PHP worker per visitor (contact pool).
+// One request at a time: nginx gives gas requests one PHP worker per visitor (the gas-request pool).
 const gasFetch = createApiFetch({ max: 1 });
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;

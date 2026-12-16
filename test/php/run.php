@@ -6,7 +6,7 @@
  *   php signerapp/test/php/run.php <name>...          run only <name>_test.php
  *   php signerapp/test/php/run.php --assemble <dir>   only assemble <dir> (relay-vectors.test.mjs)
  *
- * It assembles the files the way website/Dockerfile and the harness do, into a temporary folder:
+ * It assembles the files the way signerapp/Dockerfile and the harness do, into a temporary folder:
  *   <dir>/srv/signerapp-api     website/signerapp-api/*.php, *.json, config.d/, contact/net.php, signerapp/endpoints.json
  *   <dir>/srv/contact           website/contact/*.php
  *   <dir>/srv/signerapp-config  (empty: tests write override.json there when they need one)
@@ -36,17 +36,16 @@ function copy_tree(string $from, string $to): void {
 }
 
 /**
- * nginx.conf's exact API routes: name => script path relative to /srv. The website's and the
- * SignerApp stack's nginx.conf (both deployed while the app moves) must route them identically.
+ * nginx.conf's exact API routes: name => script path relative to /srv. Only the SignerApp's own
+ * image (signerapp/deploy/nginx.conf) serves the relay; empower-x.io's must route none of them.
  */
 function nginx_routes(): array {
     $website = nginx_routes_of(repo_root() . '/website/deploy/nginx.conf');
-    $signerapp = nginx_routes_of(repo_root() . '/signerapp/deploy/nginx.conf');
-    if ($website !== $signerapp) {
-        fwrite(STDERR, "website/deploy/nginx.conf and signerapp/deploy/nginx.conf route /signerapp/api/ differently\n");
+    if ($website !== []) {
+        fwrite(STDERR, "website/deploy/nginx.conf routes /signerapp/api/ again: the relay is signerapp/deploy/nginx.conf's alone\n");
         exit(1);
     }
-    return $website;
+    return nginx_routes_of(repo_root() . '/signerapp/deploy/nginx.conf');
 }
 
 function nginx_routes_of(string $file): array {

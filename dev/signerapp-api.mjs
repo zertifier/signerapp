@@ -329,7 +329,7 @@ export function clientKey(ip) {
 }
 
 // nginx's limit_conn: at most this many /signerapp/api/* requests in flight per visitor;
-// another one gets 429 with Retry-After: 1 (website/deploy/nginx.conf).
+// another one gets 429 with Retry-After: 1 (signerapp/deploy/nginx.conf).
 export const MAX_IN_FLIGHT = 2;
 
 /** At most `max` requests per `windowMs` per client and bucket (in memory: dev only). */

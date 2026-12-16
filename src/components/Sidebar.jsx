@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext';
 // Data spaces say SOON next to them and are not clickable (Josep, 2026-12-15: "em poses soon, i ho
 // deixes buit, no click"); App.jsx refuses their views too (isSoonView), so no other link opens them.
 // DAO, TOKENS, SMART CONTRACT and DATA PROVIDER are not in the menu (Josep, 2026-12-14), as in b4;
-// their views stay in App.jsx for links from other screens. The logo is Zertifier's Z (Paco). The logo path follows Vite's base (/signerapp/app/).
+// their views stay in App.jsx for links from other screens. The logo is Zertifier's Z (Paco). The logo path follows Vite's base ('/').
 // On screens under 1024 px it is a drawer (index.css .app-sidebar): App opens it from the header's
 // menu button and closes it on navigation, on the backdrop, on Escape or with the X here.
 export default function Sidebar({ currentView, setCurrentView, isNarrow = false, isOpen = false, onClose }) {

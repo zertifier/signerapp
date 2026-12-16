@@ -118,7 +118,7 @@ test('requests from another origin are refused; other paths are left to Vite', a
   assert.equal(res.status, 403);
   const other = await fetch(`${base}/signerapp/api/other`);
   assert.equal(other.status, 404);
-  const app = await fetch(`${base}/signerapp/app/`);
+  const app = await fetch(`${base}/`);
   assert.equal(await app.text(), 'next');
   for (const old of ['/api/proxy-did?url=x', '/api/test-ftp']) {
     assert.equal(await (await fetch(`${base}${old}`)).text(), 'next', old);
