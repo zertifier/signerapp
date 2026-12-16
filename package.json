@@ -2,6 +2,13 @@
   "name": "loire2",
   "private": true,
   "version": "0.0.0",
+  "description": "Zertifier's Gaia-X credentials signer (SignerApp), used by the EMPOWER-X data space",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zertifier/signerapp"
+  },
+  "homepage": "https://signerapp.zertifier.com/",
   "type": "module",
   "scripts": {
     "dev": "vite",

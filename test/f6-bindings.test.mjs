@@ -135,8 +135,8 @@ test('selectors.json matches selectors computed independently from the ABIs', ()
 });
 
 test('rpc-allowlist.json: configured addresses lowercase, admin and registry-only writes excluded', () => {
-  const allow = JSON.parse(fs.readFileSync(new URL('../../website/signerapp-api/rpc-allowlist.json', import.meta.url), 'utf8'));
-  const chains = JSON.parse(fs.readFileSync(new URL('../../website/signerapp-api/config.d/chains.json', import.meta.url), 'utf8'));
+  const allow = JSON.parse(fs.readFileSync(new URL('../server/api/rpc-allowlist.json', import.meta.url), 'utf8'));
+  const chains = JSON.parse(fs.readFileSync(new URL('../server/api/config.d/chains.json', import.meta.url), 'utf8'));
   const storage = chains.public.chains['100'].contracts.credentialsStorage;
   if (storage) assert.equal(allow['100'][storage.toLowerCase()].name, 'CredentialsStorage');
   for (const key of Object.keys(allow['100'] ?? {})) assert.equal(key, key.toLowerCase());
@@ -156,10 +156,10 @@ test('rpc-allowlist.json: configured addresses lowercase, admin and registry-onl
 test('his contracts are his b4 sources plus only the §5.1 cap lines', (t) => {
   let b4;
   try {
-    const show = (f) => execFileSync('git', ['show', `b4290ec:signerapp/src/components/${f}`], { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const show = (f) => execFileSync('git', ['show', `186fe93:src/components/${f}`], { cwd: new URL('..', import.meta.url), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     b4 = { keys: show('KeysView.jsx'), sc: show('SmartContractView.jsx') };
   } catch {
-    t.skip('git history with b4290ec not available');
+    t.skip('git history with 186fe93 (b4290ec in the EMPOWER-X website repository) not available');
     return;
   }
   const extract = (src, start) => {

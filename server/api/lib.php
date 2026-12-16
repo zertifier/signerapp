@@ -67,7 +67,7 @@ function require_method(string $method): void {
 
 /**
  * Only the SignerApp's own fetch() calls are served, as the dev relay does
- * (isSameOrigin() in signerapp/dev/signerapp-api.mjs). Refused with a 403
+ * (isSameOrigin() in dev/signerapp-api.mjs). Refused with a 403
  * before any rate limit or upstream request: a request from another site
  * (an <img> or fetch() on a third-party page, which would make every visitor
  * of that page drive the relay), a navigation (a link opened from a mail or
@@ -115,7 +115,7 @@ function query_param(string $name): string {
     return is_string($v) ? $v : '';
 }
 
-/** The allowlists shared with the frontend (signerapp/endpoints.json). */
+/** The allowlists shared with the frontend (endpoints.json). */
 function endpoints(): array {
     static $data = null;
     if ($data === null) {
@@ -164,7 +164,7 @@ function is_https_url(string $url, bool $allowFragment = false): bool {
 /**
  * The did.json URL of a did:web (W3C did:web method: ':' -> '/', then '/did.json'; a DID without
  * a path is read from /.well-known/did.json), or null. The same rule as didWebToDocumentUrl() of
- * signerapp/src/services/crypto.js, so a credential set's
+ * src/services/crypto.js, so a credential set's
  *   did:web:zertifier.com:.well-known:danube:zertifier:main
  *   -> https://zertifier.com/.well-known/danube/zertifier/main/did.json   (OD2)
  * Null for a host that is not a host name (an optional %3A port, which is_https_url() then refuses
@@ -221,7 +221,7 @@ function is_public_ip(string $ip): bool {
 }
 
 /**
- * Test switch (I13): the local harness (signerapp/test/harness/harness.sh, with
+ * Test switch (I13): the local harness (test/harness/harness.sh, with
  * HARNESS_ANVIL=1) sets SIGNERAPP_TEST_PRIVATE_UPSTREAMS=1 in its own pool so
  * the relay can reach a local chain. It admits only loopback literals from the
  * server configuration (is_test_loopback_url(), which fetch_pinned() and
@@ -229,7 +229,7 @@ function is_public_ip(string $ip): bool {
  * vetted_ip() call without that flag (publish.php's upload host, a client's
  * URL on resolve), keeps refusing non-public addresses with the switch on.
  * The Dockerfile and nginx.conf never set it
- * (signerapp/test/contract.test.mjs checks), and the production pool clears its
+ * (test/contract.test.mjs checks), and the production pool clears its
  * environment. Read from the process environment only (local_only): under
  * PHP-FPM a plain getenv() also sees FastCGI parameters, which nginx sets.
  */

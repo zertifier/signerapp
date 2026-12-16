@@ -136,14 +136,14 @@ test('the Vite plugin adds the middleware and returns no post hook', () => {
 });
 
 // lib.php is the reference: its lists and relay_type() must be the ones mirrored here.
-const LIB_PHP = new URL('../../website/signerapp-api/lib.php', import.meta.url);
+const LIB_PHP = new URL('../server/api/lib.php', import.meta.url);
 const phpList = (name) => {
   const src = fs.readFileSync(LIB_PHP, 'utf8');
   const m = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`).exec(src);
   return m ? [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]) : null;
 };
 
-test('the dev relay uses the same blocked ranges and content types as lib.php', { skip: !fs.existsSync(LIB_PHP) && 'website/ is not next to signerapp/' }, () => {
+test('the dev relay uses the same blocked ranges and content types as lib.php', () => {
   assert.deepEqual(BLOCKED_RANGES, phpList('BLOCKED_RANGES'));
   assert.deepEqual(PASS_TYPES, phpList('PASS_TYPES'));
   assert.deepEqual(PEM_TYPES, phpList('PEM_TYPES'));
@@ -268,7 +268,7 @@ const rawRequest = (url, path, method = 'GET') => new Promise((resolve, reject) 
   }).on('error', reject).end();
 });
 
-test('GET /agreements/<name>.docx serves website/content/agreements/<name>, nothing else (F7)', async () => {
+test('GET /agreements/<name>.docx serves agreements/<name>, nothing else (F7)', async () => {
   const name = 'Participation_Agreement_EMPOWER-X_EN.docx';
   const r = await rawRequest(base, `/agreements/${name}`);
   assert.equal(r.status, 200);

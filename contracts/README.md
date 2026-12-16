@@ -28,7 +28,7 @@ Deployment: `script/Deploy.s.sol` (H4, hardware wallet, `OWNER=<Safe>`), then
 `node script/safe/fill-safe-batch.mjs` writes the Safe Transaction Builder batch for H5 (`setDao`,
 `configureSpace` ×2). `script/DeployLocal.s.sol` is for a fresh anvil only (chain 31337, or chain 100
 below block 100 000; harness `HARNESS_ANVIL=1`, `F6_ANVIL=1 node --test test/f6-anvil.test.mjs` from
-`signerapp/`); it seeds REGENAG-X with the hash in `../src/generated/agreements.json` and a 10 s
+the repository root); it seeds REGENAG-X with the hash in `../src/generated/agreements.json` and a 10 s
 decision minimum (`DAO_MIN_DECISION_DURATION`).
 
 Trust: the registry owner (the Safe) can configure any space with an authority it controls and so

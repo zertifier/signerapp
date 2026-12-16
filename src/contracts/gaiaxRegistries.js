@@ -1,5 +1,5 @@
 // Bindings of Josep's GaiaXCredentialRegistry and GaiaXDataRegistry (§5.1, D27; sources in
-// signerapp/contracts/src/). Owner: F6.
+// contracts/src/). Owner: F6.
 // hashKey = 0x + sha256 of the exact published JWT bytes (D27); the "IPFS CID" field holds a typed
 // CID or the /.well-known/ https URL (never a generated one); the encryption enum is his hash marking
 // (0 none, 1 SHA-256, 2 SHA-512). Caps enforced on-chain and checked here first: batch ≤ 50,

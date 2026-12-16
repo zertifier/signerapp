@@ -1,4 +1,4 @@
-// Dev mirror of website/signerapp-api/config.php (docs/RESTORE-SPEC.md §4.1, §4.2, §4.7): same status
+// Dev mirror of server/api/config.php (docs/RESTORE-SPEC.md §4.1, §4.2, §4.7): same status
 // codes and shapes as the PHP endpoint. Owner: F3a.
 // The router (dev/signerapp-api.mjs) has already checked the method and the origin and holds the
 // in-flight limit. Caching as in PHP: the 200 answer passes { 'Cache-Control': 'max-age=60' } as

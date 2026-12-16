@@ -44,7 +44,7 @@ export const TRUSTED_COMPLIANCE_ISSUERS = Object.freeze(
 );
 
 /**
- * The Basic Functions v3 nodes of the relay (website/signerapp-api/config.d/verify.json ids; their
+ * The Basic Functions v3 nodes of the relay (server/api/config.d/verify.json ids; their
  * URLs stay server-side). Accreditation and software version as observed on 2026-12-15 (each
  * node's root GET answers {"software":"gx-basic-functions","version":...}); null = not known.
  */

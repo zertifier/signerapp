@@ -1,4 +1,4 @@
-// Dev mirror of website/signerapp-api/vat.php (docs/RESTORE-SPEC.md §4.2, §4.7, D22): same checks,
+// Dev mirror of server/api/vat.php (docs/RESTORE-SPEC.md §4.2, §4.7, D22): same checks,
 // status codes, messages and answer shape. VIES first, vatcomply when VIES is down. Owner: F3b.
 // The router (dev/signerapp-api.mjs) has already checked the method (METHOD, before the origin, as
 // PHP does), refused other origins and holds the in-flight limit.

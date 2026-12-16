@@ -7,14 +7,20 @@ certificate. It is the only place the SignerApp is served: since 2026-12-16 the 
 carries no copy of it, and empower-x.io's old SignerApp addresses redirect here (see "empower-x.io"
 below).
 
+The stack is built from this repository, **https://github.com/zertifier/signerapp**, branch `main`.
+(Until the repository was split off, the same stack was built from the EMPOWER-X website
+repository, `zertifier/empower-x-web`, compose path `docker-compose.signerapp.yml`: see "Moving the
+stack to this repository" below.)
+
 | File | Purpose |
 |---|---|
-| `../../docker-compose.signerapp.yml` | The Portainer stack `signerapp` (one service, no published port) |
-| `../Dockerfile` | Two stages: Node builds the app (Vite base `/`, check-dist), then nginx + PHP-FPM serve it. Build context is the repo root |
-| `../deploy/nginx.conf` | Container config: the app at `/` (its `index.html` and built files), every `/signerapp/api/*` route, the old `/signerapp` and `/signerapp/app/` addresses → `/`, the EMPOWER-X policy files the app uses, `/healthz`, and `www.<domain>` → `https://<domain>`; anything else is a 404 |
+| `docker-compose.yml` | The Portainer stack `signerapp` (one service, no published port) |
+| `Dockerfile` | Two stages: Node builds the app (Vite base `/`, check-dist), then nginx + PHP-FPM serve it. Build context is the repository root (`.dockerignore` keeps `node_modules`, builds and tests out) |
+| `deploy/nginx.conf` | Container config: the app at `/` (its `index.html` and built files), every `/signerapp/api/*` route, the old `/signerapp` and `/signerapp/app/` addresses → `/`, the EMPOWER-X policy files the app uses, `/healthz`, and `www.<domain>` → `https://<domain>`; anything else is a 404 |
+| `.env.example` | The stack's environment variables, names only |
 
-The relay's PHP sources stay in `website/signerapp-api/` (and `gas-request.php`, `mail.php`,
-`net.php` in `website/contact/`): `../Dockerfile` copies them from there. The relay keeps its path,
+The relay's PHP sources are in `server/api/` (and `gas-request.php`, `mail.php`, `net.php` in
+`server/contact/`); the `Dockerfile` copies them to `/srv/`. The relay keeps its path,
 `/signerapp/api/*`, on the new domain.
 
 ## How requests reach it
@@ -66,8 +72,8 @@ uploader key reaches no pool but `[signerapp]`.
    `dig +short www.signerapp.zertifier.com`: acme-companion can only get the certificate once both
    resolve.
 2. **Portainer → Stacks → Add stack** → name **`signerapp`** → **Repository**:
-   repository `https://github.com/zertifier/empower-x-web`, reference `refs/heads/main`, compose path
-   **`docker-compose.signerapp.yml`**, with Portainer's GitHub credentials (as empower-x-web).
+   repository **`https://github.com/zertifier/signerapp`**, reference `refs/heads/main`, compose
+   path **`docker-compose.yml`**. The repository is public, so no credentials are needed.
 3. **Environment variables** of the stack:
    - `SIGNERAPP_HOSTS` = `signerapp.zertifier.com,www.signerapp.zertifier.com` (required;
      comma-separated, no spaces);
@@ -78,19 +84,43 @@ uploader key reaches no pool but `[signerapp]`.
      empower-x-web → Environment variables. Never copy empower-x-web's `VIRTUAL_HOST`,
      `LETSENCRYPT_HOST` or `SITE_URL`.
    - this stack's own: `UPLOADER_API_KEY` (the "Publish to zertifier.com" button; the uploader
-     stack's `API_SECRET_KEY`; empty hides the button). It belongs to this stack alone:
-     `docker-compose.yml` no longer passes it to the empower-x-web container, so an old copy in
-     that stack's variables is unused and can be deleted there. And `GAS_REQUEST_TO`, the address
+     stack's `API_SECRET_KEY`; empty hides the button). It belongs to this stack alone: the
+     empower-x-web stack does not pass it to its container, so an old copy in that stack's
+     variables is unused and can be deleted there. And `GAS_REQUEST_TO`, the address
      gas requests are mailed to, with optionally `GAS_REQUEST_FROM` (empty = `CONTACT_FROM`): set
      them only when the gas request form is switched on (`features.gasRequest`); while
      `GAS_REQUEST_TO` is empty the form answers 503.
-   Values live only in the stack, never in the repository or the image.
+   Values live only in the stack, never in the repository or the image. `.env.example` lists the
+   names.
 4. **Deploy the stack.** nginx-proxy picks the container up and acme-companion requests the
    certificate for both names (a minute or two).
 5. **The proxy timeout** (next section).
 6. **Verify** (below).
 
 Redeploying the stack (pull latest changes and redeploy) rebuilds from the latest `main`.
+
+## Moving the stack to this repository
+
+The live stack `signerapp` was created from `zertifier/empower-x-web` with compose path
+`docker-compose.signerapp.yml`. That file and the SignerApp's sources leave the website repository,
+so the stack must be switched to this repository before (or as soon as) they are removed there:
+
+1. Portainer → Stacks → **signerapp** → **Editor** / Git settings: repository URL
+   `https://github.com/zertifier/signerapp`, reference `refs/heads/main`, compose path
+   `docker-compose.yml`. Remove the GitHub credentials if the stack used them (this repository is
+   public). If this Portainer version cannot change a stack's repository, delete the stack and add
+   it again with step 2 above and the same name and variables (copy them first).
+2. Keep every environment variable as it is: the names and meanings are the same
+   (`SIGNERAPP_HOSTS`, `LETSENCRYPT_EMAIL`, `SMTP_*`, `CONTACT_FROM`, `GAS_REQUEST_*`,
+   `TRUSTED_PROXIES`, `UPLOADER_API_KEY`).
+3. **Pull and redeploy.** The image is the same: the build context is now this repository's root,
+   with the same files at new paths.
+4. The proxy's vhost.d file (next section) belongs to the domain, not to the stack: it stays in
+   place.
+5. Verify (below).
+
+The redirects of empower-x.io's old SignerApp addresses are configured in the empower-x-web
+repository, not here.
 
 ## The proxy timeout (vhost.d)
 
@@ -133,27 +163,27 @@ curl -sI https://empower-x.io/signerapp/app/              # 301, Location: https
 docker exec <nginx-proxy> nginx -T | grep -n 'proxy_read_timeout 90s'   # the vhost.d file is included
 ```
 
-Then, from `signerapp/`:
-`SMOKE_IMAGE=signerapp BASE_URL=https://signerapp.zertifier.com node test/smoke.mjs`
+Then, from a checkout of this repository:
+`BASE_URL=https://signerapp.zertifier.com node test/smoke.mjs`
 (for a non-loopback target the PHP rate-limit checks are skipped, and the www redirect is checked at
 `https://www.signerapp.zertifier.com/…` instead of with made-up `Host` headers, which only the
 container itself answers), and open the app in a browser and sign in once.
 
-Locally, without Docker (from `signerapp/`):
+Locally, without Docker:
 
 ```sh
-HARNESS_IMAGE=signerapp npm run harness -- start                  # assembles test/harness/run-signerapp/
-HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 npm run test:smoke
-HARNESS_IMAGE=signerapp npm run harness -- stop
+npm run harness -- start                                    # assembles test/harness/run-signerapp/
+BASE_URL=http://127.0.0.1:28480 npm run test:smoke
+npm run harness -- stop
 ```
 
-With Docker: `docker build -f signerapp/Dockerfile -t empowerx-signerapp .` from the repo root,
-`docker run --rm -p 8090:80 empowerx-signerapp` (SMTP is only needed for a gas request), then
-`SMOKE_IMAGE=signerapp BASE_URL=http://127.0.0.1:8090 node test/smoke.mjs`.
+With Docker: `docker build -t signerapp .` from the repository root,
+`docker run --rm -p 8090:80 signerapp` (SMTP is only needed for a gas request), then
+`BASE_URL=http://127.0.0.1:8090 node test/smoke.mjs`.
 
 ## empower-x.io
 
-The empower-x-web image (`website/Dockerfile`, `website/deploy/nginx.conf`) no longer builds or
+The EMPOWER-X website (stack `empower-x-web`, built from its own repository) no longer builds or
 serves the SignerApp, nor runs its relay:
 
 - `/signerapp`, `/signerapp/`, `/signerapp.html`, `/ca/signerapp`, `/es/signerapp` (and their
@@ -161,14 +191,10 @@ serves the SignerApp, nor runs its relay:
   `https://signerapp.zertifier.com/`;
 - `/signerapp/api/…` → 404 `{"error":"not found"}` (the relay is not there any more; nothing to
   redirect, the app calls its own origin);
-- the Join page's "Open SignerApp" buttons link `https://signerapp.zertifier.com/` (`SIGNERAPP` in
-  `website/src/lib.mjs`).
+- the Join page's "Open SignerApp" buttons link `https://signerapp.zertifier.com/`.
 
-The website image keeps only its own PHP (contact form and surveys, one pool on 9000, PHP
-extensions mbstring and openssl). `test/signerapp-stack.test.mjs`, `test/contract.test.mjs` and
-the smokes check that nothing of the SignerApp is left there. The harness's default mode
-(`npm run harness -- start`, no `HARNESS_IMAGE`) is that website image; its smoke checks the
-redirects and the 404.
+Those redirects, and the checks that nothing of the SignerApp is left on empower-x.io, live in the
+empower-x-web repository.
 
 ## Users who used https://empower-x.io/signerapp/app/
 
@@ -215,12 +241,14 @@ A few parts of the app fetch or link files of the empower-x.io website, same-ori
   hash.
 
 This image serves the policy files itself, at the same paths and with the same headers as
-empower-x.io (`CONTEXT/empowerx-machine-readable/policies`, the directory the website build copies
-to `files/`), so the first two work on the new domain. The agreements are not served here: Data
-Spaces are marked SOON, and on the new domain the adhesion would refuse to sign with "agreement
-unavailable". empower-x.io still serves `/agreements/`, but the app only fetches it from its own
-origin. Before Data Spaces leave SOON, decide whether this image serves a copy of
-`website/content/agreements` (an adhesion VC then names
+empower-x.io (`policies/`, a copy of the website repository's
+`CONTEXT/empowerx-machine-readable/policies`: keep the two in step), so the first two work on the
+new domain. The agreements are not served here: Data Spaces are marked SOON, and on the new domain
+the adhesion would refuse to sign with "agreement unavailable". empower-x.io still serves
+`/agreements/`, but the app only fetches it from its own origin. (`agreements/` in this repository
+holds the published docx for `scripts/pin-agreements.mjs`, the dev server and the tests; the image
+does not copy it.) Before Data Spaces leave SOON, decide whether this image serves that copy
+(an adhesion VC then names
 `https://signerapp.zertifier.com/agreements/…` as its `gx:agreementUrl`) or the app points at
 empower-x.io for it. The same decision is the one open item before `dedicatedOrigin` may name this
 origin (H8 in `RESTORE-SPEC.md`, G-ORIGIN in `SECURITY-GATES.md`).

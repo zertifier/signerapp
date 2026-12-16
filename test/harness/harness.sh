@@ -1,42 +1,31 @@
 #!/bin/sh
-# Local stand-in for the SignerApp image (signerapp/Dockerfile) with HARNESS_IMAGE=signerapp, or by
-# default for the EMPOWER-X website image (website/Dockerfile), without Docker: Homebrew nginx +
-# php-fpm serving the same files from the same config.
+# Local stand-in for the SignerApp image (Dockerfile) without Docker: Homebrew nginx + php-fpm
+# serving the same files from the same config.
 #
-#   signerapp/test/harness/harness.sh start [--no-build]   build, assemble, start
-#   signerapp/test/harness/harness.sh stop                  stop what start started
-#   signerapp/test/harness/harness.sh status
+#   test/harness/harness.sh start [--no-build]   build, assemble, start   (npm run harness -- start)
+#   test/harness/harness.sh stop                  stop what start started
+#   test/harness/harness.sh status
 #
-# HARNESS_IMAGE=signerapp (give it to stop and status too): the SignerApp's own stack
-# (docker-compose.signerapp.yml, https://signerapp.zertifier.com), the only image that serves the
-# app and its relay. Assembles run-signerapp/ (gitignored) the way signerapp/Dockerfile does:
-#   run-signerapp/html                  signerapp/dist        (/usr/share/nginx/html: the app at /)
-#   run-signerapp/html/files/policies   CONTEXT/empowerx-machine-readable/policies   (…/html/files/policies)
-#   run-signerapp/srv/contact           gas-request.php, mail.php, net.php   (/srv/contact)
-#   run-signerapp/srv/signerapp-api     API PHP + JSON + config.d/ + net.php + signerapp/endpoints.json (/srv/signerapp-api)
+# The SignerApp's own stack (docker-compose.yml, https://signerapp.zertifier.com), the only image
+# that serves the app and its relay. Assembles test/harness/run-signerapp/ (gitignored) the way the
+# Dockerfile does:
+#   run-signerapp/html                  dist           (/usr/share/nginx/html: the app at /)
+#   run-signerapp/html/files/policies   policies       (…/html/files/policies)
+#   run-signerapp/srv/contact           server/contact/{gas-request,mail,net}.php   (/srv/contact)
+#   run-signerapp/srv/signerapp-api     server/api PHP + JSON + config.d/ + server/contact/net.php + endpoints.json (/srv/signerapp-api)
 #   run-signerapp/srv/signerapp-config  override.json, only with HARNESS_CONTRACTS or HARNESS_ANVIL=1 (/srv/signerapp-config)
-# adapts signerapp/deploy/nginx.conf with sed (only listen ports, paths and the FPM ports change),
-# and takes both PHP-FPM pools from signerapp/Dockerfile's printf lines (ports moved, no user
-# switch). start builds only the app (skip with --no-build). Any Host reaches the app (/ is the
-# app); Host www.<x> gets the redirect to https://<x>.
-# Then: HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 node signerapp/test/smoke.mjs
+# adapts deploy/nginx.conf with sed (only listen ports, paths and the FPM ports change), and takes
+# both PHP-FPM pools from the Dockerfile's printf lines (ports moved, no user switch). start builds
+# only the app (skip with --no-build). Any Host reaches the app (/ is the app); Host www.<x> gets
+# the redirect to https://<x>.
+# Then: BASE_URL=http://127.0.0.1:28480 node test/smoke.mjs
 #
-# Without HARNESS_IMAGE (the website image, empower-x.io, which no longer serves the SignerApp:
-# its /signerapp* addresses redirect to https://signerapp.zertifier.com/ and /signerapp/api/* is a
-# 404): start runs `node website/build.mjs` (skip with --no-build), then assembles run/ the way
-# website/Dockerfile does:
-#   run/html                      website/dist           (/usr/share/nginx/html)
-#   run/srv/contact               contact and survey PHP + surveys.json  (/srv/contact)
-# adapts website/deploy/nginx.conf with the same sed, and runs its one PHP-FPM pool ([www]).
-# Then: BASE_URL=http://127.0.0.1:28480 node signerapp/test/smoke.mjs
+# Ports: HARNESS_PORT (default 28480) for nginx on 127.0.0.1 and [::1]; FPM on HARNESS_PORT+1000
+# (www, gas-request) and +1001 (signerapp, the relay); anvil on HARNESS_PORT+2000.
 #
-# Ports: HARNESS_PORT (default 28480) for nginx on 127.0.0.1 and [::1];
-# FPM on HARNESS_PORT+1000 (www) and, in the signerapp mode, +1001 (signerapp); anvil on
-# HARNESS_PORT+2000. Both modes use the same ports: they cannot run side by side on one HARNESS_PORT.
-#
-# Local chain (docs/RESTORE-SPEC.md §4.8, §4.9; needs Foundry, human step H0; signerapp mode only):
+# Local chain (docs/RESTORE-SPEC.md §4.8, §4.9; needs Foundry, human step H0):
 #   HARNESS_ANVIL=1   starts `anvil --chain-id 100` on HARNESS_PORT+2000, deploys the contracts with
-#                     signerapp/contracts/script/DeployLocal.s.sol (anvil's unlocked first account, no
+#                     contracts/script/DeployLocal.s.sol (anvil's unlocked first account, no
 #                     key in this script), which writes the addresses to $DEPLOY_OUT as
 #                     {"contracts": {...}, "deployBlock": n}; points the chain-100 upstream at anvil
 #                     (run-signerapp/srv/signerapp-api/config.d/zz-harness.json) and sets
@@ -46,13 +35,8 @@
 #                     (only the keys the file has: no "contracts" leaves the configured addresses alone).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../../.." && pwd)
-IMAGE=${HARNESS_IMAGE:-website}
-case "$IMAGE" in
-  website) RUN=$HERE/run ;;
-  signerapp) RUN=$HERE/run-signerapp ;;
-  *) echo "harness: HARNESS_IMAGE must be website or signerapp" >&2; exit 2 ;;
-esac
+ROOT=$(cd "$HERE/../.." && pwd)
+RUN=$HERE/run-signerapp
 PORT=${HARNESS_PORT:-28480}
 FPM_WWW=$((PORT + 1000))
 FPM_API=$((PORT + 1001))
@@ -76,34 +60,6 @@ status() {
     [ "$p" = "$RUN/anvil.pid" ] && [ ! -f "$p" ] && continue
     if running "$p"; then echo "$(basename "$p" .pid): running ($(cat "$p"))"; else echo "$(basename "$p" .pid): stopped"; fi
   done
-}
-
-assemble() {
-  if [ "$IMAGE" = signerapp ]; then assemble_signerapp; return; fi
-  rm -rf "$RUN/html" "$RUN/srv" "$RUN/tmp"
-  mkdir -p "$RUN/html" "$RUN/srv/contact" \
-           "$RUN/tmp/php" "$RUN/tmp/cb" "$RUN/tmp/fc" "$RUN/tmp/px" "$RUN/tmp/uw" "$RUN/tmp/sc"
-  cp -R "$ROOT/website/dist/." "$RUN/html/"
-  W=$ROOT/website
-  cp "$W/contact/contact-handler.php" "$W/contact/net.php" "$W/contact/survey-handler.php" "$W/contact/mail.php" "$W/content/surveys.json" "$RUN/srv/contact/"
-
-  write_nginx_conf "$ROOT/website/deploy/nginx.conf"
-
-  # The one PHP-FPM pool website/Dockerfile writes (contact form and surveys).
-  cat > "$RUN/fpm.conf" <<EOC
-[global]
-pid = $RUN/fpm.pid
-error_log = $RUN/fpm.log
-daemonize = yes
-[www]
-listen = 127.0.0.1:$FPM_WWW
-clear_env = no
-catch_workers_output = yes
-decorate_workers_output = no
-pm = ondemand
-pm.max_children = 5
-EOC
-  write_php_ini
 }
 
 # The repo's server config ($1): only ports, paths and FPM addresses change.
@@ -141,32 +97,31 @@ http {
 EOC
 }
 
-# php.ini as written by both Dockerfiles (signerapp-stack.test.mjs keeps their lines equal).
+# php.ini as the Dockerfile writes it (signerapp-stack.test.mjs checks its lines).
 write_php_ini() {
   printf '%s\n' 'display_errors = Off' 'log_errors = On' "error_log = $RUN/php.log" 'expose_php = Off' \
     'file_uploads = Off' 'post_max_size = 320K' "sys_temp_dir = $RUN/tmp/php" > "$RUN/php.ini"
 }
 
-# The SignerApp image (signerapp/Dockerfile): the app at the web root, the relay and gas-request,
-# no website.
-assemble_signerapp() {
+# The SignerApp image (Dockerfile): the app at the web root, the relay and gas-request.
+assemble() {
   rm -rf "$RUN/html" "$RUN/srv" "$RUN/tmp"
   mkdir -p "$RUN/html" "$RUN/srv/contact" "$RUN/srv/signerapp-api" "$RUN/srv/signerapp-config" \
            "$RUN/tmp/php" "$RUN/tmp/cb" "$RUN/tmp/fc" "$RUN/tmp/px" "$RUN/tmp/uw" "$RUN/tmp/sc"
-  cp -R "$ROOT/signerapp/dist/." "$RUN/html/"
+  cp -R "$ROOT/dist/." "$RUN/html/"
   mkdir -p "$RUN/html/files"
-  cp -R "$ROOT/CONTEXT/empowerx-machine-readable/policies" "$RUN/html/files/policies"
-  W=$ROOT/website
-  cp "$W/contact/gas-request.php" "$W/contact/mail.php" "$W/contact/net.php" "$RUN/srv/contact/"
-  cp "$W"/signerapp-api/*.php "$W"/signerapp-api/*.json "$W/contact/net.php" "$ROOT/signerapp/endpoints.json" "$RUN/srv/signerapp-api/"
-  cp -R "$W/signerapp-api/config.d" "$RUN/srv/signerapp-api/config.d"
+  cp -R "$ROOT/policies" "$RUN/html/files/policies"
+  S=$ROOT/server
+  cp "$S/contact/gas-request.php" "$S/contact/mail.php" "$S/contact/net.php" "$RUN/srv/contact/"
+  cp "$S"/api/*.php "$S"/api/*.json "$S/contact/net.php" "$ROOT/endpoints.json" "$RUN/srv/signerapp-api/"
+  cp -R "$S/api/config.d" "$RUN/srv/signerapp-api/config.d"
   write_chain_config
-  write_nginx_conf "$ROOT/signerapp/deploy/nginx.conf"
+  write_nginx_conf "$ROOT/deploy/nginx.conf"
 
-  # Both pools exactly as signerapp/Dockerfile's printf writes them (from '[www]' to the line that
+  # Both pools exactly as the Dockerfile's printf writes them (from '[www]' to the line that
   # redirects into php-fpm.d), without the user switch and with the harness ports; then this
   # harness's own lines, which land in the last pool, [signerapp].
-  D=$ROOT/signerapp/Dockerfile
+  D=$ROOT/Dockerfile
   POOLS=$(awk -v q="'" '
     index($0, "> /etc/php83/php-fpm.d/") { on = 0 }
     $0 == "    " q "[www]" q " \\" { on = 1 }
@@ -222,25 +177,18 @@ start_anvil() {
   sender=$(curl -s -X POST -H 'Content-Type: application/json' \
     --data '{"jsonrpc":"2.0","id":1,"method":"eth_accounts","params":[]}' "http://127.0.0.1:$ANVIL_PORT" \
     | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result[0]))')
-  (cd "$ROOT/signerapp/contracts" && DEPLOY_OUT="$RUN/anvil/contracts.json" "$FORGE" script script/DeployLocal.s.sol \
+  (cd "$ROOT/contracts" && DEPLOY_OUT="$RUN/anvil/contracts.json" "$FORGE" script script/DeployLocal.s.sol \
     --rpc-url "http://127.0.0.1:$ANVIL_PORT" --broadcast --unlocked --sender "$sender")
 }
 
 start() {
   if running "$RUN/nginx.pid" || running "$RUN/fpm.pid"; then echo "harness already running; stop it first" >&2; exit 1; fi
-  if [ "$IMAGE" = website ] && { [ "${HARNESS_ANVIL:-}" = "1" ] || [ -n "${HARNESS_CONTRACTS:-}" ]; }; then
-    echo "harness: HARNESS_ANVIL and HARNESS_CONTRACTS need HARNESS_IMAGE=signerapp (the website image has no SignerApp relay)" >&2; exit 2
-  fi
-  ports="$PORT $FPM_WWW"
-  if [ "$IMAGE" = signerapp ]; then ports="$ports $FPM_API"; fi
+  ports="$PORT $FPM_WWW $FPM_API"
   if [ "${HARNESS_ANVIL:-}" = "1" ]; then ports="$ports $ANVIL_PORT"; fi
   for p in $ports; do
     if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $p is in use; set HARNESS_PORT" >&2; exit 1; fi
   done
-  if [ "${1:-}" != "--no-build" ]; then
-    if [ "$IMAGE" = website ]; then (cd "$ROOT" && node website/build.mjs)
-    else (cd "$ROOT/signerapp" && npm run build); fi
-  fi
+  if [ "${1:-}" != "--no-build" ]; then (cd "$ROOT" && npm run build); fi
   mkdir -p "$RUN"
   if [ "${HARNESS_ANVIL:-}" = "1" ]; then start_anvil; fi
   assemble
@@ -249,7 +197,7 @@ start() {
   "$NGINX" -c "$RUN/nginx.conf" -p "$RUN"
   sleep 1
   status
-  echo "BASE_URL=http://127.0.0.1:$PORT  (image: $IMAGE)"
+  echo "BASE_URL=http://127.0.0.1:$PORT"
 }
 
 case "${1:-}" in

@@ -2,7 +2,7 @@
 /**
  * is_public_ip(): which addresses the SignerApp relay may connect to, and
  * client_key(): what the rate limits count as one visitor.
- * Run: php website/test/ip.test.php   (exits 1 if any case fails)
+ * Run: php server/test/ip.test.php   (exits 1 if any case fails)
  */
 
 declare(strict_types=1);
@@ -10,7 +10,7 @@ declare(strict_types=1);
 // lib.php expects net.php next to it, as the Dockerfile lays them out.
 $dir = sys_get_temp_dir() . '/signerapp-api-test-' . getmypid();
 @mkdir($dir, 0700);
-copy(__DIR__ . '/../signerapp-api/lib.php', $dir . '/lib.php');
+copy(__DIR__ . '/../api/lib.php', $dir . '/lib.php');
 copy(__DIR__ . '/../contact/net.php', $dir . '/net.php');
 require $dir . '/lib.php';
 unlink($dir . '/lib.php');

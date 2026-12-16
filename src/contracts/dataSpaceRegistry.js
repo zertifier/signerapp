@@ -1,4 +1,4 @@
-// Binding of DataSpaceRegistry (§5.2, D14; signerapp/contracts/src/DataSpaceRegistry.sol). Owner: F6.
+// Binding of DataSpaceRegistry (§5.2, D14; contracts/src/DataSpaceRegistry.sol). Owner: F6.
 // Requests, approvals, rejections and removals are read from the contract's events, which carry the
 // full adhesion and approval VC-JWTs; the JWTs are decoded here (not verified: P8 verifies them with
 // verifyAdhesionJwt / verifyApprovalJwt and shows a failing one as "invalid credential (not counted)").

@@ -1,7 +1,6 @@
 // The app <-> backend contract: every request the app's api.js can send is served by nginx
-// (signerapp/deploy/nginx.conf of the SignerApp's own image, the only one that serves the app and its
-// relay: website/deploy/nginx.conf only redirects to it and answers /signerapp/api/* with a JSON
-// 404, checked at the end) and the PHP script it routes to, and by the dev middleware, with
+// (deploy/nginx.conf of the SignerApp's image) and the PHP script it routes to, and by the dev
+// middleware, with
 // the same method, parameters and body type; endpoints.json is the only list of notaries and
 // Clearing Houses (app, dev middleware and PHP all read that one file). No network access.
 import { test, before, after } from 'node:test';
@@ -13,14 +12,12 @@ import { execFileSync } from 'node:child_process';
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 const NGINX = read('../deploy/nginx.conf');
 const DOCKERFILE = read('../Dockerfile');
-const SITE_NGINX = read('../../website/deploy/nginx.conf');
-const SITE_DOCKERFILE = read('../../website/Dockerfile');
-// The image that serves the SignerApp (docker-compose.signerapp.yml, https://signerapp.zertifier.com).
+// The image that serves the SignerApp (docker-compose.yml, https://signerapp.zertifier.com).
 const IMAGES = [
   { name: 'signerapp', nginx: NGINX, docker: DOCKERFILE }
 ];
 const ENDPOINTS = JSON.parse(read('../endpoints.json'));
-const php = (route) => read(`../../website/signerapp-api/${route}.php`);
+const php = (route) => read(`../server/api/${route}.php`);
 
 const SET = 'https://zertifier.com/.well-known/';
 const VP = 'eyJhbGciOiJFUzM4NCJ9.e30.c2ln';
@@ -77,7 +74,7 @@ const HEAD_ROUTES = ['compliance', 'notary', 'resolve'];
 const NEW_ROUTES = ['config', 'gas-request', 'mydid', 'probe', 'publish', 'publish-uploader', 'rpc', 'vat', 'verify'];
 const scriptOf = (route) => route === 'gas-request' ? '/srv/contact/gas-request.php' : `/srv/signerapp-api/${route}.php`;
 const poolOf = (route) => route === 'gas-request' ? '127.0.0.1:9000' : '127.0.0.1:9001';
-const repoFileOf = (route) => route === 'gas-request' ? '../../website/contact/gas-request.php' : `../../website/signerapp-api/${route}.php`;
+const repoFileOf = (route) => route === 'gas-request' ? '../server/contact/gas-request.php' : `../server/api/${route}.php`;
 
 for (const { name: image, nginx: NGINX, docker: DOCKERFILE } of IMAGES) {
 test(`[${image} image] api.js only calls /signerapp/api/{notary,resolve,compliance}; nginx routes exactly the known routes to their PHP scripts and pools`, () => {
@@ -99,15 +96,17 @@ test(`[${image} image] api.js only calls /signerapp/api/{notary,resolve,complian
   // Everything else under /signerapp/api/ is a JSON 404, never a file or the site.
   assert.match(NGINX, /location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404/);
   // The Dockerfile puts every script and config file the routes need where nginx and PHP look for them.
-  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/\*\.php website\/signerapp-api\/\*\.json website\/contact\/net\.php signerapp\/endpoints\.json \/srv\/signerapp-api\//);
-  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/config\.d \/srv\/signerapp-api\/config\.d/);
-  assert.match(DOCKERFILE, /COPY website\/contact\/gas-request\.php[^\n]* \/srv\/contact\//);
+  assert.match(DOCKERFILE, /COPY server\/api\/\*\.php server\/api\/\*\.json server\/contact\/net\.php endpoints\.json \/srv\/signerapp-api\//);
+  assert.match(DOCKERFILE, /COPY server\/api\/config\.d \/srv\/signerapp-api\/config\.d/);
+  assert.match(DOCKERFILE, /COPY server\/contact\/gas-request\.php[^\n]* \/srv\/contact\//);
   // gas-request.php includes mail.php, which includes net.php: both next to it.
-  assert.match(DOCKERFILE, /COPY [^\n]*website\/contact\/mail\.php[^\n]* \/srv\/contact\//);
-  assert.match(DOCKERFILE, /COPY [^\n]*website\/contact\/net\.php[^\n]* \/srv\/contact\//);
+  assert.match(DOCKERFILE, /COPY [^\n]*server\/contact\/mail\.php[^\n]* \/srv\/contact\//);
+  assert.match(DOCKERFILE, /COPY [^\n]*server\/contact\/net\.php[^\n]* \/srv\/contact\//);
   assert.match(DOCKERFILE, /'php_admin_value\[post_max_size\] = 1M'/);
-  // check-dist sees the same server configuration in the image build as locally.
-  assert.match(DOCKERFILE, /COPY website\/signerapp-api\/server-config\.json \/src\/website\/signerapp-api\/\nCOPY website\/signerapp-api\/config\.d \/src\/website\/signerapp-api\/config\.d\nRUN npm run build/);
+  // check-dist sees the same server configuration in the image build as locally: the build stage
+  // gets the whole repository (less .dockerignore), server/api included.
+  assert.match(DOCKERFILE, /\nCOPY \. \.\/\nRUN npm run build\n/);
+  assert.doesNotMatch(read('../.dockerignore'), /^(server|server\/api|server\/api\/config\.d)\/?$/m);
 });
 
 test(`[${image} image] nginx never waits longer than the PHP pool lets a request run: publish 55 s, compliance 85 s, pool 90 s`, () => {
@@ -122,7 +121,7 @@ test(`[${image} image] nginx never waits longer than the PHP pool lets a request
   assert.equal(locations.publish.readTimeout, '55');
   assert.ok(Number(locations.publish.readTimeout) < terminate);
   // compliance.php: curl 80 s (lib-compliance.php) < nginx 85 s < pool 90 s < the page's 95 s (api.js).
-  const curl = Number(/const COMPLIANCE_TIMEOUT = (\d+);/.exec(read('../../website/signerapp-api/lib-compliance.php'))?.[1]);
+  const curl = Number(/const COMPLIANCE_TIMEOUT = (\d+);/.exec(read('../server/api/lib-compliance.php'))?.[1]);
   const page = Number(/COMPLIANCE_TIMEOUT_MS = ([\d_]+)/.exec(read('../src/services/api.js'))?.[1].replace(/_/g, ''));
   assert.equal(locations.compliance.readTimeout, '85');
   assert.ok(curl === 80 && curl < Number(locations.compliance.readTimeout), `compliance curl ${curl}s`);
@@ -134,8 +133,8 @@ test(`[${image} image] nginx never waits longer than the PHP pool lets a request
   for (const [route, loc] of Object.entries(locations)) {
     if (loc.pool === '127.0.0.1:9001') assert.ok(Number(loc.readTimeout) <= terminate, `${route}: fastcgi_read_timeout ${loc.readTimeout}s > ${terminate}s`);
   }
-  // The harness copies the pools (and so this limit) from signerapp/Dockerfile instead of writing its own.
-  assert.match(read('harness/harness.sh'), /D=\$ROOT\/signerapp\/Dockerfile/);
+  // The harness copies the pools (and so this limit) from the Dockerfile instead of writing its own.
+  assert.match(read('harness/harness.sh'), /D=\$ROOT\/Dockerfile/);
 });
 
 test(`[${image} image] gas-request (its pool on 9000) can hold at most 2 of its 5 workers, 1 per visitor`, () => {
@@ -174,7 +173,7 @@ test('every new endpoint script checks the method and the origin first; gas-requ
     const o = source.indexOf('require_same_origin();');
     assert.ok(m > 0 && o > m, `${route}.php: require_method('${method}') then require_same_origin()`);
   }
-  const gas = read('../../website/contact/gas-request.php');
+  const gas = read('../server/contact/gas-request.php');
   assert.ok(!/^\s*(?:require|include)(?:_once)?\b[^;]*lib\.php/m.test(gas), 'gas-request.php never includes lib.php (rate_limit is declared differently there)');
   const includes = [...gas.matchAll(/^\s*(?:require|include)(?:_once)?\s+__DIR__\s*\.\s*'\/([^']+)'/gm)].map(x => x[1]);
   assert.ok(includes.every(f => ['mail.php', 'net.php'].includes(f)), `gas-request.php includes ${includes.join(', ')}`);
@@ -205,8 +204,8 @@ for (const [route, limits] of Object.entries(RATE_LIMITS)) {
     }
   });
 }
-test('gas-request.php calls mail.php rate_limit(\'gas\', 3, 3600) after its origin check (D21)', { todo: read('../../website/contact/gas-request.php').includes('INT-A stub') && 'F3c' }, () => {
-  const gas = read('../../website/contact/gas-request.php');
+test('gas-request.php calls mail.php rate_limit(\'gas\', 3, 3600) after its origin check (D21)', { todo: read('../server/contact/gas-request.php').includes('INT-A stub') && 'F3c' }, () => {
+  const gas = read('../server/contact/gas-request.php');
   const at = gas.search(/rate_limit\('gas',\s*3,\s*3600\)/);
   assert.ok(at > 0 && at > gas.indexOf('gas_same_origin($_SERVER)'), "rate_limit('gas', 3, 3600) after the origin check");
 });
@@ -296,8 +295,8 @@ test('the dev middleware accepts exactly the requests the app sends and relays e
 });
 
 test('endpoints.json is the single list of notaries and Clearing Houses for app, dev middleware and PHP', () => {
-  const tracked = execFileSync('git', ['ls-files'], { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }).split('\n');
-  assert.deepEqual(tracked.filter(f => /endpoints[^/]*\.json$/.test(f)), ['signerapp/endpoints.json']);
+  const tracked = execFileSync('git', ['ls-files'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).split('\n');
+  assert.deepEqual(tracked.filter(f => /endpoints[^/]*\.json$/.test(f)), ['endpoints.json']);
   // App (the gaiax slice of AppContext), dev middleware (through vite.config.js) and PHP read that file.
   assert.match(read('../src/context/slices/gaiax.js'), /import ENDPOINTS from '\.\.\/\.\.\/\.\.\/endpoints\.json'/);
   const vite = read('../vite.config.js');
@@ -306,7 +305,7 @@ test('endpoints.json is the single list of notaries and Clearing Houses for app,
   assert.match(php('lib'), /file_get_contents\(__DIR__ \. '\/endpoints\.json'\)/);
   // No endpoint is written anywhere else.
   const sources = [
-    ...fs.readdirSync(new URL('../../website/signerapp-api/', import.meta.url)).filter(f => f.endsWith('.php'))
+    ...fs.readdirSync(new URL('../server/api/', import.meta.url)).filter(f => f.endsWith('.php'))
       .map(f => [f, php(f.replace(/\.php$/, ''))]),
     ['dev/signerapp-api.mjs', read('../dev/signerapp-api.mjs')],
     ...fs.readdirSync(new URL('../dev/api/', import.meta.url)).map(f => [`dev/api/${f}`, read(`../dev/api/${f}`)]),
@@ -334,18 +333,4 @@ test('the built bundle carries this endpoints.json and talks only to /signerapp/
   // fetch() is called by the module-preload polyfill (same-origin assets) and by the API limiter only.
   assert.equal((js.match(/\bfetch\(/g) || []).length, 2);
   assert.ok(!/XMLHttpRequest|sendBeacon|new WebSocket|new EventSource/.test(js));
-});
-
-test('[website image] empower-x.io serves no SignerApp: no relay route or pool, no app headers, /signerapp/api/* a JSON 404, the old addresses redirect to https://signerapp.zertifier.com/', () => {
-  assert.deepEqual(nginxApiLocations(SITE_NGINX), {});
-  assert.match(SITE_NGINX, /location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404 '\{"error":"not found"\}\\n';\s*\}/);
-  assert.doesNotMatch(SITE_NGINX, /127\.0\.0\.1:9001|\/srv\/signerapp-api|publickey-credentials-create=\(self\)|frame-ancestors 'none'/);
-  for (const head of ['location = /signerapp/app {', 'location ^~ /signerapp/app/ {']) {
-    assert.ok(SITE_NGINX.includes(`${head} return 301 https://signerapp.zertifier.com/; }`), head);
-  }
-  // The website pages never get WebAuthn (server level, D32).
-  const at = SITE_NGINX.indexOf('server_name _;');
-  const server = SITE_NGINX.slice(at, at + SITE_NGINX.slice(at).search(/\n\s*location\s/));
-  assert.match(server, /add_header Permissions-Policy "camera=\(\), microphone=\(\), geolocation=\(\), publickey-credentials-create=\(\), publickey-credentials-get=\(\)" always;/);
-  assert.doesNotMatch(SITE_DOCKERFILE, /\[signerapp\]|127\.0\.0\.1:9001|signerapp-api|gas-request|UPLOADER_API_KEY|SIGNERAPP_TEST_PRIVATE_UPSTREAMS/);
 });

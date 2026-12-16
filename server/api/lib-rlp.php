@@ -9,8 +9,8 @@
  * must be the 12-item list of EIP-1559:
  *   [chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value,
  *    data, accessList, yParity, r, s]
- * The same rules are mirrored in signerapp/dev/api/rpc.mjs; both are checked
- * against the vectors in signerapp/test/fixtures/relay-vectors/rpc.json ("rlp"),
+ * The same rules are mirrored in dev/api/rpc.mjs; both are checked
+ * against the vectors in test/fixtures/relay-vectors/rpc.json ("rlp"),
  * which were produced with ethers 6.16.0.
  *
  * Never reachable over HTTP (nginx routes endpoint scripts only).

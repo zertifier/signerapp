@@ -1,8 +1,7 @@
 // Expected answers for test/smoke.mjs (docs/RESTORE-SPEC.md §4.2, §4.3, §7.4, §8.2 N-RPC/N-U/N-CSP).
-// Pure: reads only repository files (signerapp/deploy/nginx.conf, the SignerApp's image, and
-// website/deploy/nginx.conf, empower-x.io's, which only redirects to it now;
-// website/signerapp-api/*.php, website/contact/gas-request.php, config.d/*.json,
-// test/fixtures/relay-vectors/*.json), never the
+// Pure: reads only repository files (deploy/nginx.conf, server/api/*.php,
+// server/contact/gas-request.php, server/api/config.d/*.json, test/fixtures/relay-vectors/*.json),
+// never the
 // network. selfCheck() proves that what the smoke expects is what those files say, so a change in
 // nginx.conf or a relay script that the smoke does not know about fails `node test/smoke.mjs --self-check`
 // instead of passing unnoticed.
@@ -10,24 +9,17 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-export const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
 
-/**
- * The image the smoke talks to: 'website' (website/Dockerfile, the default) or 'signerapp'
- * (signerapp/Dockerfile, the SignerApp's own stack), from SMOKE_IMAGE, else HARNESS_IMAGE.
- * Only the signerapp image serves the app and its relay (https://signerapp.zertifier.com/); the
- * website image redirects every /signerapp* address there and answers /signerapp/api/* with a JSON
- * 404. selfCheck() checks both configs for that.
- */
-export const IMAGE = (process.env.SMOKE_IMAGE || process.env.HARNESS_IMAGE || 'website') === 'signerapp' ? 'signerapp' : 'website';
-export const CONFS = { website: ['website', 'deploy', 'nginx.conf'], signerapp: ['signerapp', 'deploy', 'nginx.conf'] };
+/** The image's nginx configuration (the Dockerfile copies it to /etc/nginx/conf.d/default.conf). */
+export const CONF = ['deploy', 'nginx.conf'];
 
 // §4.3 / D32, exactly. The app is never framed and is the only page on the origin allowed WebAuthn.
 export const APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 export const APP_PP = 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(self), publickey-credentials-get=(self), payment=(), usb=(), serial=(), hid=(), bluetooth=()';
-// The website's headers (HEAD's CSP unchanged; Permissions-Policy denies WebAuthn), also on every API answer
-// and redirect of the signerapp image.
+// The EMPOWER-X website's headers (its CSP; Permissions-Policy denies WebAuthn), on every API answer
+// and redirect of the image.
 export const SITE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src https://www.youtube-nocookie.com; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self' mailto:";
 export const SITE_PP = 'camera=(), microphone=(), geolocation=(), publickey-credentials-create=(), publickey-credentials-get=()';
 export const SITE_HEADERS = {
@@ -55,8 +47,6 @@ export const UPLOADER_OFF = 'publishing to zertifier.com is not enabled on this 
 export const MYDID_OFF = 'DID creation on mydid.info is not enabled on this server';
 export const GAS_OFF = 'gas requests are not configured on this server';
 export const VP = 'eyJhbGciOiJFUzI1NiJ9.e30.c2ln';
-// Where empower-x.io sends every old address of the app.
-export const NEW_HOME = 'https://signerapp.zertifier.com/';
 
 /**
  * Every /signerapp/api route (§4.2 plus HEAD's three), its one method, the script nginx hands it to,
@@ -107,15 +97,15 @@ export const METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'];
 // notary, resolve, compliance and gas-request count only requests that passed validation and then go
 // upstream (or to SMTP), so their PHP limits cannot be reached by a smoke that sends nothing outside.
 export const PHP_LIMITS = {
-  config: { file: 'website/signerapp-api/config.php', call: "rate_limit('config', 60, 60, 600)", max: 60, window: 60 },
-  rpc: { file: 'website/signerapp-api/rpc.php', call: "rate_limit('rpc', 120, 60, 2400)", max: 120, window: 60 },
-  publish: { file: 'website/signerapp-api/publish.php', call: "rate_limit('publish', 5, 600, 30)", max: 5, window: 600 },
-  'publish-uploader': { file: 'website/signerapp-api/publish-uploader.php', call: "rate_limit('publish-uploader', 5, 600, 30)", max: 5, window: 600 }
+  config: { file: 'server/api/config.php', call: "rate_limit('config', 60, 60, 600)", max: 60, window: 60 },
+  rpc: { file: 'server/api/rpc.php', call: "rate_limit('rpc', 120, 60, 2400)", max: 120, window: 60 },
+  publish: { file: 'server/api/publish.php', call: "rate_limit('publish', 5, 600, 30)", max: 5, window: 600 },
+  'publish-uploader': { file: 'server/api/publish-uploader.php', call: "rate_limit('publish-uploader', 5, 600, 30)", max: 5, window: 600 }
 };
 
-/** The nginx.conf text of an image (default: the one the smoke talks to) with comments removed. */
-export function nginxConf(image = IMAGE) {
-  return read(...CONFS[image]).replace(/#[^\n]*/g, '');
+/** deploy/nginx.conf with comments removed. */
+export function nginxConf() {
+  return read(...CONF).replace(/#[^\n]*/g, '');
 }
 
 /** The body of the block that starts with `head` (balanced braces), or null. */
@@ -151,11 +141,10 @@ export function connZones(conf) {
 }
 
 /**
- * Every `location = /signerapp/api/<name>` of nginx.conf (default: the signerapp image's, the only
- * one that has any): {name, pool, script, maxBody, perVisitor, global}
+ * Every `location = /signerapp/api/<name>` of nginx.conf: {name, pool, script, maxBody, perVisitor, global}
  * where perVisitor/global are the smallest concurrent-request limits that apply to one visitor / to everyone.
  */
-export function apiLocations(conf = nginxConf('signerapp')) {
+export function apiLocations(conf = nginxConf()) {
   const zones = connZones(conf);
   const out = [];
   for (const m of conf.matchAll(/location\s*=\s*\/signerapp\/api\/([\w-]+)\s*\{/g)) {
@@ -178,8 +167,8 @@ export function apiLocations(conf = nginxConf('signerapp')) {
 
 /** The private (never public) strings of the server configuration that must never appear in an answer. */
 export function privateStrings() {
-  const dir = join(ROOT, 'website', 'signerapp-api', 'config.d');
-  const docs = [JSON.parse(read('website', 'signerapp-api', 'server-config.json'))];
+  const dir = join(ROOT, 'server', 'api', 'config.d');
+  const docs = [JSON.parse(read('server', 'api', 'server-config.json'))];
   for (const f of readdirSync(dir).filter(f => f.endsWith('.json')).sort()) docs.push(JSON.parse(readFileSync(join(dir, f), 'utf8')));
   const pub = JSON.stringify(docs.map(d => d.public ?? {}));
   const strings = new Set();
@@ -194,13 +183,13 @@ export function privateStrings() {
 
 /** The rpcUpstreams URLs (N-RPC "upstream URL never echoed"). */
 export function rpcUpstreams() {
-  const chains = JSON.parse(read('website', 'signerapp-api', 'config.d', 'chains.json'));
+  const chains = JSON.parse(read('server', 'api', 'config.d', 'chains.json'));
   return Object.values(chains.private?.rpcUpstreams ?? {}).flat().filter(s => typeof s === 'string');
 }
 
 /** Relay vector files (test/fixtures/relay-vectors), by file name. */
 export function vectors() {
-  const dir = join(ROOT, 'signerapp', 'test', 'fixtures', 'relay-vectors');
+  const dir = join(ROOT, 'test', 'fixtures', 'relay-vectors');
   const out = {};
   for (const f of readdirSync(dir).filter(f => f.endsWith('.json')).sort()) out[f] = JSON.parse(readFileSync(join(dir, f), 'utf8'));
   return out;
@@ -219,9 +208,9 @@ export function rawTx(error) {
 export function selfCheck() {
   const rows = [];
   const add = (ok, what, detail = '') => rows.push([Boolean(ok), what, detail]);
-  for (const image of Object.keys(CONFS)) {
-    const name = CONFS[image].join('/');
-    const conf = nginxConf(image);
+  {
+    const name = CONF.join('/');
+    const conf = nginxConf();
     // The main server block runs from its server_name to the end of the file (it is the last block).
     const at = conf.indexOf('server_name _;');
     const server = at < 0 ? '' : conf.slice(at);
@@ -229,23 +218,9 @@ export function selfCheck() {
     add(site['content-security-policy'] === SITE_CSP, `${name}: server-level CSP is the website's one the smoke expects (frame-ancestors 'self', HEAD)`);
     add(site['permissions-policy'] === SITE_PP, `${name}: server-level Permissions-Policy denies publickey-credentials (§4.3)`);
     add(site['x-frame-options'] === 'SAMEORIGIN', `${name}: server-level X-Frame-Options SAMEORIGIN`);
-    add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read(...CONFS[image])), `${name} never sets the test switch (I13)`);
+    add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read(...CONF)), `${name} never sets the test switch (I13)`);
     const locs = apiLocations(conf);
-    if (image === 'website') {
-      // empower-x.io: no app, no relay; the old addresses redirect to the new domain.
-      add(locs.length === 0 && !conf.includes('fastcgi_pass 127.0.0.1:9001'), `${name}: no /signerapp/api/ route and no signerapp pool`, locs.map(l => l.name).join(' '));
-      add(!conf.includes(APP_CSP) && !conf.includes('publickey-credentials-create=(self)'), `${name}: no app CSP, no page allowed WebAuthn`);
-      add(/location \^~ \/signerapp\/api\/ \{\s*default_type application\/json;\s*return 404 '\{"error":"not found"\}\\n';\s*\}/.test(conf), `${name}: /signerapp/api/* is a JSON 404`);
-      for (const head of ['location = /signerapp/app {', 'location ^~ /signerapp/app/ {']) {
-        add((block(conf, head) ?? '').trim() === `return 301 ${NEW_HOME};`, `${name}: ${head} return 301 ${NEW_HOME}; }`);
-      }
-      const re = /location ~ (\S+) \{\s*return 301 (\S+);\s*\}/.exec(conf);
-      const old = re && new RegExp(re[1]);
-      add(re?.[2] === NEW_HOME && ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp.html'].every(p => old.test(p)),
-        `${name}: the old information page, in every language, redirects to ${NEW_HOME}`);
-      continue;
-    }
-    // The signerapp image: the app at / (and every built file under it), with its own headers.
+    // The app at / (and every built file under it), with its own headers.
     for (const head of ['location = / {', 'location / {']) {
       const app = addHeaders(block(server, head) ?? '');
       add(app['content-security-policy'] === APP_CSP, `${name}: ${head} app CSP equals §4.3 (frame-ancestors 'none')`, app['content-security-policy']);
@@ -265,7 +240,7 @@ export function selfCheck() {
     }
   }
   for (const r of ROUTES) {
-    const file = r.name === 'gas-request' ? ['website', 'contact', 'gas-request.php'] : ['website', 'signerapp-api', `${r.name}.php`];
+    const file = r.name === 'gas-request' ? ['server', 'contact', 'gas-request.php'] : ['server', 'api', `${r.name}.php`];
     const src = read(...file);
     const method = r.name === 'gas-request'
       ? src.includes(`!== '${r.method}'`) && src.includes(`'Allow: ${r.method}'`) && /gas_same_origin\(\$_SERVER\)/.test(src)
@@ -274,12 +249,12 @@ export function selfCheck() {
   }
   for (const l of Object.values(PHP_LIMITS)) add(read(...l.file.split('/')).includes(l.call), `${l.file}: ${l.call}`);
   for (const f of ['publish.php', 'mydid.php', 'publish-uploader.php']) {
-    const src = read('website', 'signerapp-api', f);
+    const src = read('server', 'api', f);
     const msg = f === 'publish.php' ? PUBLISH_OFF : f === 'mydid.php' ? MYDID_OFF : UPLOADER_OFF;
     add(src.includes(`json_error(501, '${msg}')`), `${f}: 501 "${msg}" while its feature is off`);
   }
-  add(read('website', 'contact', 'gas-request.php').includes(`'error' => '${GAS_OFF}'`), `gas-request.php: 503 "${GAS_OFF}"`);
-  const rpc = read('website', 'signerapp-api', 'rpc.php');
+  add(read('server', 'contact', 'gas-request.php').includes(`'error' => '${GAS_OFF}'`), `gas-request.php: 503 "${GAS_OFF}"`);
+  const rpc = read('server', 'api', 'rpc.php');
   add(/const RPC_MAX_BATCH = 20;/.test(rpc) && /const RPC_MAX_LOG_SPAN = 50000;/.test(rpc), 'rpc.php: batch <= 20, eth_getLogs span <= 50 000 (§4.2)');
   for (const e of ['contract or function not allowed', 'the transaction is for another chain', 'contract creation is not allowed', 'only type-2 (EIP-1559) transactions are accepted']) {
     let ok = true;

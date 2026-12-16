@@ -22,7 +22,7 @@ import { signerFromPemSync } from '../src/services/signer.js';
 import { credentialSetLocation, locationFromDid } from '../src/services/credentialSet.js';
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
-const LIB_JWS = new URL('../../website/signerapp-api/lib-jws.php', import.meta.url).pathname;
+const LIB_JWS = new URL('../server/api/lib-jws.php', import.meta.url).pathname;
 const HOST = 'zertifier.com';
 const hasPhp = (() => {
   try {
@@ -214,33 +214,27 @@ test('dev mirror: 501 (no uploader key in dev), 405 for GET; /config says featur
   }
 });
 
-test('deployment: the website stack and image carry no UPLOADER_API_KEY (the SignerApp left empower-x.io), no contact script reads it; nginx waits longer than the uploader request', () => {
-  // empower-x-web: the key is not passed to its container, and its one pool (the contact form,
-  // clear_env = no) has no script that could read it.
-  const site = read('../../website/Dockerfile');
-  assert.doesNotMatch(site, /UPLOADER_API_KEY|'\[signerapp\]'/);
-  assert.doesNotMatch(read('../../docker-compose.yml'), /^ {6}UPLOADER_API_KEY:/m, 'docker-compose.yml passes no uploader key');
-  for (const f of fs.readdirSync(new URL('../../website/contact/', import.meta.url)).filter(n => n.endsWith('.php'))) {
-    assert.doesNotMatch(read(`../../website/contact/${f}`), /UPLOADER_API_KEY/, `contact/${f}`);
+test('deployment: no contact script reads UPLOADER_API_KEY, the example names it without a value; nginx waits longer than the uploader request', () => {
+  for (const f of fs.readdirSync(new URL('../server/contact/', import.meta.url)).filter(n => n.endsWith('.php'))) {
+    assert.doesNotMatch(read(`../server/contact/${f}`), /UPLOADER_API_KEY/, `contact/${f}`);
   }
-  // The example names it once, empty, in the signerapp stack's section.
-  const env = read('../../.env.example');
+  // The example names it once, empty.
+  const env = read('../.env.example');
   assert.match(env, /^UPLOADER_API_KEY=$/m, 'no value in the example');
-  assert.ok(env.indexOf('UPLOADER_API_KEY=') > env.indexOf('==== SignerApp stack "signerapp"'), '.env.example: a variable of the signerapp stack');
-  const curl = Number(/const UPLOADER_TIMEOUT = (\d+);/.exec(read('../../website/signerapp-api/lib-uploader.php'))[1]);
+  assert.equal(env.match(/^#? ?UPLOADER_API_KEY=/gm)?.length, 1, 'named once');
+  const curl = Number(/const UPLOADER_TIMEOUT = (\d+);/.exec(read('../server/api/lib-uploader.php'))[1]);
   const nginx = read('../deploy/nginx.conf');
   const loc = /location = \/signerapp\/api\/publish-uploader \{([^}]*)\}/.exec(nginx)?.[1];
-  assert.ok(loc, 'signerapp/deploy/nginx.conf routes /signerapp/api/publish-uploader');
+  assert.ok(loc, 'deploy/nginx.conf routes /signerapp/api/publish-uploader');
   const nginxWait = Number(/fastcgi_read_timeout (\d+)s;/.exec(loc)[1]);
   assert.ok(curl < nginxWait, `uploader ${curl}s < nginx ${nginxWait}s`);
-  assert.doesNotMatch(read('../../website/deploy/nginx.conf'), /publish-uploader/);
-  const php = read('../../website/signerapp-api/publish-uploader.php');
+  const php = read('../server/api/publish-uploader.php');
   assert.ok(php.indexOf("rate_limit('publish-uploader', 5, 600, 30);") > php.indexOf('uploader_enabled($config)'));
   assert.match(php, /take_slot\(.*'\/publish-uploader-host-'.*UPLOADER_HOST_UPLOADS_PER_HOUR, 3600\)/);
-  assert.match(read('../../website/signerapp-api/lib-uploader.php'), /const UPLOADER_HOST_UPLOADS_PER_HOUR = 10;/);
+  assert.match(read('../server/api/lib-uploader.php'), /const UPLOADER_HOST_UPLOADS_PER_HOUR = 10;/);
   // The key never reaches a log line or an answer: only uploader_api_key() reads it.
   for (const f of ['publish-uploader.php', 'lib-uploader.php', 'config.php']) {
-    const src = read(`../../website/signerapp-api/${f}`);
+    const src = read(`../server/api/${f}`);
     assert.doesNotMatch(src, /error_log\([^;]*\$key/, `${f}: no key in a log line`);
     assert.doesNotMatch(src, /getenv\('UPLOADER_API_KEY'\)/, `${f}: read through uploader_api_key() (local_only) only`);
   }
@@ -253,10 +247,10 @@ test('deployment (SignerApp stack): only the signerapp pool gets UPLOADER_API_KE
   const signerapp = docker.slice(at, docker.indexOf('\n    > ', at));
   assert.match(signerapp, /'clear_env = yes'/);
   assert.match(signerapp, /'env\[UPLOADER_API_KEY\] = \$UPLOADER_API_KEY'/);
-  // Unlike the website image's contact pool, this one inherits nothing: it gets the mail settings alone.
+  // The gas-request pool inherits nothing: it gets the mail settings alone.
   assert.match(www, /'clear_env = yes'/);
   assert.doesNotMatch(www, /UPLOADER_API_KEY/);
-  const compose = read('../../docker-compose.signerapp.yml');
+  const compose = read('../docker-compose.yml');
   assert.match(compose, /^ {6}UPLOADER_API_KEY: \$\{UPLOADER_API_KEY:-\}$/m, 'optional, empty by default');
   assert.doesNotMatch(compose, /Only the SignerApp's PHP(-FPM)? pool receives|9001 only\)/);
 });
@@ -280,7 +274,7 @@ test('the Credentials view asks after signing and after compliance, and keeps a 
 });
 
 test('config.d/uploader.json names the stack that really gives the relay UPLOADER_API_KEY (signerapp, not empower-x-web)', () => {
-  const comment = JSON.parse(read('../../website/signerapp-api/config.d/uploader.json'))._comment;
+  const comment = JSON.parse(read('../server/api/config.d/uploader.json'))._comment;
   assert.match(comment, /Stacks -> signerapp -> Environment variables/);
   assert.doesNotMatch(comment, /empower-x-web/);
 });

@@ -33,7 +33,7 @@
  * Time: all upstream attempts together stay within RPC_TOTAL_BUDGET seconds
  * (name lookups included), well below nginx's 30 s fastcgi_read_timeout.
  *
- * Contracts: website/signerapp-api/rpc-allowlist.json (F6, generated from the
+ * Contracts: server/api/rpc-allowlist.json (F6, generated from the
  * ABIs by contracts/script/gen-allowlist.mjs): {"<chainId>": {"<address>":
  * {"name", "read": [selectors], "write": [selectors]}}, "byConfigKey":
  * {"<contracts key>": {"name", "read", "write"}}, "erc20Read", "erc20Write",

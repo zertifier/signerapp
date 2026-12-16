@@ -3,7 +3,7 @@
 // the deployed addresses and writes contracts/deployments/safe-h5-<chainId>.json, ready to import
 // in the Safe's Transaction Builder. Nothing is signed or sent here. Owner: F6.
 //
-//   cd signerapp/contracts
+//   cd contracts
 //   SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:<authority domain>:.well-known:danube:<org>:<sub> node script/safe/fill-safe-batch.mjs [chainId=100]
 //
 // Addresses come from deployments/<chainId>.json (written by script/Deploy.s.sol); the REGENAG-X

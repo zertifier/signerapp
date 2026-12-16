@@ -1,7 +1,7 @@
 <?php
 /**
  * The upstream request of compliance.php, kept apart so test/php/compliance_test.php can
- * check it without a network (dev twin: complianceRequest() in signerapp/dev/signerapp-api.mjs).
+ * check it without a network (dev twin: complianceRequest() in dev/signerapp-api.mjs).
  *
  * endpoints.json "clearingHouses" holds two kinds (field "kind"):
  *   dispatcher  a Gaia-X Danube v3 Compliance Dispatcher (gx-compliance-dispatcher):
@@ -21,8 +21,8 @@ declare(strict_types=1);
 /**
  * curl's limit for one submission, in seconds. The chain must stay in this order (each one gives
  * up before the next): curl 80 s < nginx fastcgi_read_timeout 85 s (location = /signerapp/api/compliance)
- * < php-fpm request_terminate_timeout 90 s (signerapp pool, signerapp/Dockerfile) < the page's 95 s
- * (COMPLIANCE_TIMEOUT_MS in signerapp/src/services/api.js). test/php/compliance_test.php checks it.
+ * < php-fpm request_terminate_timeout 90 s (signerapp pool, Dockerfile) < the page's 95 s
+ * (COMPLIANCE_TIMEOUT_MS in src/services/api.js). test/php/compliance_test.php checks it.
  */
 const COMPLIANCE_TIMEOUT = 80;
 

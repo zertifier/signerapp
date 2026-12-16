@@ -1,9 +1,9 @@
 // F7: agreements pinning (D17 of docs/RESTORE-SPEC.md).
 //
-// Needs the full repository: the published docx is read from ../website/content/agreements/ and
-// Josep's REGENAG-X text from `git show b4290ec`. In a checkout that holds only signerapp/ (the
-// Docker `signer` stage, §0.3) the tests that need the docx are skipped with a diagnostic, and
-// without git/b4290ec the REGENAG-X verbatim checks are reported as skipped, not passed.
+// The published docx is read from agreements/ and Josep's REGENAG-X text from `git show 186fe93`
+// (b4290ec in the EMPOWER-X website repository). Without the docx (the Docker `signer` stage copies
+// no agreements/, §0.3) the tests that need it are skipped with a diagnostic, and without git or
+// that commit (a shallow clone) the REGENAG-X verbatim checks are reported as skipped, not passed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ const HAVE_DOCX = fs.existsSync(DEFAULT_DOCX);
 const NO_DOCX = !HAVE_DOCX && `needs the full repo: ${path.relative(path.join(HERE, '..'), DEFAULT_DOCX)} is missing`;
 const docxBytes = HAVE_DOCX ? fs.readFileSync(DEFAULT_DOCX) : Buffer.alloc(0);
 const GIT_REGENAG = regenagTermsFromGit();
-const NO_GIT = GIT_REGENAG === null && 'git or commit b4290ec unavailable: REGENAG-X verbatim check skipped';
+const NO_GIT = GIT_REGENAG === null && 'git or commit 186fe93 unavailable: REGENAG-X verbatim check skipped';
 const pinnedText = fs.readFileSync(DEFAULT_OUT, 'utf8');
 const pinned = JSON.parse(pinnedText);
 

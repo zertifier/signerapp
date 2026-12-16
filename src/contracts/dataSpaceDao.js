@@ -1,4 +1,4 @@
-// Binding of DataSpaceDao (§5.3, D14; signerapp/contracts/src/DataSpaceDao.sol). Owner: F6.
+// Binding of DataSpaceDao (§5.3, D14; contracts/src/DataSpaceDao.sol). Owner: F6.
 // Proposals, votes and executions are rebuilt from events into his proposal shape from b4
 // (id, title, creator, options, votes {address → option}, createdAt, endTime, duration).
 // Kinds: Poll (his), Admission (decides a request of a Dao-mode space), Removal (removes a member of

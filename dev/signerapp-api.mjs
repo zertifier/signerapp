@@ -1,10 +1,10 @@
 // The SignerApp backend for `npm run dev`: the same endpoints, checks and limits as
-// website/signerapp-api/*.php, so the app behaves the same in dev and in production.
+// server/api/*.php, so the app behaves the same in dev and in production.
 //
 //   GET  /signerapp/api/notary?notary=<id>&type=<type>&value=<number>&vcId=<url>&subjectId=<url>
 //   GET  /signerapp/api/resolve?url=<https url ending in .json, .jwt or .pem>
 //   POST /signerapp/api/compliance?ch=<id>&vcid=<https url>   body: a VP-JWT (application/vp+jwt)
-//   GET  /agreements/<name>.docx   website/content/agreements/<name>.docx, as nginx serves it (F7)
+//   GET  /agreements/<name>.docx   agreements/<name>.docx (F7)
 //
 // This file is the router. The endpoints added by the restore (docs/RESTORE-SPEC.md §4.2, §4.7)
 // live in dev/api/<name>.mjs, one owner each, and get a context with the helpers below:
@@ -42,9 +42,10 @@ export const DEV_ROUTES = {
 };
 
 // The data-space agreements the app fetches same-origin from /agreements/<name>.docx (F7, I5):
-// in production nginx serves website/content/agreements/; in dev this router does, one file
+// empower-x.io serves them (a copy is in agreements/; the image does not serve it yet: docs/DEPLOY.md,
+// "Files from the EMPOWER-X website"); in dev this router does, one file
 // directly in that folder, nothing else (no other extension, no sub-path, no traversal).
-export const AGREEMENTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../website/content/agreements');
+export const AGREEMENTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../agreements');
 export const AGREEMENTS_PREFIX = '/agreements/';
 const AGREEMENT_NAME = /^[A-Za-z0-9._-]+\.docx$/;
 const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -68,8 +69,8 @@ function serveAgreement(req, res, rawPath, dir = AGREEMENTS_DIR) {
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
 
-// website/signerapp-api: server-config.json + config.d/*.json, merged as lib-config.php does.
-export const SERVER_CONFIG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../website/signerapp-api');
+// server/api: server-config.json + config.d/*.json, merged as lib-config.php does.
+export const SERVER_CONFIG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../server/api');
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // As config_merge() in lib-config.php: an empty object or list never replaces an object.
@@ -329,7 +330,7 @@ export function clientKey(ip) {
 }
 
 // nginx's limit_conn: at most this many /signerapp/api/* requests in flight per visitor;
-// another one gets 429 with Retry-After: 1 (signerapp/deploy/nginx.conf).
+// another one gets 429 with Retry-After: 1 (deploy/nginx.conf).
 export const MAX_IN_FLIGHT = 2;
 
 /** At most `max` requests per `windowMs` per client and bucket (in memory: dev only). */
@@ -387,7 +388,7 @@ function readBody(req, limit) {
   });
 }
 
-// ---- compliance (website/signerapp-api/lib-compliance.php) ----------------------------------------
+// ---- compliance (server/api/lib-compliance.php) ----------------------------------------
 
 /**
  * Wait for one submission (COMPLIANCE_TIMEOUT in lib-compliance.php): a Danube v3 Compliance

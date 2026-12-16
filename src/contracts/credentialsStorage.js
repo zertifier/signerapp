@@ -1,5 +1,5 @@
 // Binding of Josep's CredentialsStorage (deployed at 0x0289b43Ca55247BE0DB4205F0dF20EE628357617 on
-// Gnosis mainnet, chain 100; source in signerapp/contracts/src/CredentialsStorage.sol). Owner: F6.
+// Gnosis mainnet, chain 100; source in contracts/src/CredentialsStorage.sol). Owner: F6.
 // Records are exactly his (owner's decision 2026-12-14, "exactly his original", D7/D9 of
 // docs/RESTORE-SPEC.md): setKey(keyData, "AES-256-GCM", "secp384r1"|"secp256r1") where keyData is
 // his "iv.tag.ciphertext" (src/vault/chainKey.js encryptRecord of the PKCS#8 PEM), and

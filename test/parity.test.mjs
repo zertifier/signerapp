@@ -3,7 +3,7 @@
 // view's source, or in the sub-component folder its package restores into.
 //
 // Owner: INT-A (list, wave 0) and INT-B (wave 3). W2 packages make their rows pass and never edit
-// the list: a label that must change goes to signerapp/.cr/<pkg>.md.
+// the list: a label that must change goes to .cr/<pkg>.md.
 //
 // Rows of a package still in PENDING_PACKAGES run as `todo`: they are reported (✔ or ✖ # TODO) but
 // do not fail the run. INT-B emptied PENDING_PACKAGES in wave 3: every row is strict now (a view

@@ -1,6 +1,6 @@
 <?php
 /**
- * F3c: POST /signerapp/api/publish-uploader (website/signerapp-api/publish-uploader.php and
+ * F3c: POST /signerapp/api/publish-uploader (server/api/publish-uploader.php and
  * lib-uploader.php, docs/RESTORE-SPEC.md §4.4b): publishing a set on zertifier.com through
  * Zertifier's uploader.
  *

@@ -5,7 +5,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 
-/// @notice The two calls the registry makes into the DAO token (§5.3 of signerapp/docs/RESTORE-SPEC.md).
+/// @notice The two calls the registry makes into the DAO token (§5.3 of docs/RESTORE-SPEC.md).
 interface IDataSpaceDaoMembership {
     function mintOnAdmission(address to) external;
     function burnAllOnRemoval(address from) external;

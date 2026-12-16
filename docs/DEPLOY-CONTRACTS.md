@@ -4,7 +4,7 @@ Human steps of `docs/RESTORE-SPEC.md` §10.1. Nothing here is done from the brow
 "Deploy" buttons only show these steps. Gates: G-CONTRACTS, G-CONFIG, G-LEGACY
 (`docs/SECURITY-GATES.md`).
 
-All `forge`, `cast` and `node script/...` commands run from `signerapp/contracts/` unless stated.
+All `forge`, `cast` and `node script/...` commands run from `contracts/` unless stated.
 Foundry ≥ 1.0 (`foundryup`, H0). Sources: `contracts/src/`, script: `contracts/script/Deploy.s.sol`.
 
 ## 1. What gets deployed
@@ -193,7 +193,7 @@ The app reads every contract address from `GET /signerapp/api/config` (`chains.1
 `chains.100.deployBlock`); there is nothing to paste in the app. Use checksummed addresses
 (`cast to-check-sum-address <addr>`): the app refuses a wrong checksum.
 
-**Option A, in the repo (preferred):** edit `website/signerapp-api/config.d/chains.json`:
+**Option A, in the repo (preferred):** edit `server/api/config.d/chains.json`:
 
 ```json
 "deployBlock": <n>,
@@ -207,10 +207,10 @@ The app reads every contract address from `GET /signerapp/api/config` (`chains.1
 }
 ```
 
-then, from `signerapp/`:
+then, from the repository root:
 
 ```sh
-npm run contracts:gen      # rewrites website/signerapp-api/rpc-allowlist.json and src/generated/selectors.json
+npm run contracts:gen      # rewrites server/api/rpc-allowlist.json and src/generated/selectors.json
 npm run contracts:check    # "up to date"
 node --test test/f6-bindings.test.mjs
 ```

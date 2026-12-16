@@ -1,0 +1,19 @@
+# What the image build must not get: the Dockerfile copies the app sources into the build stage
+# with `COPY . ./` and the relay, deploy/nginx.conf and policies/ into the final image.
+.git
+.gitignore
+.dockerignore
+.cr
+**/.DS_Store
+**/*.log
+**/.env*
+node_modules
+dist
+dist-ssr
+docs
+agreements
+test
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/lib

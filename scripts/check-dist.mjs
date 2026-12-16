@@ -17,7 +17,7 @@
 //   STORAGE_KEYS           localStorage names of removed features, banned as string literals only:
 //                          the /^…/ patterns that delete them (removeLegacyStorage) stay allowed
 //   dynamic bans           every URL origin and e-mail address in the server configuration
-//                          (website/signerapp-api/server-config.json and config.d/*.json, public and
+//                          (server/api/server-config.json and config.d/*.json, public and
 //                          private parts): those hosts are reached through the relay only (I7).
 //                          Each origin's host name is banned on its own too (as a bare name, so
 //                          wss://host, //host and 'https://' + 'host' are caught), unless it is a
@@ -36,7 +36,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_SERVER_CONFIG_DIR = path.resolve(HERE, '../../website/signerapp-api');
+export const DEFAULT_SERVER_CONFIG_DIR = path.resolve(HERE, '../server/api');
 export const DEFAULT_ENDPOINTS_FILE = path.resolve(HERE, '../endpoints.json');
 
 // Strings that only appear if a removed, unsafe feature or a false claim came back.

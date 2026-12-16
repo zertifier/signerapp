@@ -1,4 +1,4 @@
-// Dev mirror of website/signerapp-api/publish.php (docs/RESTORE-SPEC.md §4.2, §4.4, §4.7). Owner: F3c.
+// Dev mirror of server/api/publish.php (docs/RESTORE-SPEC.md §4.2, §4.4, §4.7). Owner: F3c.
 // The router (dev/signerapp-api.mjs) has already checked the method (METHOD, before the origin, as
 // PHP does), refused other origins and holds the in-flight limit.
 //

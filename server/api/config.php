@@ -11,7 +11,7 @@
  * load (a refused override key, a malformed file) is a 500.
  *
  * Caching (§4.2): the 200 answer sends `Cache-Control: max-age=60` itself; nginx
- * then adds none for this route (map $empx_cache in signerapp/deploy/nginx.conf).
+ * then adds none for this route (map $empx_cache in deploy/nginx.conf).
  * Errors send no Cache-Control, and nginx adds no-store as for every API route.
  */
 
@@ -40,7 +40,7 @@ exit;
  * six feature flags always present as booleans, gasRequest.mailto a string or
  * null, and every object-valued field an object in JSON even when empty
  * (json_decode(..., true) turns {} into [], which would go out as []).
- * signerapp/dev/api/config.mjs does the same. publish.sftp is true only when
+ * dev/api/config.mjs does the same. publish.sftp is true only when
  * this PHP can also do it (publish_sftp_supported(), as publish.php checks), so
  * the app never offers an SFTP upload that would fail with 400. features.uploader is
  * $uploaderReady (uploader_enabled(): the flag, AND UPLOADER_API_KEY in this pool, AND the

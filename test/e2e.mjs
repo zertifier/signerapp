@@ -1,7 +1,7 @@
 // End-to-end check of the signing flow against a running SignerApp site (the harness in
-// test/harness/ with HARNESS_IMAGE=signerapp, or the real image). Skipped unless BASE_URL is set:
+// test/harness/, or the real image). Skipped unless BASE_URL is set:
 //
-//   HARNESS_IMAGE=signerapp npm run harness -- start
+//   npm run harness -- start
 //   BASE_URL=http://127.0.0.1:28480 node --test test/e2e.mjs
 //
 // It uses the app's own modules, with fetch() pointed at BASE_URL (any other URL is refused, so

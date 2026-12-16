@@ -4,13 +4,13 @@ The release gates of `docs/RESTORE-SPEC.md` §10.2, each with the command or hum
 it and its status. Human steps H0–H17 are in §10.1; contract deployment (H4, H5) is in
 `docs/DEPLOY-CONTRACTS.md`.
 
-Commands run from `signerapp/` unless they say otherwise. Shorthands (§7.0):
+Commands run from the repository root. Shorthands (§7.0):
 
 - `GATE` = `npm test && npm run lint && npm run build`
 - `UI` = `npm run test:ui`
-- `PHPL` = from the repo root, `for f in website/signerapp-api/*.php website/contact/*.php; do php -l "$f" || exit 1; done`
+- `PHPL` = `for f in server/api/*.php server/contact/*.php; do php -l "$f" || exit 1; done`
 - `PHPT` = `npm run test:php` (`php test/php/run.php`)
-- `HARN` = `HARNESS_IMAGE=signerapp npm run harness -- start && HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 npm run test:smoke; HARNESS_IMAGE=signerapp npm run harness -- stop`
+- `HARN` = `npm run harness -- start && BASE_URL=http://127.0.0.1:28480 npm run test:smoke; npm run harness -- stop`
   (the SignerApp's own image, the only one that serves the app and its relay since 2026-12-16; the
   harness's default mode is the website image, which only redirects `/signerapp*` to
   https://signerapp.zertifier.com/)
@@ -35,13 +35,13 @@ result given), **needs CI** (an automated check that still has to run on CI for 
 | `HARN` with anvil: `HARNESS_ANVIL=1 npm run harness -- start && HARNESS_ANVIL=1 BASE_URL=http://127.0.0.1:28480 npm run test:smoke; npm run harness -- stop` (the variable must reach the smoke command too: `test/smoke.mjs` reads its own environment) | 196 pass, 0 fail (accepted `eth_chainId` through anvil and "getLogs before deployBlock" → 400 included; `DeployLocal` now writes the block of its first transaction, `block.number + 1`, as deployBlock). Only the publish PHP limit is skipped while publish is off; `test/php/publish_test.php` covers it (N-U10) |
 | HEAD e2e (`test/e2e.mjs`) | 1/1 pass, live: one real deltaDAO notary request through the harness relay (4 requests in all), notary credential valid until 2027-03-14. (In the second run the notary failed upstream and the flow used `E2E_NOTARY_JWT`; this run did not need it.) |
 | Chain e2e (`test/e2e-chain.mjs`, `HARNESS_ANVIL=1`) | 13/13 pass (steps 1–12 and "only /signerapp/api/* and /agreements/*"; actors paced under the rpc limit, §2.3; a run takes about 5-9 minutes, most of it waiting under that limit; 5 min 8 s in the third run, repeated after the `DeployLocal` deployBlock change: 13/13 again) |
-| `docker build -f website/Dockerfile -t empowerx-website .` | builds; check-dist ran inside the signer stage; `nginx -t` inside the image passes; image removed afterwards (`docker rmi`) |
+| `docker build -f website/Dockerfile -t empowerx-website .` (in the EMPOWER-X website repository, whose image carried the app until 2026-12-16) | builds; check-dist ran inside the signer stage; `nginx -t` inside the image passes; image removed afterwards (`docker rmi`) |
 
 Tooling on this machine: Foundry 1.10.1 (`$HOME/.foundry/bin`), PHP, Homebrew nginx and php-fpm,
 Docker. **slither is not installed** (H0).
 
 The table records the 2026-12-14 run, when the website image still served the app at
-`/signerapp/app/`. Since 2026-12-16 the app is served only by `signerapp/Dockerfile`, at the root of
+`/signerapp/app/`. Since 2026-12-16 the app is served only by `Dockerfile`, at the root of
 https://signerapp.zertifier.com; the commands below are the current ones.
 
 A gate passes only when every line in it is done. A release needs all of them, or a written decision
@@ -57,7 +57,7 @@ to ship with that feature switched off (G-PUBLISH, G-MAIL).
 3. `PHPL` and `PHPT`.
 4. `FORGE` (see G-CONTRACTS).
 5. `HARN` (nginx + php-fpm stand-in of the image, smoke test).
-6. Chain e2e: `HARNESS_IMAGE=signerapp HARNESS_ANVIL=1 npm run harness -- start && BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs; HARNESS_IMAGE=signerapp npm run harness -- stop`
+6. Chain e2e: `HARNESS_ANVIL=1 npm run harness -- start && BASE_URL=http://127.0.0.1:28480 node --test test/e2e-chain.mjs; npm run harness -- stop`
    (anvil with chain id 100, contracts from `contracts/script/DeployLocal.s.sol`).
 7. HEAD e2e: `BASE_URL=http://127.0.0.1:28480 node --test test/e2e.mjs` (one real request to the
    deltaDAO notary through the relay, unless `E2E_NOTARY_JWT=<file>` reuses a saved answer).
@@ -74,14 +74,14 @@ to ship with that feature switched off (G-PUBLISH, G-MAIL).
   `"eth_sign"`, `signMessage(`, `BrowserProvider`, `JsonRpcProvider`, `getDefaultProvider`,
   `Math.random`, `keccak256(sig`, `signerapp_vault_`;
 - dynamic bans: every URL origin and e-mail address found in
-  `website/signerapp-api/server-config.json` and `config.d/*.json` (public and private parts);
+  `server/api/server-config.json` and `config.d/*.json` (public and private parts);
 - a missing `REQUIRED_IN_BUNDLE` string (`/signerapp/api/rpc`, `/signerapp/api/config`, the
   EMPOWER-X agreement sha256): always checked since wave 3 (only the checker's own fixture tests
   turn it off).
 
 `node --test test/check-dist.test.mjs` proves on fixture `dist/` folders that each list fires.
 In Docker the signer stage copies `server-config.json` and `config.d/` before `npm run build`, so the
-image applies the same dynamic bans (`signerapp/Dockerfile`).
+image applies the same dynamic bans (`Dockerfile`).
 
 **Status:** verified now: `test/check-dist.test.mjs`, `npm run build` and the build inside the
 Docker image all pass with the required strings checked.
@@ -89,18 +89,18 @@ Docker image all pass with the required strings checked.
 ## G-CSP — CSP and Permissions-Policy exactly as §4.3
 
 **Check:**
-1. Static: `node --test test/contract.test.mjs` parses `signerapp/deploy/nginx.conf` and
-   `signerapp/Dockerfile`: app CSP (on `/` and every built file) unchanged except
+1. Static: `node --test test/contract.test.mjs` parses `deploy/nginx.conf` and
+   `Dockerfile`: app CSP (on `/` and every built file) unchanged except
    `frame-ancestors 'none'` (+ `X-Frame-Options DENY` and `Cross-Origin-Opener-Policy: same-origin`,
    so a page that opens the app keeps no handle to it), app Permissions-Policy with
    `publickey-credentials-create=(self), publickey-credentials-get=(self)`, every other answer's
    Permissions-Policy denies both, one exact `location =` per relay route, pools and scripts, no
-   `SIGNERAPP_TEST_PRIVATE_UPSTREAMS` in the Dockerfile or nginx.conf (I13); and that
-   `website/deploy/nginx.conf` (empower-x.io) serves no app page and no relay route.
+   `SIGNERAPP_TEST_PRIVATE_UPSTREAMS` in the Dockerfile or nginx.conf (I13). (That empower-x.io
+   serves no app page and no relay route is checked in the EMPOWER-X website repository.)
 2. Served headers: `HARN` (smoke compares the app CSP string exactly and checks the app's
    `Cross-Origin-Opener-Policy: same-origin`).
-3. Image: `docker build -f signerapp/Dockerfile -t empowerx-signerapp .` from the repo root, run it, and run
-   `SMOKE_IMAGE=signerapp BASE_URL=<that container or https://signerapp.zertifier.com> npm run test:smoke` (H15).
+3. Image: `docker build -t signerapp .`, run it, and run
+   `BASE_URL=<that container or https://signerapp.zertifier.com> npm run test:smoke` (H15).
 4. **Human step H11:** DevTools console shows no CSP violation on any view.
 
 **Status:** 1 and 2 verified now (`HARN`, exact CSP and Permissions-Policy). 3: the image builds
@@ -113,7 +113,7 @@ human H-step (H11).
 - `node --test test/f4-keyvault.test.mjs` (N-K6: `device` mode refused unless the page origin equals
   `/config` `dedicatedOrigin`).
 - `dedicatedOrigin` is `null` and `features.deviceVault` is `false` in
-  `website/signerapp-api/server-config.json` and `config.d/chains.json`.
+  `server/api/server-config.json` and `config.d/chains.json`.
 - G-CSP item 1 (`frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin` on the app so a
   website page cannot script it through `window.open()`, WebAuthn denied on website pages).
 
@@ -132,7 +132,7 @@ yet, so `dedicatedOrigin` stays `null` (an owner decision).
    leaves `script/` and `test/` out).
 3. `cd contracts && slither .` with no high or medium finding. slither is not installed on this machine (H0).
 4. `npm run contracts:check` (generated ABIs, `src/generated/selectors.json` and
-   `website/signerapp-api/rpc-allowlist.json` match the sources).
+   `server/api/rpc-allowlist.json` match the sources).
 
 **Human step H0:** install slither on CI or the build machine. **H4:** deploy from a hardware wallet
 and verify the sources on the explorer (`docs/DEPLOY-CONTRACTS.md`). **H3:** check whether Josep's
@@ -175,7 +175,7 @@ deploy block go into `config.d/chains.json` (then `npm run contracts:gen`) or th
 `features.publish` is `false` in `config.d/publish.json`; `/signerapp/api/publish` then answers 501 and
 the app offers only the ZIP download.
 
-**Human step H9:** security review of `website/signerapp-api/publish.php` and `lib-jws.php`; a run
+**Human step H9:** security review of `server/api/publish.php` and `lib-jws.php`; a run
 against a staging FTPS server; then set `features.publish=true` (Portainer override or `publish.json`).
 Before that:
 1. The production image's CA store (`openssl_get_cert_locations()['default_cert_file']` in the signer

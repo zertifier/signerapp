@@ -4,16 +4,16 @@
 //   node scripts/pin-agreements.mjs --check    exit 1 if the committed file differs from a fresh run
 //   options: --docx <path>  --out <path>  --expect <sha256 of the docx>
 //
-// EMPOWER-X: the published Participation Agreement (website/content/agreements/*.docx, served at
-// /agreements/ by the website build on empower-x.io; the app's own site, signerapp.zertifier.com,
-// does not serve it yet: docs/DEPLOY.md, "Files from the EMPOWER-X website"). Its paragraphs are extracted here from
+// EMPOWER-X: the published Participation Agreement (agreements/*.docx here, a copy of the file the
+// EMPOWER-X website serves at https://empower-x.io/agreements/; the app's own site,
+// signerapp.zertifier.com, does not serve it yet: docs/DEPLOY.md, "Files from the EMPOWER-X website"). Its paragraphs are extracted here from
 // word/document.xml (ZIP read with node:zlib, no dependency) and its sha256 is the hash of the
 // docx bytes; at run time src/services/agreements.js fetches /agreements/<file>, re-hashes it and
 // refuses to sign on a mismatch. A new agreement version means: replace the docx, re-run this
 // script, commit the JSON and re-configure the space on-chain (§10.1 H12, H5).
 //
-// REGENAG-X: no published agreement yet. Josep's inline text from b4290ec
-// (src/context/AppContext.jsx, DATA_SPACES[1].terms) is kept verbatim, marked unpublished; its
+// REGENAG-X: no published agreement yet. Josep's inline text from b4290ec (commit 186fe93 in this
+// repository: src/context/AppContext.jsx, DATA_SPACES[1].terms) is kept verbatim, marked unpublished; its
 // sha256 is the SHA-256 of the exact UTF-8 text shown (`text`; `paragraphs` is `text` split on
 // "\n\n", so `paragraphs.join('\n\n') === text`). The text is read from git when the commit is
 // reachable, otherwise the committed JSON's text is kept (and re-hashed).
@@ -28,11 +28,13 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const APP_DIR = path.resolve(HERE, '..');
-export const REPO_DIR = path.resolve(APP_DIR, '..');
-export const DEFAULT_DOCX = path.join(REPO_DIR, 'website/content/agreements/Participation_Agreement_EMPOWER-X_EN.docx');
+export const REPO_DIR = APP_DIR;
+export const DEFAULT_DOCX = path.join(REPO_DIR, 'agreements/Participation_Agreement_EMPOWER-X_EN.docx');
 export const DEFAULT_OUT = path.join(APP_DIR, 'src/generated/agreements.json');
-export const B4_COMMIT = 'b4290ec';
-export const B4_CONTEXT_PATH = 'signerapp/src/context/AppContext.jsx';
+// Josep's source as received: b4290ec in the EMPOWER-X website repository, where the app lived in
+// signerapp/; 186fe93 in this repository, with the app at the root.
+export const B4_COMMIT = '186fe93';
+export const B4_CONTEXT_PATH = 'src/context/AppContext.jsx';
 export const REGENAG_NOTICE = 'Not yet backed by a published agreement';
 
 const MAX_DOCX_BYTES = 4 * 1024 * 1024;
@@ -244,7 +246,7 @@ export function regenagTermsFromSource(source) {
   return text;
 }
 
-/** The REGENAG-X text from git (b4290ec), or null when git or the commit is unavailable. */
+/** The REGENAG-X text from git (B4_COMMIT), or null when git or the commit is unavailable. */
 export function regenagTermsFromGit(repoDir = REPO_DIR) {
   try {
     const source = execFileSync('git', ['-C', repoDir, 'show', `${B4_COMMIT}:${B4_CONTEXT_PATH}`], {

@@ -84,7 +84,7 @@
     }
   ],
   "trustedComplianceIssuers": [
-    { "_comment": "Snapshot 2026-12-15 of the 'compliance' category of GET /v2/api/trusted-issuers on the Gaia-X registry (node reg-lab-v2 of website/signerapp-api/config.d/verify.json; the URL stays server-side, check-dist bans it from the bundle): the accredited GXDCH compliance engines, as did:web of host/path. A compliance credential is accepted only when its header.iss is one of these or a listed Clearing House's did. Gaia-X Lab (compliance.lab.gaia-x.eu) is staging and not in the list." },
+    { "_comment": "Snapshot 2026-12-15 of the 'compliance' category of GET /v2/api/trusted-issuers on the Gaia-X registry (node reg-lab-v2 of server/api/config.d/verify.json; the URL stays server-side, check-dist bans it from the bundle): the accredited GXDCH compliance engines, as did:web of host/path. A compliance credential is accepted only when its header.iss is one of these or a listed Clearing House's did. Gaia-X Lab (compliance.lab.gaia-x.eu) is staging and not in the list." },
     { "did": "did:web:gx-compliance.aruba.it:v1", "name": "Aruba", "version": "v1" },
     { "did": "did:web:www.delta-dao.com:compliance:v2", "name": "deltaDAO", "version": "v2" },
     { "did": "did:web:compliance.gxdch.gaiax.ovh:v1", "name": "OVHcloud", "version": "v1" },

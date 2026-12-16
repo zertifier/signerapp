@@ -1,0 +1,19 @@
+SignerApp
+Copyright 2026 Zertifier
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software, vendored under contracts/lib/ with its own
+license files, which keep applying to it:
+
+- OpenZeppelin Contracts 5.1.0 (contracts/lib/openzeppelin-contracts/)
+  Copyright (c) 2016-2024 Zeppelin Group Ltd
+  MIT License: contracts/lib/openzeppelin-contracts/LICENSE
+
+- Forge Standard Library 1.9.7 (contracts/lib/forge-std/)
+  Copyright Contributors to Forge Standard Library
+  Dual-licensed under the MIT License or the Apache License, Version 2.0:
+  contracts/lib/forge-std/LICENSE-MIT, contracts/lib/forge-std/LICENSE-APACHE
+
+The npm dependencies listed in package.json are not part of this repository; they are installed
+by npm under their own licenses.

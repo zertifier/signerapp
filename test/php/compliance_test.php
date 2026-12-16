@@ -14,7 +14,7 @@ require __DIR__ . '/helpers.php';
 $srv = (string)getenv('PHPT_SRV');
 $api = $srv . '/signerapp-api';
 $root = dirname($srv);
-$repo = dirname(__DIR__, 3);
+$repo = dirname(__DIR__, 2);
 $endpoints = json_decode((string)file_get_contents("$api/endpoints.json"), true, 64, JSON_THROW_ON_ERROR);
 const VCID = 'https://zertifier.com/.well-known/danube/zertifier/main/compliance.jwt';
 const VCID_ENC = 'https%3A%2F%2Fzertifier.com%2F.well-known%2Fdanube%2Fzertifier%2Fmain%2Fcompliance.jwt';
@@ -100,32 +100,25 @@ test('an entry that does not fit the rules is refused, never guessed at', functi
 
 test('timeouts: curl 80 s < nginx 85 s < php-fpm 90 s < the page 95 s; messages say "timed out" and name the service', function () use ($repo, $endpoints) {
     eq(80, COMPLIANCE_TIMEOUT);
-    // The SignerApp's own image is the only one that serves the relay (empower-x.io's has none).
-    foreach (['signerapp/deploy/nginx.conf' => 'signerapp/Dockerfile'] as $conf => $docker) {
+    foreach (['deploy/nginx.conf' => 'Dockerfile'] as $conf => $docker) {
         $nginx = (string)file_get_contents("$repo/$conf");
         ok(preg_match('#location = /signerapp/api/compliance \{[^}]*fastcgi_read_timeout (\d+)s;#', $nginx, $m) === 1, "$conf: nginx compliance location");
         $fpm = (string)file_get_contents("$repo/$docker");
         ok(preg_match("#'request_terminate_timeout = (\d+)s'#", $fpm, $t) === 1, "$docker: pool terminate timeout");
         eq([85, 90], [(int)$m[1], (int)$t[1]], "$conf, $docker");
     }
-    ok(!str_contains((string)file_get_contents("$repo/website/deploy/nginx.conf"), 'location = /signerapp/api/compliance'), 'the website image routes no compliance request');
-    ok(!str_contains((string)file_get_contents("$repo/website/Dockerfile"), 'request_terminate_timeout'), 'the website image has no relay pool');
-    $page = (string)file_get_contents("$repo/signerapp/src/services/api.js");
+    $page = (string)file_get_contents("$repo/src/services/api.js");
     ok(preg_match('#COMPLIANCE_TIMEOUT_MS = ([\d_]+)#', $page, $p) === 1, 'page timeout');
     $chain = [COMPLIANCE_TIMEOUT, (int)$m[1], (int)$t[1], (int)str_replace('_', '', $p[1]) / 1000];
     eq([80, 85, 90, 95], $chain);
-    // The example host proxy of empower-x.io (website/deploy/empower-x.io.proxy.conf) needs no longer
-    // compliance timeout any more: the SignerApp is not served there.
-    $proxy = (string)file_get_contents("$repo/website/deploy/empower-x.io.proxy.conf");
-    ok(!str_contains($proxy, '/signerapp/api/compliance'), 'the empower-x.io host proxy has no compliance location');
     // The SignerApp's own stack (its own domain) sits behind nginx-proxy (60 s by default): its
     // compose file documents the per-host vhost.d file, <domain>_location, that raises it.
-    $compose = (string)file_get_contents("$repo/docker-compose.signerapp.yml");
+    $compose = (string)file_get_contents("$repo/docker-compose.yml");
     ok(str_contains($compose, '/etc/nginx/vhost.d/<domain>_location'), 'vhost.d file for the domain');
     ok(preg_match('#^\#   proxy_read_timeout (\d+)s;$#m', $compose, $vr) === 1 && str_contains($compose, '#   proxy_send_timeout ' . $vr[1] . 's;'), 'vhost.d timeouts');
     ok((int)$vr[1] > (int)$m[1] && (int)$vr[1] < $chain[3], 'nginx-proxy waits longer than nginx, less than the page');
     // fetch_pinned: a timeout before the connection was made (CONNECTTIMEOUT) is not "no answer in time".
-    $lib = (string)file_get_contents("$repo/website/signerapp-api/lib.php");
+    $lib = (string)file_get_contents("$repo/server/api/lib.php");
     ok(str_contains($lib, '$errno === CURLE_OPERATION_TIMEDOUT && $connected') && str_contains($lib, 'CURLINFO_PRETRANSFER_TIME'), 'timedOut only once connected');
     $ch = cp_ch($endpoints, 'dsp-circular-v3');
     eq('Circular Solution Services · Compliance Dispatcher v3 timed out: no answer within 80 s. Compliance Dispatchers usually answer in 15 to 30 s; try again, or choose another one.', compliance_timeout_message($ch));

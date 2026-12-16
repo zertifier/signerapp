@@ -1,4 +1,4 @@
-// Dev mirror of website/signerapp-api/mydid.php (docs/RESTORE-SPEC.md §4.2, §4.7, D23): same checks,
+// Dev mirror of server/api/mydid.php (docs/RESTORE-SPEC.md §4.2, §4.7, D23): same checks,
 // status codes, messages and answer shape. Opt-in only: 501 unless features.mydid, 428 without
 // "X-Consent: mydid-upload", public PEM certificates only (N-M1). Owner: F3b.
 // The router (dev/signerapp-api.mjs) has already checked the method (METHOD, before the origin, as

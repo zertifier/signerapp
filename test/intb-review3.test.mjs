@@ -27,7 +27,7 @@ function nineteenFiles() {
 }
 
 test('the client and publish.php cap one upload at the same number of files', () => {
-  const php = read('../../website/signerapp-api/lib-jws.php');
+  const php = read('../server/api/lib-jws.php');
   assert.equal(Number(/const PUBLISH_MAX_FILES = (\d+);/.exec(php)[1]), MAX_FILES);
 });
 
@@ -130,7 +130,7 @@ test('the Credentials page puts the signed adhesions next to the set (ZIP and Pu
 
 // ---- D32: the app is isolated from pages that open it --------------------------------
 // Only the SignerApp's own image serves the app (https://signerapp.zertifier.com/), at / and its built files.
-test('nginx (signerapp/deploy/nginx.conf): the app\'s locations send Cross-Origin-Opener-Policy same-origin; the website serves no app page', () => {
+test('nginx (deploy/nginx.conf): the app\'s locations send Cross-Origin-Opener-Policy same-origin', () => {
   const nginx = read('../deploy/nginx.conf');
   for (const re of [/location = \/ \{([\s\S]*?)\n {4}\}/, /location \/ \{([\s\S]*?)\n {4}\}/]) {
     const app = re.exec(nginx)[1];
@@ -139,5 +139,4 @@ test('nginx (signerapp/deploy/nginx.conf): the app\'s locations send Cross-Origi
   }
   // No other location sends the app's HTML (no fallback, no nested asset location to forget a header in).
   assert.doesNotMatch(nginx, /location \^~ \/(signerapp\/app\/)?assets\//);
-  assert.doesNotMatch(read('../../website/deploy/nginx.conf'), /Cross-Origin-Opener-Policy|publickey-credentials-create=\(self\)/);
 });

@@ -57,7 +57,7 @@ const PUBLISH_MAX_FILES = 16;
 const PUBLISH_MAX_FILE_BYTES = 256 * 1024;
 const PUBLISH_PROTOCOLS = ['ftps-explicit' => 21, 'ftps-implicit' => 990, 'sftp' => 22];
 
-// The files of a credential set in /.well-known/danube/<org>/<sub>/ (signerapp/src/services/credentialSet.js:
+// The files of a credential set in /.well-known/danube/<org>/<sub>/ (src/services/credentialSet.js:
 // CREDENTIAL_FILES and compliance.jwt), a service offering's three files and an adhesion VC.
 const PUBLISH_FIXED_FILES = [
     'did.json', 'cert.pem', 'legalPerson.jwt', 'termsAndConditions.jwt',
@@ -71,12 +71,12 @@ const PUBLISH_PATTERN_FILES = [
 const PUBLISH_HOST_RE = '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/';
 
 // A credential set's folder name <sub> (OD2), as normalizeCredentialSub() of
-// signerapp/src/services/crypto.js writes it: 'main', '1'..'100' or a custom name.
+// src/services/crypto.js writes it: 'main', '1'..'100' or a custom name.
 const PUBLISH_SUB_RE = '/^[a-z0-9_-]{1,32}$/D';
 
 /**
  * The organisation folder <org> of a host's credential sets: the same rule as
- * extractOrgSlugFromDomain() in signerapp/src/services/crypto.js (Josep's): the second-to-last DNS
+ * extractOrgSlugFromDomain() in src/services/crypto.js (Josep's): the second-to-last DNS
  * label, without a leading www., lowercased, only [a-z0-9_-]; 'org' when nothing is left.
  * zertifier.com -> zertifier, www.empower-x.io -> empower-x.
  */

@@ -9,7 +9,7 @@ import { fetchPublicText } from '../services/api';
 import ContractNotConfigured from './common/ContractNotConfigured.jsx';
 import ExplorerLink from './common/ExplorerLink.jsx';
 import ChainGuard from './common/ChainGuard.jsx';
-// The deployed sources (signerapp/contracts/src/): Josep's contracts as he wrote them in this view,
+// The deployed sources (contracts/src/): Josep's contracts as he wrote them in this view,
 // plus the caps marked `// cap (RESTORE-SPEC §5.1)` (D27). Shown read-only.
 import solidityCode from '../../contracts/src/GaiaXCredentialRegistry.sol?raw';
 import dataRegistryCode from '../../contracts/src/GaiaXDataRegistry.sol?raw';
@@ -754,7 +754,7 @@ export default function SmartContractView({ initialContract = 'credential', init
       {showDeploySteps && (
         <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: 'hsl(var(--color-text-secondary))', lineHeight: 1.5 }}>
           <p style={{ margin: '0 0 0.5rem' }}>
-            The contracts are deployed by the operator from a hardware wallet, never from this page. From <span className="mono-display">signerapp/contracts</span>:
+            The contracts are deployed by the operator from a hardware wallet, never from this page. From <span className="mono-display">contracts/</span>:
           </p>
           <pre style={{ ...styles.codePre, maxHeight: 'none', padding: '1rem', whiteSpace: 'pre-wrap' }} className="mono-display max-lg:!max-w-full max-lg:![overflow-wrap:anywhere] max-sm:!p-3">
             {`# 1. build and test (Foundry)

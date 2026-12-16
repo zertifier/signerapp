@@ -1,5 +1,5 @@
 // The dev mirror of POST /signerapp/api/compliance (dev/signerapp-api.mjs, twin of
-// website/signerapp-api/compliance.php + lib-compliance.php): Danube v3 Compliance Dispatchers get
+// server/api/compliance.php + lib-compliance.php): Danube v3 Compliance Dispatchers get
 // ?vcid=&complianceLevel= and Accept: application/vc+jwt, GXDCH v2 (Loire) Clearing Houses ?vcid=
 // only; a timeout (ours or the upstream's 504) is a JSON 504 that says "timed out". The upstream is
 // a stub: nothing here leaves the machine. test/php/compliance_test.php checks the PHP side.

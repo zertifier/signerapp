@@ -1,7 +1,7 @@
 <?php
 /**
  * client_ip() against forged X-Forwarded-For headers.
- * Run: php website/test/net.test.php   (exits 1 on the first failure)
+ * Run: php server/test/net.test.php   (exits 1 on the first failure)
  */
 
 declare(strict_types=1);

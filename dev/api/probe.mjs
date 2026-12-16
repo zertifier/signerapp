@@ -1,4 +1,4 @@
-// Dev mirror of website/signerapp-api/probe.php (docs/RESTORE-SPEC.md §4.2, §4.7, D19, D24): same
+// Dev mirror of server/api/probe.php (docs/RESTORE-SPEC.md §4.2, §4.7, D19, D24): same
 // checks, status codes, messages and answer shape. Nodes by id only (config.d/probe.json
 // providerNodes with their path patterns; config.d/ocean.json oceanNodes). Owner: F3b.
 // The router (dev/signerapp-api.mjs) has already checked the method (METHOD, before the origin, as

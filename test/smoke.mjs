@@ -1,15 +1,9 @@
 // SignerApp smoke, INT-B extension (docs/RESTORE-SPEC.md §7.4, §8.1 "Harness smoke", gates G-CSP and
-// G-RPC of §10.2). Runs against a live site: the SignerApp's own image (signerapp/Dockerfile, the
-// only one that serves the app and its relay: the harness with HARNESS_IMAGE=signerapp, BASE_URL
-// http://127.0.0.1:28480, `docker run`, or https://signerapp.zertifier.com), or the website image
-// (empower-x.io), where only the redirects to the new domain and the /signerapp/api 404 are left.
+// G-RPC of §10.2). Runs against a live site: the SignerApp's image (the Dockerfile: the harness,
+// BASE_URL http://127.0.0.1:28480, `docker run`, or https://signerapp.zertifier.com).
 //
-//   SMOKE_IMAGE=signerapp BASE_URL=... node test/smoke.mjs   the SignerApp's image (HARNESS_IMAGE=signerapp
-//                                                            works too): the base smoke, then the checks below
-//   BASE_URL=http://127.0.0.1:28480 node test/smoke.mjs     the website image: the base smoke (its pages,
-//                                                            the redirects to https://signerapp.zertifier.com/)
-//                                                            and every /signerapp/api route a JSON 404
-//   node test/smoke.mjs --self-check                         only the expectations vs the repository files (no server)
+//   BASE_URL=... node test/smoke.mjs        the base smoke, then the checks below (npm run test:smoke)
+//   node test/smoke.mjs --self-check        only the expectations vs the repository files (no server)
 //
 // First runs test/harness/smoke.mjs (site, app files, HEAD relays; SMOKE_SKIP_BASE=1 skips it), then:
 //   - expectations vs repository files (test/smoke/expect.mjs selfCheck(): nginx.conf headers and routes,
@@ -45,7 +39,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  APP_HEADERS, SITE_HEADERS, ROUTES, METHODS, CROSS_ORIGIN, BUSY, PHP_LIMITED, PUBLISH_OFF, MYDID_OFF, PHP_LIMITS, IMAGE, CONFS,
+  APP_HEADERS, SITE_HEADERS, ROUTES, METHODS, CROSS_ORIGIN, BUSY, PHP_LIMITED, PUBLISH_OFF, MYDID_OFF, PHP_LIMITS, CONF,
   selfCheck, apiLocations, privateStrings, rpcUpstreams, vectors, rawTx
 } from './smoke/expect.mjs';
 import { client, visitor, sleep } from './smoke/http.mjs';
@@ -71,7 +65,7 @@ if (process.argv.includes('--self-check')) finish();
 
 const BASE = (process.env.BASE_URL || '').replace(/\/$/, '');
 if (!BASE) { console.error('set BASE_URL (or run with --self-check)'); process.exit(2); }
-console.log(`\ntarget image: ${IMAGE} (limits read from ${CONFS[IMAGE].join('/')})`);
+console.log(`\nlimits read from ${CONF.join('/')}`);
 const U = new URL(BASE);
 const LOOPBACK = /^127\./.test(U.hostname);
 const RATE_LIMITS = (process.env.SMOKE_RATE_LIMITS ?? (LOOPBACK ? '1' : '0')) === '1';
@@ -86,23 +80,6 @@ if (process.env.SMOKE_SKIP_BASE !== '1') {
 const { request, hold } = client(BASE);
 const ME = visitor(); // this run's visitor for everything but the limit checks
 
-if (IMAGE === 'website') {
-  // empower-x.io no longer serves the SignerApp (2026-12-16): every route of its old relay is a
-  // JSON 404 for its own method, with the site's headers; nothing reaches PHP.
-  section('website image: the SignerApp and its relay are gone (https://signerapp.zertifier.com/)');
-  for (const route of ROUTES) {
-    const r = await request(`/signerapp/api/${route.probe.path}`, { method: route.method, from: ME,
-      ...(route.method === 'POST' ? { headers: { 'Content-Type': route.probe.type ?? 'application/json' }, body: route.probe.body ?? '{}' } : {}) });
-    const bad = Object.entries(SITE_HEADERS).filter(([k, v]) => r.h.get(k) !== v).map(([k]) => k).join(' ');
-    check(r.status === 404 && r.json?.error === 'not found' && r.h.get('cache-control') === 'no-store' && !bad,
-      `${route.method} /signerapp/api/${route.name} -> 404 {"error":"not found"}, no-store, site headers`, `${r.status} ${r.body.trim().slice(0, 80)} ${bad}`);
-  }
-  for (const p of ['/signerapp', '/signerapp/app/', '/es/signerapp.html']) {
-    const r = await request(p, { from: ME });
-    check(r.status === 301 && r.h.get('location') === 'https://signerapp.zertifier.com/', `GET ${p} -> 301 https://signerapp.zertifier.com/`, `${r.status} ${r.h.get('location')}`);
-  }
-  finish();
-}
 const api = (name, opts = {}) => request(`/signerapp/api/${name}`, { from: ME, ...opts });
 const ct = (r) => (r.h.get('content-type') || '').split(';')[0];
 const UPSTREAMS = rpcUpstreams();

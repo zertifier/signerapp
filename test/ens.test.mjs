@@ -24,13 +24,13 @@ test('off by default: no resolver unless features.ens and chain 1 contracts.ensU
   assert.equal(ensResolverOf(on({ ensUniversalResolver: 'nope' })), null);
   assert.equal(ensResolverOf(on()), RESOLVER);
   // The shipped server config keeps it off.
-  const shipped = JSON.parse(fs.readFileSync(new URL('../../website/signerapp-api/server-config.json', import.meta.url), 'utf8'));
+  const shipped = JSON.parse(fs.readFileSync(new URL('../server/api/server-config.json', import.meta.url), 'utf8'));
   assert.equal(shipped.public.features.ens, false);
 });
 
 test('reverse(bytes) call: the relay\'s ensRead selector and the DNS-encoded <addr>.addr.reverse', () => {
   const data = reverseCallData(ADDR);
-  const allow = JSON.parse(fs.readFileSync(new URL('../../website/signerapp-api/rpc-allowlist.json', import.meta.url), 'utf8'));
+  const allow = JSON.parse(fs.readFileSync(new URL('../server/api/rpc-allowlist.json', import.meta.url), 'utf8'));
   assert.ok(allow.ensRead.includes(data.slice(0, 10)), 'selector in rpc-allowlist ensRead');
   const [name] = coder.decode(['bytes'], '0x' + data.slice(10));
   assert.equal(name, dnsEncode(`${ADDR.slice(2)}.addr.reverse`));

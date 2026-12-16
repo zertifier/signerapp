@@ -1,4 +1,4 @@
-// Verbatim copies of Josep's b4290ec signerapp/src/services/crypto.js functions (git show
+// Verbatim copies of Josep's b4290ec src/services/crypto.js functions (git show
 // b4290ec:signerapp/src/services/crypto.js), used only by test/chain-key.test.mjs to prove that
 // src/vault/chainKey.js reads and writes his CredentialsStorage records byte-compatibly.
 // Do not edit: regenerate from git if needed.

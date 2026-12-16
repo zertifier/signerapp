@@ -63,7 +63,7 @@ export const SO_SPACES = Object.freeze({ 'empower-x': 'EMPOWER-X', 'regenag-x': 
 export const spaceLabel = (space) => SO_SPACES[space] || String(space || '').toUpperCase();
 const knownSpace = (d) => !d?.dataSpaceId || Object.hasOwn(SO_SPACES, d.dataSpaceId);
 
-// The EMPOWER-X ODRL templates served same-origin at /policies/<name> (website/files/policies).
+// The EMPOWER-X ODRL templates served same-origin at /policies/<name> (policies/ here; empower-x.io serves the same files).
 export const POLICY_TEMPLATES = Object.freeze([
   { name: 'open', label: 'Open: any wallet may order' },
   { name: 'participants', label: 'Participants: EMPOWER-X members' },

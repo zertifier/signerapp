@@ -107,9 +107,9 @@ test('one request at a time (nginx gives gas requests one worker per visitor)', 
 });
 
 test('the server config ships with the gas form off and no address in it (J24)', () => {
-  const cfg = JSON.parse(fs.readFileSync(new URL('../../website/signerapp-api/config.d/gas.json', import.meta.url), 'utf8'));
+  const cfg = JSON.parse(fs.readFileSync(new URL('../server/api/config.d/gas.json', import.meta.url), 'utf8'));
   assert.equal(cfg.public.features.gasRequest, false);
   assert.equal(cfg.public.gasRequest.mailto, null);
-  const php = fs.readFileSync(new URL('../../website/contact/gas-request.php', import.meta.url), 'utf8');
+  const php = fs.readFileSync(new URL('../server/contact/gas-request.php', import.meta.url), 'utf8');
   assert.match(php, /env\('GAS_REQUEST_TO'\)/, 'recipient from the gas-request pool environment only');
 });

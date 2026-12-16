@@ -1,4 +1,4 @@
-# Change requests (`signerapp/.cr/`)
+# Change requests (`.cr/`)
 
 Shared files belong to the integration packages only: INT-A in wave 0, INT-B in wave 3
 (docs/RESTORE-SPEC.md §7.0, §7.6). A wave-1 or wave-2 package that needs a change in a file it does
@@ -12,8 +12,8 @@ Shared files (never edited by W1/W2 packages): `src/App.jsx`, `src/components/Si
 `scripts/check-dist.mjs`, `test/contract.test.mjs`, `test/parity.test.mjs`,
 `test/forgery-paths.test.mjs`, `test/relay-vectors.test.mjs`, `test/ui/entry.jsx`,
 `test/ui/renderWithApp.jsx`, `test/php/run.php`, `test/php/helpers.php`,
-`test/harness/{harness.sh,smoke.mjs}`, `website/deploy/nginx.conf`, `website/Dockerfile`,
-`website/signerapp-api/{lib.php,lib-config.php,server-config.json}`. A view file, a slice or a stub
+`test/harness/{harness.sh,smoke.mjs}`, `deploy/nginx.conf`, `Dockerfile`,
+`server/api/{lib.php,lib-config.php,server-config.json}`. A view file, a slice or a stub
 belongs to the package named in its header comment.
 
 ## Format of a request
@@ -38,7 +38,7 @@ a new export from a shared module) and say so in the request.
   context value needs one.
 - Stubs: every stub module's header says which package replaces it and has the final §3 signature.
   View stubs carry `@restore-stub` (the parity test treats them as pending).
-- Server configuration: one `website/signerapp-api/config.d/<section>.json` per owner, merged over
+- Server configuration: one `server/api/config.d/<section>.json` per owner, merged over
   `server-config.json` by `lib-config.php` `server_config()`; every URL origin and e-mail in them is
   banned from the bundle by `scripts/check-dist.mjs`.
 - PHP tests: `test/php/<name>_test.php`, including `helpers.php`; run with `php test/php/run.php`.

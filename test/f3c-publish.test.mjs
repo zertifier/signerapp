@@ -1,5 +1,5 @@
 // F3c: the publish client (src/api/publish.js), its authorisation as PHP verifies it
-// (website/signerapp-api/lib-jws.php), the dev mirror (dev/api/publish.mjs) and PublishModal's
+// (server/api/lib-jws.php), the dev mirror (dev/api/publish.mjs) and PublishModal's
 // handling of the password (docs/RESTORE-SPEC.md §3.6, §4.4, D20, I2, I3, I12, N-U).
 // Keys are throwaway (a test root CA and a leaf it issues, made with the openssl CLI below). The
 // cross-check with lib-jws.php signs through F1's real createJws (src/services/crypto.js) and the
@@ -22,7 +22,7 @@ import { createJws, buildDidWeb } from '../src/services/crypto.js';
 import { signerFromPemSync } from '../src/services/signer.js';
 
 const read = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
-const LIB_JWS = new URL('../../website/signerapp-api/lib-jws.php', import.meta.url).pathname;
+const LIB_JWS = new URL('../server/api/lib-jws.php', import.meta.url).pathname;
 const HOST = 'publish-test.example';
 const PASSWORD = 'f3c-js-secret-password';
 const hasPhp = (() => {
@@ -326,12 +326,12 @@ test('the password stays in PublishModal state until the click: never stored, lo
 });
 
 test('the server config ships with publish off and SFTP off (G-PUBLISH)', () => {
-  const cfg = JSON.parse(read('../../website/signerapp-api/config.d/publish.json'));
+  const cfg = JSON.parse(read('../server/api/config.d/publish.json'));
   assert.equal(cfg.public.features.publish, false);
   assert.equal(cfg.public.publish.sftp, false);
   assert.deepEqual(cfg.private.publish, { extraTrustAnchors: [], extraPorts: [] }, 'system CA store only, ports 21/990/22 only');
-  const php = read('../../website/signerapp-api/publish.php');
+  const php = read('../server/api/publish.php');
   assert.ok(php.indexOf("rate_limit('publish', 5, 600, 30);") > php.indexOf('require_same_origin();'));
   assert.match(php, /take_slot\(.*'\/publish-host-'.*, 3, 3600\)\)/, '3 per host per hour');
-  assert.doesNotMatch(read('../../website/signerapp-api/lib-jws.php'), /error_log\([^)]*(password|\$r\['user'\]|curl_error)/, 'logs carry no credentials or curl text');
+  assert.doesNotMatch(read('../server/api/lib-jws.php'), /error_log\([^)]*(password|\$r\['user'\]|curl_error)/, 'logs carry no credentials or curl text');
 });

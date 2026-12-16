@@ -1,6 +1,6 @@
 <?php
 /**
- * F3c: POST /signerapp/api/gas-request (website/contact/gas-request.php, docs/RESTORE-SPEC.md
+ * F3c: POST /signerapp/api/gas-request (server/contact/gas-request.php, docs/RESTORE-SPEC.md
  * §4.2, D21, §8.2 N-G1..N-G3). The shared server has the default configuration (off, no
  * GAS_REQUEST_TO); the other cases run against private copies with the feature on and a fake
  * SMTP server on 127.0.0.1, so no mail leaves the machine.

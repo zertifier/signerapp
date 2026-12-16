@@ -71,7 +71,7 @@ export async function requestNotaryCredential({ notaryId, type, value, vcId, sub
 
 // A Danube v3 Compliance Dispatcher forwards to a compliance engine: on 2026-12-15 the answers took
 // 16 s (CloudCarib) and 23.6 s (Circular Solution; a first try was cut at 30 s by its CDN). The client waits
-// this long; the relay, nginx and php-fpm allow somewhat less (website/signerapp-api/compliance.php).
+// this long; the relay, nginx and php-fpm allow somewhat less (server/api/compliance.php).
 export const COMPLIANCE_TIMEOUT_MS = 95_000;
 
 /** A submission that timed out: the browser gave up, or the relay or the remote gateway answered 504. */

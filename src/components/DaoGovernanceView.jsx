@@ -741,7 +741,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
               </p>
               <ol className="max-md:!pl-5" style={styles.stepsList}>
                 <li>
-                  Deploy DataSpaceRegistry, DataSpaceDao and the two Gaia-X registries (from <span className="mono-id">signerapp/contracts</span>):
+                  Deploy DataSpaceRegistry, DataSpaceDao and the two Gaia-X registries (from <span className="mono-id">contracts/</span>):
                   <pre className="max-w-full" style={styles.codeBlock}>OWNER=&lt;Safe address&gt; forge script script/Deploy.s.sol --rpc-url gnosis --ledger --broadcast --verify</pre>
                 </li>
                 <li>
@@ -749,7 +749,7 @@ export default function DaoGovernanceView({ initialTab = 'proposals' }) {
                   <pre className="max-w-full" style={styles.codeBlock}>SAFE=0x… AUTHORITY=0x… AUTHORITY_DID=did:web:&lt;authority domain&gt;:.well-known:danube:&lt;org&gt;:&lt;folder&gt; node script/safe/fill-safe-batch.mjs</pre>
                 </li>
                 <li>
-                  Put the addresses and the deploy block in <span className="mono-id">website/signerapp-api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:
+                  Put the addresses and the deploy block in <span className="mono-id">server/api/config.d/chains.json</span> (or the server&apos;s override file), regenerate the relay allowlist, and redeploy:
                   <pre className="max-w-full" style={styles.codeBlock}>node contracts/script/gen-allowlist.mjs</pre>
                 </li>
                 <li>Reload this page: the DAO reads its proposals and balances from chain {chainId}.</li>

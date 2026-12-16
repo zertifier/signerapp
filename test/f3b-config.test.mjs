@@ -1,4 +1,4 @@
-// F3b: the relay sections of the server configuration (website/signerapp-api/config.d/{verify,vat,
+// F3b: the relay sections of the server configuration (server/api/config.d/{verify,vat,
 // mydid,probe,ocean}.json, docs/RESTORE-SPEC.md §4.1, §4.2). Every upstream is an https URL that
 // lives only there (I7: check-dist bans its origin and host from the bundle), public parts name
 // nodes by id and name only, and every probe path pattern is anchored and compiles.
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import { loadServerConfig } from '../dev/signerapp-api.mjs';
 import { dynamicBans, dynamicHostBans } from '../scripts/check-dist.mjs';
 
-const dir = new URL('../../website/signerapp-api/config.d/', import.meta.url);
+const dir = new URL('../server/api/config.d/', import.meta.url);
 const read = (name) => JSON.parse(fs.readFileSync(new URL(`${name}.json`, dir), 'utf8'));
 const URL_RE = /https?:\/\/[^\s"]+/g;
 const urlsIn = (value) => JSON.stringify(value).match(URL_RE) || [];

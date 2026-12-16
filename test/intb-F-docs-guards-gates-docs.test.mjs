@@ -56,7 +56,7 @@ test('SECURITY-GATES.md: one section per gate with its check, plus trust assumpt
   assert.match(publish, /extraTrustAnchors/);
   assert.match(publish, /full chain \(leaf and intermediates\)/);
   assert.match(publish, /`features\.publish` stays false until item 1 has been checked against a real customer certificate/);
-  assert.match(section(gates, '## G-CSP'), /docker build -f signerapp\/Dockerfile -t empowerx-signerapp \./);
+  assert.match(section(gates, '## G-CSP'), /docker build -t signerapp \./);
   const trust = section(gates, '## Trust assumptions');
   assert.match(trust, /Registry owner \(Safe\) is trusted with membership/);
   assert.match(trust, /mint any number of DAO tokens/);

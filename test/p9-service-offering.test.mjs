@@ -32,7 +32,7 @@ after(cleanup);
 const SIGN_AT = Date.parse('2026-12-11T13:00:00Z');
 const SUBMIT_AT = new Date('2026-12-11T13:30:00Z');
 const TC_HASH = 'ab'.repeat(32);
-const POLICIES = new URL('../../CONTEXT/empowerx-machine-readable/policies/', import.meta.url);
+const POLICIES = new URL('../policies/', import.meta.url);
 const template = (name) => JSON.parse(fs.readFileSync(new URL(`${name}.odrl.json`, POLICIES), 'utf8'));
 
 async function gaiaxWith(keyPem = own.keyPem) {

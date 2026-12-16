@@ -1,8 +1,8 @@
-// Dev mirror of website/signerapp-api/rpc.php and lib-rlp.php (docs/RESTORE-SPEC.md §4.2, §4.7, D12):
+// Dev mirror of server/api/rpc.php and lib-rlp.php (docs/RESTORE-SPEC.md §4.2, §4.7, D12):
 // same checks, status codes, messages and shapes as the PHP endpoint. Owner: F3a.
 // The router (dev/signerapp-api.mjs) has already checked the method (METHOD, before the origin, as
 // PHP does), refused other origins and holds the in-flight limit. Upstreams come from the private
-// part of the server configuration (rpcUpstreams); contracts from website/signerapp-api/rpc-allowlist.json
+// part of the server configuration (rpcUpstreams); contracts from server/api/rpc-allowlist.json
 // (F6: per-chain entries keyed by address, byConfigKey entries for the addresses /config gives).
 // Both implementations are checked against test/fixtures/relay-vectors/rpc.json (HTTP cases, the
 // accept/deny matrix and the RLP vectors produced with ethers).
@@ -41,7 +41,7 @@ const ENS_READ = ['0xec11c823'];
 const BLOCK_TAGS = ['latest', 'pending', 'earliest', 'safe', 'finalized'];
 const CALL_KEYS = ['from', 'to', 'gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'input', 'nonce', 'type', 'chainId', 'accessList'];
 
-const ALLOWLIST_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../website/signerapp-api/rpc-allowlist.json');
+const ALLOWLIST_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../server/api/rpc-allowlist.json');
 
 /** rpc-allowlist.json, or no contracts at all if it is missing or malformed (rpc_allowlist()). */
 export function loadAllowlist(file = ALLOWLIST_FILE) {

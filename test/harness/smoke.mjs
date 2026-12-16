@@ -1,15 +1,11 @@
 // Checks a running site (the harness, or the real image) the way the browser and the
-// SignerApp use it. Usage: BASE_URL=http://127.0.0.1:28480 node signerapp/test/harness/smoke.mjs
-// SMOKE_IMAGE=signerapp (or HARNESS_IMAGE=signerapp): the target is the SignerApp's own site
-// (signerapp/Dockerfile: the harness in that mode, `docker run`, or https://signerapp.zertifier.com),
-// which serves nothing but the app and the EMPOWER-X policy files it uses: / and /index.html are the
-// app, every other built file sits at its own path, the old /signerapp and /signerapp/app/ addresses
-// redirect to /, www.<domain> to https://<domain>/... (checked with made-up Host headers on a
-// loopback BASE_URL, and at https://www.<domain> on the live domain), and anything else is a 404
-// (no fallback to the app's HTML). Then the relay checks below.
-// Without it (the website image, empower-x.io): its pages and contact form, and the SignerApp is
-// gone from it: every /signerapp* address of the app redirects to https://signerapp.zertifier.com/
-// and /signerapp/api/* is a JSON 404; no app file and no relay check.
+// SignerApp use it. Usage: BASE_URL=http://127.0.0.1:28480 node test/harness/smoke.mjs
+// The target is the SignerApp's own site (the Dockerfile's image: the harness, `docker run`, or
+// https://signerapp.zertifier.com), which serves nothing but the app and the EMPOWER-X policy files
+// it uses: / and /index.html are the app, every other built file sits at its own path, the old
+// /signerapp and /signerapp/app/ addresses redirect to /, www.<domain> to https://<domain>/...
+// (checked with made-up Host headers on a loopback BASE_URL, and at https://www.<domain> on the live
+// domain), and anything else is a 404 (no fallback to the app's HTML). Then the relay checks below.
 // Sends no request to a notary or Clearing House (every compliance case fails validation first): the only outside request is one
 // resolve of deltaDAO's notary did.json (skip it with SMOKE_NO_RESOLVE=1), plus one live VAT check with SMOKE_LIVE=1.
 // The resolve checks of private addresses answer 400 with HARNESS_ANVIL=1 too: the test switch admits only the
@@ -20,11 +16,8 @@ import { join } from 'node:path';
 import http from 'node:http';
 
 const BASE = (process.env.BASE_URL || '').replace(/\/$/, '');
-const SIGNERAPP_IMAGE = (process.env.SMOKE_IMAGE || process.env.HARNESS_IMAGE || 'website') === 'signerapp';
 if (!BASE) { console.error('set BASE_URL'); process.exit(2); }
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
-// Where empower-x.io sends every old address of the app.
-const NEW_HOME = 'https://signerapp.zertifier.com/';
 // The app's headers (docs/RESTORE-SPEC.md §4.3, D32): never framed, the only page allowed WebAuthn.
 const APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 const SECURITY = {
@@ -60,40 +53,20 @@ const isApp = (r) => r.status === 200 && ct(r) === 'text/html' && r.body === ind
 // Site
 let r = await get('/healthz');
 check(r.status === 200 && r.body === 'ok\n', 'GET /healthz', r.status);
-if (!SIGNERAPP_IMAGE) {
-  r = await get('/');
-  check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r), 'GET / site page with site CSP', r.status);
-  r = await get('/join');
-  check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r) && r.body.includes(`href="${NEW_HOME}"`),
-    `GET /join: site page whose "Open SignerApp" buttons link ${NEW_HOME}`, r.status);
-  // The contact form still runs in this image's PHP-FPM pool: a GET is its status answer, a POST
-  // without the required fields is refused before any mail.
-  r = await get('/contact-handler.php');
-  check(r.status === 200 && ct(r) === 'application/json' && JSON.parse(r.body).success === true && r.h.get('cache-control')?.includes('no-store'),
-    'GET /contact-handler.php: answered by PHP-FPM (contact pool), no-store', `${r.status} ${r.body.trim().slice(0, 80)}`);
-  r = await get('/contact-handler.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: 'name=&email=' });
-  check(r.status === 422 && ct(r) === 'application/json' && JSON.parse(r.body).success === false,
-    'POST /contact-handler.php without the required fields -> 422 JSON (no mail sent)', `${r.status} ${r.body.trim().slice(0, 80)}`);
-} else {
-  // The SignerApp's own domain: / and /index.html are the app.
-  for (const p of ['/', '/index.html']) {
-    r = await get(p);
-    check(isApp(r), `GET ${p}: the built index.html, app CSP, app security headers, no-cache`, `${r.status} ${r.h.get('cache-control')}`);
-  }
-  // It serves nothing else: no website page, and no fallback to the app's HTML (the app has no
-  // path routes).
-  for (const p of ['/join', '/signerappx', '/ca/signerapp', '/signerapp/apix', '/signerapp/x', '/x/y', '/files/', '/50x.html', '/assets/']) {
-    r = await get(p);
-    check(r.status === 404 && r.body !== index, `GET ${p} -> 404 (signerapp image: nothing but the app, no fallback)`, r.status);
-  }
+// The SignerApp's own domain: / and /index.html are the app.
+for (const p of ['/', '/index.html']) {
+  r = await get(p);
+  check(isApp(r), `GET ${p}: the built index.html, app CSP, app security headers, no-cache`, `${r.status} ${r.h.get('cache-control')}`);
 }
-// The app's old addresses. On the SignerApp's own domain they lead to / (relative, so it stays on
-// https and the domain); on empower-x.io, in every language, to the app's own site.
-const OLD_PAGES = SIGNERAPP_IMAGE
-  ? ['/signerapp', '/signerapp/', '/signerapp.html', '/signerapp/app', '/signerapp/app/', '/signerapp/app/x/y', '/signerapp/app/assets/index-old.js']
-  : ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp', '/ca/signerapp/', '/ca/signerapp.html', '/es/signerapp.html',
-      '/signerapp/app', '/signerapp/app/', '/signerapp/app/x', '/signerapp/app/x/y?z=1', '/signerapp/app/assets/index-old.js'];
-const OLD_TARGET = SIGNERAPP_IMAGE ? '/' : NEW_HOME;
+// It serves nothing else: no website page, and no fallback to the app's HTML (the app has no
+// path routes).
+for (const p of ['/join', '/signerappx', '/ca/signerapp', '/signerapp/apix', '/signerapp/x', '/x/y', '/files/', '/50x.html', '/assets/']) {
+  r = await get(p);
+  check(r.status === 404 && r.body !== index, `GET ${p} -> 404 (nothing but the app, no fallback)`, r.status);
+}
+// The app's old addresses lead to / (relative, so it stays on https and the domain).
+const OLD_PAGES = ['/signerapp', '/signerapp/', '/signerapp.html', '/signerapp/app', '/signerapp/app/', '/signerapp/app/x/y', '/signerapp/app/assets/index-old.js'];
+const OLD_TARGET = '/';
 for (const p of OLD_PAGES) {
   r = await get(p);
   check(r.status === 301 && r.h.get('location') === OLD_TARGET && hasSecurity(r),
@@ -111,12 +84,7 @@ const withHost = (path, host, { method = 'GET', headers = {}, body } = {}) => ne
   req.on('error', reject);
   req.end(body);
 });
-if (!SIGNERAPP_IMAGE) {
-  const www = await withHost('/join?x=1', 'www.empower-x.io');
-  check(www.status === 301 && www.location === 'https://empower-x.io/join?x=1', 'www.empower-x.io -> 301 https://empower-x.io/…', `${www.status} ${www.location}`);
-  const old = await withHost('/signerapp/app/', 'empower-x.io');
-  check(old.status === 301 && old.location === NEW_HOME, `Host empower-x.io: /signerapp/app/ -> 301 ${NEW_HOME}`, `${old.status} ${old.location}`);
-} else if (/^(127\.|\[::1\]$|localhost$)/.test(new URL(BASE).hostname)) {
+if (/^(127\.|\[::1\]$|localhost$)/.test(new URL(BASE).hostname)) {
   // The container itself (the harness, `docker run`): any Host reaches it, so made-up names show
   // the domain is not written in the config: www.<any domain> goes to https://<that domain>, path
   // and query kept.
@@ -156,9 +124,9 @@ if (!SIGNERAPP_IMAGE) {
 }
 {
   // The EMPOWER-X ODRL policy files the app links (Data Provider) and fetches same-origin (Service
-  // Offering designer): both images serve them at the same paths, byte for byte the repository's,
-  // readable by any site.
-  const POLICIES = fileURLToPath(new URL('../../../CONTEXT/empowerx-machine-readable/policies/', import.meta.url));
+  // Offering designer): served at the paths empower-x.io serves them, byte for byte the
+  // repository's (policies/), readable by any site.
+  const POLICIES = fileURLToPath(new URL('../../policies/', import.meta.url));
   for (const [p, file, type] of [
     // application/json: try_files serves the .odrl.json file, whose extension sets the type (the
     // location's default_type application/ld+json never applies, on empower-x.io either).
@@ -171,32 +139,10 @@ if (!SIGNERAPP_IMAGE) {
       && r.h.get('access-control-allow-origin') === '*' && isSiteCsp(r) && hasSecurity(r),
     `GET ${p}: ${file}, ${type}, CORS *, site headers`, `${r.status} ${ct(r)} ${r.h.get('access-control-allow-origin')}`);
   }
-  for (const p of ['/policies/other', '/files/policies/missing.json', ...(SIGNERAPP_IMAGE ? ['/files/rulebook/rulebook-index.json'] : [])]) {
+  for (const p of ['/policies/other', '/files/policies/missing.json', '/files/rulebook/rulebook-index.json']) {
     r = await get(p);
-    check(r.status === 404, `GET ${p} -> 404${SIGNERAPP_IMAGE ? ' (signerapp image: only the policy files)' : ''}`, r.status);
+    check(r.status === 404, `GET ${p} -> 404 (only the policy files)`, r.status);
   }
-}
-
-if (!SIGNERAPP_IMAGE) {
-  // empower-x.io: the SignerApp's backend is gone too. Every /signerapp/api/ path, the old routes
-  // included and whatever the method, is a JSON 404 that no cache keeps; nothing reaches PHP.
-  for (const [p, init] of [
-    ['config', {}], ['rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }],
-    ['gas-request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }],
-    ['compliance?ch=x&vcid=https%3A%2F%2Fexample.com%2F1', { method: 'POST', headers: { 'Content-Type': 'application/vp+jwt' }, body: 'x' }],
-    ['notary', {}], ['resolve', {}], ['publish-uploader', { method: 'POST', body: '{}' }], ['other', {}], ['', {}]
-  ]) {
-    r = await get(`/signerapp/api/${p}`, init);
-    let json = null;
-    try { json = JSON.parse(r.body); } catch { /* reported below */ }
-    check(r.status === 404 && ct(r) === 'application/json' && json?.error === 'not found' && r.h.get('cache-control') === 'no-store' && hasSecurity(r),
-      `${init.method || 'GET'} /signerapp/api/${p} -> 404 {"error":"not found"}, no-store (the SignerApp left empower-x.io)`, `${r.status} ${ct(r)} ${r.body.trim().slice(0, 60)}`);
-  }
-  // Nor is any app file here.
-  r = await get('/zertifier-z.png');
-  check(r.status === 404, 'GET /zertifier-z.png -> 404 (no app file on empower-x.io)', r.status);
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
 }
 
 // App: every file of dist/ at its own path under / (index.html is checked above)

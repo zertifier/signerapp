@@ -2,7 +2,7 @@
 // Runs only with F6_ANVIL=1 and Foundry installed (human step H0): it starts its own anvil on a free
 // port, deploys with contracts/script/DeployLocal.s.sol (anvil's unlocked accounts, no key here),
 // drives every binding through a test transport that talks JSON-RPC to anvil, and stops anvil.
-//   cd signerapp && F6_ANVIL=1 node --test test/f6-anvil.test.mjs
+//   F6_ANVIL=1 node --test test/f6-anvil.test.mjs
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';

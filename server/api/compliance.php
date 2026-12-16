@@ -51,7 +51,7 @@ rate_limit('compliance', 10, 600, 100);
 
 // curl waits up to COMPLIANCE_TIMEOUT; PHP's own limit (CPU time on Linux, so a wait in curl
 // hardly counts) must not end the script first. php-fpm's wall-clock request_terminate_timeout
-// (90 s, signerapp/Dockerfile) cannot be changed from here.
+// (90 s, Dockerfile) cannot be changed from here.
 set_time_limit(COMPLIANCE_TIMEOUT + 10);
 
 try {

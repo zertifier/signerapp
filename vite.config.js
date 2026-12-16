@@ -3,8 +3,8 @@ import react from '@vitejs/plugin-react'
 import endpoints from './endpoints.json' with { type: 'json' }
 import { signerappApiPlugin } from './dev/signerapp-api.mjs'
 
-// Served at the root of its own site, https://signerapp.zertifier.com/ (signerapp/Dockerfile,
-// docker-compose.signerapp.yml), next to its PHP backend at /signerapp/api/*.
+// Served at the root of its own site, https://signerapp.zertifier.com/ (Dockerfile,
+// docker-compose.yml), next to its PHP backend at /signerapp/api/*.
 // In `npm run dev` the same backend runs as Vite middleware (dev/signerapp-api.mjs, a router over
 // dev/api/*.mjs for the endpoints added in the restore).
 export default defineConfig({

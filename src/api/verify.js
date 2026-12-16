@@ -1,7 +1,7 @@
 // Client for POST /signerapp/api/verify: Basic Functions, Trust Anchor, trusted issuers, health,
 // Basic Functions versions (D22).
 // Owner: F3b. Same-origin requests to /signerapp/api/* only (I5); the relay picks the upstreams from
-// its own allowlist (website/signerapp-api/config.d/verify.json), the page names nodes by id.
+// its own allowlist (server/api/config.d/verify.json), the page names nodes by id.
 //
 // Remote answers are information only: "Certified" comes from HEAD's local compliance check, never
 // from these results, and trusted-issuer membership never upgrades anything (D22, N-V1, N-V2).

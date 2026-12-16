@@ -1,6 +1,6 @@
 <?php
 /**
- * F3c: the publish authorisation (website/signerapp-api/lib-jws.php, docs/RESTORE-SPEC.md §4.4,
+ * F3c: the publish authorisation (server/api/lib-jws.php, docs/RESTORE-SPEC.md §4.4,
  * D20, I2) and the upload helpers, called directly. Throwaway keys and certificates only.
  * N-U3 SAN mismatch, N-U4 did.json mismatch, N-U5 sha mismatch, N-U6 replayed jti, N-U7 RSA,
  * expired authorisation and certificate, wrong key, and plain FTP never sending the password.

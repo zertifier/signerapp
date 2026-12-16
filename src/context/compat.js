@@ -1,7 +1,7 @@
 // Builds the context value from the slices (§3.2): HEAD's names from the gaiax slice as they are,
 // plus Josep's names from b4, so restored components read the props they read in b4.
 // Owned by INT-A (wave 0) and INT-B (wave 3); slice owners change their slice, not this mapping
-// (change requests go to signerapp/.cr/).
+// (change requests go to .cr/).
 import { requestGas } from '../api/gasRequest';
 import { ensResolverOf, lookupEnsName } from '../api/ens.js';
 
