@@ -149,10 +149,17 @@ const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split('
     check(fa.length === 1 && fa[0] === "frame-ancestors 'none'" && r.h.get('x-frame-options') === 'DENY',
       `GET ${p}: frame-ancestors 'none' (one directive) and X-Frame-Options DENY`, `${fa} ${r.h.get('x-frame-options')}`);
   }
-  for (const p of ['/', '/signerapp']) {
-    const r = await request(p);
+  {
+    const r = await request('/');
     const bad = siteBad(r);
-    check(r.status === 200 && !bad, `GET ${p}: website CSP and Permissions-Policy (publickey-credentials denied) exactly`, `${r.status} ${bad}`);
+    check(r.status === 200 && !bad, 'GET /: website CSP and Permissions-Policy (publickey-credentials denied) exactly', `${r.status} ${bad}`);
+  }
+  {
+    // /signerapp only redirects to the app (the old information page is gone), with the site's headers.
+    const r = await request('/signerapp');
+    const bad = siteBad(r);
+    check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && !bad,
+      'GET /signerapp: 301 /signerapp/app/, website CSP and Permissions-Policy exactly', `${r.status} ${r.h.get('location')} ${bad}`);
   }
   const r = await api('other');
   const bad = answer(r, { status: 404, error: 'not found' });

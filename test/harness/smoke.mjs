@@ -46,15 +46,11 @@ let r = await get('/healthz');
 check(r.status === 200 && r.body === 'ok\n', 'GET /healthz', r.status);
 r = await get('/');
 check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r), 'GET / site page with site CSP', r.status);
-for (const p of ['/signerapp', '/ca/signerapp', '/es/signerapp']) {
+// The old information page is gone: its addresses, in every language, open the app.
+for (const p of ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp', '/ca/signerapp.html', '/signerapp/app']) {
   r = await get(p);
-  const button = /<a class="go" href="\/signerapp\/app\/">/.test(r.body);
-  check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r) && button,
-    `GET ${p}: info page, site CSP, primary button to /signerapp/app/`, `${r.status} button=${button}`);
-}
-for (const [p, to] of [['/signerapp/', '/signerapp'], ['/signerapp/app', '/signerapp/app/']]) {
-  r = await get(p);
-  check(r.status === 301 && r.h.get('location') === to, `GET ${p} -> 301 ${to}`, `${r.status} ${r.h.get('location')}`);
+  check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && hasSecurity(r),
+    `GET ${p} -> 301 /signerapp/app/ with the site headers`, `${r.status} ${r.h.get('location')}`);
 }
 // fetch() ignores a Host header, so this one goes through node:http.
 const www = await new Promise((resolve, reject) => {
