@@ -82,11 +82,30 @@ test('landing page: his hero, 4 step cards, frameworks row, footer and Connect I
   assert.doesNotMatch(text, /Smart Contract Vault|automatically generate|100%/);
 });
 
-test('EN/CA toggle switches his strings (S2)', () => {
-  const text = textOf(drive(LandingPage, {}, [click('btn-toggle-language')]));
+/** The opening tag of the element with this id in rendered HTML. */
+const tagOf = (html, id) => html.match(new RegExp(`<[^>]*\\bid="${id}"[^>]*>`))?.[0] || '';
+const pressed = (html, id) => /\baria-pressed="true"/.test(tagOf(html, id));
+
+test('EN/CA switch: both languages shown, the current one pressed, and it switches his strings (S2)', () => {
+  const en = drive(LandingPage, {}, []);
+  assert.ok(pressed(en, 'btn-lang-en') && !pressed(en, 'btn-lang-ca'), 'English is the current language at first');
+  assert.match(textOf(en), /Sign Gaia-X credentials/);
+
+  const ca = drive(LandingPage, {}, [click('btn-lang-ca')]);
+  assert.ok(pressed(ca, 'btn-lang-ca') && !pressed(ca, 'btn-lang-en'), 'Català is pressed once chosen');
+  const text = textOf(ca);
   assert.match(text, /Signa credencials Gaia-X amb el teu certificat EV-SSL/);
   assert.match(text, /Connectar identitat/);
-  assert.match(text, /English/);
+  assert.match(tagOf(ca, 'btn-lang-ca'), /\blang="ca"/);
+
+  const back = drive(LandingPage, {}, [click('btn-lang-ca'), click('btn-lang-en')]);
+  assert.ok(pressed(back, 'btn-lang-en') && !pressed(back, 'btn-lang-ca'), 'English again');
+  assert.match(textOf(back), /Sign Gaia-X credentials/);
+
+  // Choosing the current language again changes nothing.
+  const same = drive(LandingPage, {}, [click('btn-lang-en')]);
+  assert.ok(pressed(same, 'btn-lang-en'));
+  assert.match(textOf(same), /Sign Gaia-X credentials/);
 });
 
 test('the "Inspect Danube SD (JSON-LD)" button and its schema modal are gone (S3, removed at Josep\'s request 2026-12-14)', () => {

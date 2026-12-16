@@ -36,7 +36,7 @@ const translations = {
     frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
     footerText: "© 2026 SignerApp Platform by Zertifier",
-    langToggle: "Català"
+    langGroup: "Language"
   },
   ca: {
     brandMotto: "per Zertifier",
@@ -57,7 +57,7 @@ const translations = {
     frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
     footerText: "© 2026 Plataforma SignerApp per Zertifier",
-    langToggle: "English"
+    langGroup: "Idioma"
   }
 };
 
@@ -103,6 +103,11 @@ function downloadText(fileName, text) {
 
 // An EIP-6963 wallet icon is a data: image URI (CSP img-src 'self' data:); anything else is not shown.
 const safeIcon = (icon) => (typeof icon === 'string' && /^data:image\/(png|svg\+xml|webp|jpeg|gif);/i.test(icon) ? icon : null);
+
+/** Keeps hyphenated names (Gaia-X, EV-SSL) on one line in the title: "Gaia-" / "X" reads badly. */
+function keepWhole(text) {
+  return text.split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={i} className="nowrap">{part}</span> : part));
+}
 
 function LandingPage({ connectWallet }) {
   const app = useApp();
@@ -163,10 +168,6 @@ function LandingPage({ connectWallet }) {
   // Once per render (the common-password check is not free): the strength line and the Create check.
   const strength = keystoreTab === 'create' && password && typeof passphraseStrength === 'function'
     ? passphraseStrength(password) : null;
-
-  const toggleLanguage = () => {
-    setLang((prev) => (prev === 'en' ? 'ca' : 'en'));
-  };
 
   const openConnectModal = () => {
     resetResume(true);
@@ -387,8 +388,15 @@ function LandingPage({ connectWallet }) {
         :root:not([data-theme="light"]) .lp-brand img { filter: invert(1); } /* the black Z on the dark page */
         .lp-brand-name { font-size: 15px; font-weight: 600; color: var(--text); }
         .lp-brand-motto { font-size: 13px; color: var(--text-muted); }
+        .lp-lang { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-muted); }
+        .lp-lang svg { margin-right: 4px; }
+        .lp-lang-btn { min-height: 26px; min-width: 34px; padding: 0 0.5rem; border: 0; border-radius: 4px; background: transparent; color: var(--text-muted); font: 500 12px/1 var(--font-sans); letter-spacing: 0.02em; cursor: pointer; }
+        .lp-lang-btn:hover:not(.is-current) { color: var(--text); background: var(--surface-hover); }
+        .lp-lang-btn.is-current { background: var(--accent); color: #fff; cursor: default; }
+        .lp-lang-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
         .lp-hero { text-align: center; max-width: 640px; margin: 0 auto; padding: 4.5rem 0 3rem; }
+        .lp-hero h1 .nowrap { white-space: nowrap; }
         .lp-hero h1 { text-wrap: balance; font-size: 34px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; color: var(--text); }
         .lp-hero p { margin: 0.9rem auto 0; max-width: 520px; font-size: 15px; line-height: 1.55; color: var(--text-secondary); }
         .lp-cta { margin-top: 1.75rem; min-height: 44px; padding: 0.6rem 1.25rem; font-size: 15px; }
@@ -453,7 +461,7 @@ function LandingPage({ connectWallet }) {
           .lp-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .lp-option, .lp-block { min-height: 48px; }
           .lp-tab { min-height: 40px; }
-          .lp-back, .lp-close, #btn-toggle-language { min-height: 40px; }
+          .lp-back, .lp-close, .lp-lang-btn { min-height: 40px; }
         }
         @media (max-width: 639px) {
           .lp-wrap { padding-left: 1rem; padding-right: 1rem; }
@@ -468,7 +476,7 @@ function LandingPage({ connectWallet }) {
         }
       `}</style>
 
-      {/* Top bar: brand and the language toggle (EN / CA) */}
+      {/* Top bar: brand and the language switch (EN / CA) */}
       <header className="lp-wrap lp-top">
         <div className="lp-brand">
           <img
@@ -479,24 +487,33 @@ function LandingPage({ connectWallet }) {
           <span className="lp-brand-name">SignerApp</span>
           <span className="lp-brand-motto">{t.brandMotto}</span>
         </div>
-        <button
-          type="button"
-          id="btn-toggle-language"
-          onClick={toggleLanguage}
-          title="English / Català"
-          className="btn-ghost btn-sm"
-        >
-          <Globe size={14} />
-          <span>{t.langToggle}</span>
-        </button>
+        {/* Both languages, the current one highlighted, so the switch never reads as the page's language. */}
+        <div className="lp-lang" role="group" aria-label={t.langGroup}>
+          <Globe size={14} aria-hidden="true" />
+          {[['en', 'EN', 'English'], ['ca', 'CA', 'Català']].map(([code, short, name]) => (
+            <button
+              key={code}
+              type="button"
+              id={`btn-lang-${code}`}
+              lang={code}
+              title={name}
+              aria-label={name}
+              aria-pressed={lang === code}
+              onClick={() => setLang(code)}
+              className={lang === code ? 'lp-lang-btn is-current' : 'lp-lang-btn'}
+            >
+              {short}
+            </button>
+          ))}
+        </div>
       </header>
 
       <main className="lp-wrap flex-1">
         {/* Hero: one title, one sentence, one action */}
         <section className="lp-hero">
           <h1>
-            <span>{t.heroPrefix}</span>{' '}
-            <span>{t.heroHighlight}</span>
+            <span>{keepWhole(t.heroPrefix)}</span>{' '}
+            <span>{keepWhole(t.heroHighlight)}</span>
           </h1>
           <p>{t.heroSubtitle}</p>
           <button
