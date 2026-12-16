@@ -1,4 +1,4 @@
-// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored in place: his four accordion guides,
+// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored in place: his accordion guides,
 // their steps, notes and navigation buttons. Changed only where his copy was false
 // (docs/RESTORE-SPEC.md §11.2) or described a removed mechanism:
 //  - Guide 1: the CSR/key text and the nginx-free security note come from HEAD; his "Go to Keys
@@ -9,16 +9,15 @@
 //    as restored on 2026-12-14 (RESTORE-SPEC §2.4 OD1): derived at login from the wallet's signature
 //    ("aes256"), his CredentialsStorage record and .vault.json under it, the login auto-load, the
 //    typed reveal. The Gaia-X key itself is generated or imported, never derived (I1).
-//  - Guide 4: his adhesion and DAO guide, worded per D14 (Authority approves by default, DAO
-//    admission mode per space), J8 (polls execute nothing), J20 (data in event logs), D16 (proposed
-//    types); buttons to Data Spaces (Adhesion), Data Space Governance and the DAO.
+//  - His Guide 4 (adhesion contract and Data Space DAO governance) was taken out on 2026-12-16 at
+//    the user's request; with it went the only link to the DAO page.
 // Calm redesign (docs/DESIGN.md): sentence-case titles, one plain card per guide, numbered steps
 // separated by dividers, the long explanations collapsed in <details>, gray icons, no coloured
 // badges. The guides start collapsed.
 import React, { useState } from 'react';
 import {
-  Shield, ChevronDown, ChevronUp, Copy, Check, Key, HardDrive, Database, Vote,
-  Globe, FileSignature, Sparkles, Lock, Award, ShieldCheck
+  Shield, ChevronDown, ChevronUp, Copy, Check, Key, HardDrive, Database,
+  Globe, Sparkles, Lock, Award
 } from 'lucide-react';
 
 // Serves only the credential sets in /.well-known/danube/ (with CORS and their types), so other
@@ -40,7 +39,6 @@ const NGINX_SNIPPET = `location ^~ /.well-known/danube/ {\n    location ~ ${NGIN
 const GUIDE_EV_SSL = 'Request an EV SSL certificate and generate fullchain.pem';
 const GUIDE_DID_WEB = 'Configure your domain and publish did.json';
 const GUIDE_KEY_VAULT = 'Encrypt, save and recover keys (Vault Key and Gnosis Chain)';
-const GUIDE_DATA_SPACES = 'Adhesion contract and Data Space DAO governance';
 
 /** One collapsible guide: a plain card whose header row toggles it. */
 function Guide({ id, open, onToggle, icon: Icon, title, plainTitle, subtitle, children }) {
@@ -90,7 +88,6 @@ export default function HowToView({ setCurrentView }) {
     evSsl: false,
     didWeb: false,
     credentials: false,
-    dataSpaces: false,
     keyVault: false
   });
 
@@ -115,7 +112,7 @@ export default function HowToView({ setCurrentView }) {
       <div>
         <h1 className="page-title" style={{ margin: 0 }}>How-to guides</h1>
         <p className="page-intro" style={{ margin: '0.25rem 0 0' }}>
-          Step-by-step guides for the EV SSL certificate, <code>did:web</code> publishing, key backup and Data Spaces.
+          Step-by-step guides for the EV SSL certificate, <code>did:web</code> publishing and key backup.
         </p>
       </div>
 
@@ -333,113 +330,6 @@ export default function HowToView({ setCurrentView }) {
               </div>
             </li>
           </ul>
-        </Step>
-      </Guide>
-
-      {/* GUIDE 4: adhesion contract and Data Space DAO governance */}
-      <Guide
-        id="dataSpaces"
-        open={openSections.dataSpaces}
-        onToggle={toggleSection}
-        icon={FileSignature}
-        title="Adhesion contract and Data Space DAO governance"
-        plainTitle={GUIDE_DATA_SPACES}
-        subtitle="Prerequisites, signing the adhesion contract, and admission by the Authority or the DAO."
-      >
-        <Step first>
-          <h4 style={styles.stepTitle}>1. Prerequisites: Web3 identity and Clearing House credentials</h4>
-          <p style={styles.stepText}>
-            Before applying to a data space (such as <strong>EMPOWER-X</strong> or <strong>REGENAG-X</strong>), the organization needs:
-          </p>
-          <ul style={styles.stepList}>
-            <li><strong>A Web3 identity:</strong> an EVM address connected (MetaMask, Trezor, Passkey or Keystore) with a little xDAI for gas on Gnosis Chain.</li>
-            <li><strong>An EV SSL certificate and did:web:</strong> an Extended Validation certificate with OID <code>2.23.140.1.1</code> for the corporate domain, and its private key loaded to sign.</li>
-            <li><strong>Credentials validated by a Clearing House:</strong> a compliance credential (<code>compliance.jwt</code>) from one of the Clearing Houses offered on the Credentials page.</li>
-          </ul>
-          <details className="details">
-            <summary>About the compliance credential</summary>
-            <p style={styles.detailText}>
-              It is a <code>gx:ParticipantComplianceCredential</code> through a Danube v3 Compliance Dispatcher, or the type a GXDCH v2 (Loire) Clearing House issues, such as <code>gx:LabelCredential</code>.
-              The Governing Authority checks it itself (for example on the DID Verifier page) before approving the application; the governance page only verifies the adhesion credential&apos;s signature.
-            </p>
-          </details>
-        </Step>
-
-        <Step>
-          <h4 style={styles.stepTitle}>2. Sign the adhesion contract (UNE 0087:2025)</h4>
-          <p style={styles.stepText}>
-            The framework contract (UNE 0087:2025, GDPR, the Data Governance Act and the EU Data Act) is signed with your certificate&apos;s private key (NIST P-256 / P-384) as a W3C Verifiable Credential: <code>gx:DataSpaceAdhesionContract</code> (a proposed type, not yet in the Gaia-X ontology).
-            It carries the SHA-256 of the agreement text shown on the Data Spaces page, and <strong>Sign with my Gaia-X Identity and Request Access</strong> sends it to the <code>DataSpaceRegistry</code> contract on Gnosis Chain, which refuses a request made for a different agreement text.
-          </p>
-          <p className="hint" style={{ margin: 0 }}>
-            The request and its credential (organization name, DID, agreement hash) are written to Gnosis Chain event logs: public and permanent.
-          </p>
-        </Step>
-
-        <Step>
-          <h4 style={styles.stepTitle}>3. Approval by the Data Space Manager and DAO token</h4>
-          <p style={styles.stepText}>
-            By default the application goes to the <strong>Data Space Manager</strong> (the <em>Governing Authority</em>; <strong>Zertifier SL</strong> as initial promoter in the demonstrator). This is the default admission mode of every data space. The Manager:
-          </p>
-          <ul style={styles.stepList}>
-            <li>Verifies the EV SSL certificate and the Clearing House compliance credential itself, for example with the <strong>DID Verifier</strong> page (the governance page checks only the adhesion credential&apos;s signature against the applicant&apos;s <code>did.json</code>).</li>
-            <li>Co-signs the approval credential (<code>gx:DataSpaceGovernanceApproval</code>) with the Authority&apos;s own certificate key and approves the request on-chain (<strong>Approve & Co-sign</strong>), or rejects it with a reason.</li>
-            <li><strong>Approval mints 1 DAO voting token</strong> to the new participant&apos;s address. Removal burns their tokens, unless the member is still approved in another data space.</li>
-          </ul>
-          <details className="details">
-            <summary>Gaia-X discussion note</summary>
-            <p style={styles.detailText}>
-              <code>gx:DataSpaceGovernanceApproval</code> does not exist yet in the official Gaia-X ontology (2.5.0). We believe Gaia-X working groups should discuss adding it (or an equivalent standard type). It must always be a Verifiable Credential signed by the entity that manages the data space.
-            </p>
-          </details>
-        </Step>
-
-        <Step>
-          <h4 style={styles.stepTitle}>4. DAO admission mode</h4>
-          <p style={styles.stepText}>
-            When appropriate (towards <em>Shared Governance</em> or a neutral NAO), a data space can be switched from the Authority to <strong>DAO admission mode</strong>:
-          </p>
-          <ul style={styles.stepList}>
-            <li><strong>Admission votes:</strong> for a space in DAO admission mode, a DAO member opens an Admission proposal for the request on the DAO page (<em>Propose Admission Vote</em>; nobody opens it automatically) and <strong>DAO members</strong> vote on-chain: one vote per address that held at least one token when the proposal was created. After the vote anyone may execute the result: approved if Approve wins with the required turnout (quorum), rejected otherwise, and it stays pending if nobody voted (a new proposal can then be opened).</li>
-            <li><strong>Polls:</strong> members can open polls with their own options (contract amendments, fee models, ODRL/REGO data usage policies). A poll records the members&apos; decision; it does not change anything by itself.</li>
-            <li><strong>Transparency:</strong> proposals, votes and executed results are recorded by the DAO contract on Gnosis Chain, where anyone can check them.</li>
-          </ul>
-          <p className="hint" style={{ margin: 0 }}>
-            Until the data space contracts are deployed on Gnosis Chain, the Data Spaces and DAO pages say so, and nothing can be requested or voted.
-          </p>
-
-          {setCurrentView && (
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="Coming soon"
-                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-              >
-                <FileSignature size={14} />
-                <span>Data Spaces (Adhesion) · SOON</span>
-              </button>
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="Coming soon"
-                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-              >
-                <ShieldCheck size={14} />
-                <span>Data Space Governance (Authority) · SOON</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentView('dao')}
-                className="btn-secondary btn-sm max-lg:!min-h-10 max-lg:text-left max-lg:[&>svg]:shrink-0"
-              >
-                <Vote size={14} />
-                <span>Open DAO governance →</span>
-              </button>
-            </div>
-          )}
         </Step>
       </Guide>
     </div>

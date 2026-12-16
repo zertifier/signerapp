@@ -29,8 +29,7 @@ test('SOON: App refuses those views from any link (How To included)', () => {
   const app = src('App.jsx');
   assert.match(app, /const setCurrentView = useCallback\(\(view\) => \{ if \(!isSoonView\(view\)\) setCurrentViewRaw\(view\); \}/);
   const howto = src('components/HowToView.jsx');
-  assert.doesNotMatch(howto, /setCurrentView\('(adhesion|empower-x-governance)'\)/);
-  assert.match(howto, /Data Spaces \(Adhesion\) · SOON/);
+  assert.doesNotMatch(howto, /setCurrentView\('(adhesion|empower-x-governance|dao)'\)/);
 });
 
 test('removed (the user, 2026-12-15): no "Load legacy Zertifier set" button, no Basic/Advanced toggle on Keys', () => {

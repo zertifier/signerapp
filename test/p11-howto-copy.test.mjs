@@ -37,5 +37,5 @@ test('a static page: no network call, storage, signing or random value', () => {
 
 test('the guides name the view ids App.jsx routes', () => {
   const ids = [...source.matchAll(/setCurrentView\('([^']+)'\)/g)].map(m => m[1]);
-  assert.deepEqual(ids, ['keys', 'certificate', 'dao']); // Data Spaces links are SOON (Josep, 2026-12-15)
+  assert.deepEqual(ids, ['keys', 'certificate']); // the adhesion/DAO guide and its links are gone (the user, 2026-12-16)
 });

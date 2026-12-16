@@ -1,7 +1,7 @@
-// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored. Checks: his header and four guide
+// P11: Josep's How-To & Guides (b4290ec HowToView.jsx) restored. Checks: his header and three guide
 // titles render collapsed; every guide, opened, has his step cards with the copy corrected per
-// docs/RESTORE-SPEC.md §11.2 (no false claim, no derived key, no docs/danube path), Guide 4 worded
-// per D14 (Authority by default, DAO admission mode as an option); the navigation buttons call
+// docs/RESTORE-SPEC.md §11.2 (no false claim, no derived key, no docs/danube path); his Guide 4
+// (adhesion contract and DAO governance) is gone (the user, 2026-12-16); the navigation buttons call
 // setCurrentView with view ids App.jsx routes (H1x, H3x: "UI buttons navigate").
 //
 // SSR drops event handlers and the guides start collapsed, so the opened guides are read from the
@@ -70,16 +70,17 @@ function treeText(node) {
 
 const collapse = (s) => s.replace(/\s+/g, ' ').trim();
 
-test('first render: his header and four guide titles, all guides collapsed', () => {
+test('first render: his header and three guide titles, all guides collapsed', () => {
   const text = textOf(renderWithApp(h(HowToView, { setCurrentView: () => {} })));
   for (const label of [
     'How-to guides',
-    'Data Spaces.',
+    'did:web publishing and key backup.',
     'Request an EV SSL certificate and generate fullchain.pem',
     'Configure your domain and publish did.json',
-    'Encrypt, save and recover keys (Vault Key and Gnosis Chain)',
-    'Adhesion contract and Data Space DAO governance'
+    'Encrypt, save and recover keys (Vault Key and Gnosis Chain)'
   ]) assert.ok(text.includes(label), `missing ${label}`);
+  // Taken out at the user's request (2026-12-16).
+  assert.doesNotMatch(text, /Adhesion contract|DAO governance|Data Spaces/);
   assert.doesNotMatch(text, /1\. Request the EV SSL certificate with your key/);
   assert.doesNotMatch(text, /Open Keys to export/);
 });
@@ -89,8 +90,8 @@ test('the chevron-only toggles have an accessible name with the plain guide titl
   assert.match(html, /aria-label="Expand guide: Request an EV SSL certificate and generate fullchain.pem"/);
   assert.match(html, /aria-label="Expand guide: Configure your domain and publish did.json"/);
   assert.match(html, /aria-label="Expand guide: Encrypt, save and recover keys \(Vault Key and Gnosis Chain\)"/);
-  assert.match(html, /aria-label="Expand guide: Adhesion contract and Data Space DAO governance"/);
-  assert.equal((html.match(/aria-expanded="false"/g) || []).length, 4);
+  assert.doesNotMatch(html, /Expand guide: Adhesion/);
+  assert.equal((html.match(/aria-expanded="false"/g) || []).length, 3);
 });
 
 test('the navigation buttons go to views App.jsx routes (H1x, H3x)', () => {
@@ -108,8 +109,7 @@ test('the navigation buttons go to views App.jsx routes (H1x, H3x)', () => {
   }
   assert.deepEqual(Object.fromEntries(nav), {
     'Open Keys to export your public key →': 'keys',
-    'Open Certificate to upload and generate fullchain.pem →': 'certificate',
-    'Open DAO governance →': 'dao'
+    'Open Certificate to upload and generate fullchain.pem →': 'certificate'
   });
   for (const id of nav.values()) {
     const routed = APP_SOURCE.includes(`currentView === '${id}'`)
@@ -124,7 +124,7 @@ test('without setCurrentView no navigation button is rendered', () => {
   assert.ok(!labels.some(l => l.endsWith('→')), labels.join(' | '));
 });
 
-test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () => {
+test('opened guides: his step cards, copy corrected (§11.2, F7, I1)', () => {
   const text = collapse(treeText(openTree({ setCurrentView: () => {} })));
   // His structure, kept: the numbered steps (sentence case since the calm redesign, docs/DESIGN.md;
   // his coloured "Step n ·" badges were dropped as they repeated the step titles).
@@ -132,15 +132,13 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
     '1. Request the EV SSL certificate with your key', '2. Receive certificate_ssl_ev.cer', '3. Upload it on the Certificate page and export fullchain.pem',
     '1. Web server path (W3C did:web)', '2. HTTP headers (CORS and HTTPS)', 'Nginx configuration example',
     '1. Vault Encryption Key and AES-256-GCM', '2. Three ways to get and keep your private key',
-    'Generated or imported on the Keys page', 'Recovered from Smart Contract', 'Keystore file on hard drive (.vault.json)',
-    '1. Prerequisites: Web3 identity and Clearing House credentials', '2. Sign the adhesion contract (UNE 0087:2025)',
-    '3. Approval by the Data Space Manager and DAO token', '4. DAO admission mode', 'Gaia-X discussion note', 'UNE 0087:2025',
-    'gx:DataSpaceAdhesionContract', 'gx:DataSpaceGovernanceApproval'
+    'Generated or imported on the Keys page', 'Recovered from Smart Contract', 'Keystore file on hard drive (.vault.json)'
   ]) assert.ok(text.includes(s), `missing ${s}`);
-  // The real buttons the guides point to (Keys and Data Spaces labels in test/parity.test.mjs).
+  // His Guide 4 (adhesion contract, Authority approval, DAO admission) is gone (the user, 2026-12-16).
+  assert.doesNotMatch(text, /UNE 0087|DataSpaceAdhesionContract|DataSpaceGovernanceApproval|DAO admission|Approve & Co-sign|Request Access/);
+  // The real buttons the guides point to (Keys labels in test/parity.test.mjs).
   for (const s of ['Generate random key', 'Import raw PEM / JWK', 'Load .pem / .key file', 'Save to hard drive',
-    'Load from hard drive', 'Recover from smart contract', 'Delete on-chain', 'Sign with my Gaia-X Identity and Request Access',
-    'Approve & Co-sign']) assert.ok(text.includes(s), `missing button reference ${s}`);
+    'Load from hard drive', 'Recover from smart contract', 'Delete on-chain']) assert.ok(text.includes(s), `missing button reference ${s}`);
   // Guide 2 (OD2, 2026-12-15): his danube/<org>/<sub>/ folders under /.well-known/, never docs/.
   assert.ok(text.includes('did:web:yourcompany.com:.well-known:danube:yourcompany:main'));
   assert.ok(text.includes('https://yourcompany.com/.well-known/danube/yourcompany/main/did.json'));
@@ -162,24 +160,11 @@ test('opened guides: his step cards, copy corrected (§11.2, F7, I1, D14)', () =
   assert.doesNotMatch(text, /recovery code|never derived from a wallet signature|treat those keys as exposed|cannot be opened|passphrase/i);
   const guide3 = text.slice(text.indexOf('1. Vault Encryption Key'), text.indexOf('Keystore file on hard drive (.vault.json)') + 400);
   assert.doesNotMatch(guide3, /public and permanent/);
-  // Guide 4 (D14, J8, J20): the Authority decides by default; the DAO only in DAO admission mode;
-  // polls execute nothing; the Trezor is not a Gaia-X signing key.
-  assert.match(text, /default admission mode/);
-  assert.match(text, /space in DAO admission mode/);
-  assert.match(text, /does not change anything by itself/);
-  assert.match(text, /event logs: public and permanent/);
   assert.doesNotMatch(text, /P-384 \/ Trezor|quorums|processed automatically/);
   assert.doesNotMatch(text, /Aire Networks|Gaia-X Lab\)/);
   // Guide 1: the Keys Vault exports a public key, not a CSR; the guide says how to make the CSR.
   assert.match(text, /The Keys page does not create the CSR itself/);
   assert.match(text, /openssl req -new -key <file>\.pem -out request\.csr/);
-  // Guide 4 Step 4 (DataSpaceDao.sol): a member opens the proposal; quorum; nobody voted → pending.
-  assert.match(text, /a DAO member opens an Admission proposal/);
-  assert.match(text, /nobody opens it automatically/);
-  assert.match(text, /required turnout \(quorum\)/);
-  assert.match(text, /stays pending if nobody voted/);
-  // The EV / compliance check is the Authority's own (DID Verifier), not the governance panel's.
-  assert.match(text, /governance page checks only the adhesion credential's signature/);
   assert.doesNotMatch(text, /"contract not configured"/);
 });
 

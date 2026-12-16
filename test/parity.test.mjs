@@ -149,8 +149,7 @@ export const ROWS = [
     // His guides, in sentence case and shorter since the calm redesign (docs/DESIGN.md).
     labels: ['How-to guides', 'Request an EV SSL certificate and generate fullchain.pem',
       'Open Keys to export your public key →', 'Open Certificate to upload and generate fullchain.pem →',
-      'Configure your domain and publish did.json', 'Encrypt, save and recover keys (Vault Key and Gnosis Chain)',
-      'Adhesion contract and Data Space DAO governance', 'Open DAO governance →']
+      'Configure your domain and publish did.json', 'Encrypt, save and recover keys (Vault Key and Gnosis Chain)']
   }
 ];
 
