@@ -1,11 +1,27 @@
 #!/bin/sh
-# Local stand-in for the website image (website/Dockerfile), without Docker:
-# Homebrew nginx + php-fpm serving the same files from the same config.
+# Local stand-in for the website image (website/Dockerfile), or with HARNESS_IMAGE=signerapp for
+# the SignerApp image (signerapp/Dockerfile), without Docker: Homebrew nginx + php-fpm serving the
+# same files from the same config.
 #
 #   signerapp/test/harness/harness.sh start [--no-build]   build, assemble, start
 #   signerapp/test/harness/harness.sh stop                  stop what start started
 #   signerapp/test/harness/harness.sh status
 #
+# HARNESS_IMAGE=signerapp (give it to stop and status too): the SignerApp's own stack
+# (docker-compose.signerapp.yml, its own domain). Assembles run-signerapp/ (gitignored) the way
+# signerapp/Dockerfile does, with no website:
+#   run-signerapp/html/signerapp/app    signerapp/dist        (/usr/share/nginx/html/signerapp/app)
+#   run-signerapp/html/files/policies   CONTEXT/empowerx-machine-readable/policies   (…/html/files/policies)
+#   run-signerapp/srv/contact           gas-request.php, mail.php, net.php   (/srv/contact)
+#   run-signerapp/srv/signerapp-api     as below              (/srv/signerapp-api)
+#   run-signerapp/srv/signerapp-config  as below              (/srv/signerapp-config)
+# adapts signerapp/deploy/nginx.conf with the same sed, and takes both PHP-FPM pools from
+# signerapp/Dockerfile's printf lines (ports moved, no user switch). start builds only the app.
+# Same ports as below; it cannot run beside the website mode on the same HARNESS_PORT. Any Host
+# reaches the app (/ redirects to it); Host www.<x> gets the redirect to https://<x>.
+# Then: HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 node signerapp/test/smoke.mjs
+#
+# Without HARNESS_IMAGE (the website image):
 # start runs `node website/build.mjs` and `npm run build` (skip with --no-build),
 # then assembles run/ the way the Dockerfile does:
 #   run/html                      website/dist           (/usr/share/nginx/html)
@@ -34,7 +50,12 @@
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
-RUN=$HERE/run
+IMAGE=${HARNESS_IMAGE:-website}
+case "$IMAGE" in
+  website) RUN=$HERE/run ;;
+  signerapp) RUN=$HERE/run-signerapp ;;
+  *) echo "harness: HARNESS_IMAGE must be website or signerapp" >&2; exit 2 ;;
+esac
 PORT=${HARNESS_PORT:-28480}
 FPM_WWW=$((PORT + 1000))
 FPM_API=$((PORT + 1001))
@@ -61,6 +82,7 @@ status() {
 }
 
 assemble() {
+  if [ "$IMAGE" = signerapp ]; then assemble_signerapp; return; fi
   rm -rf "$RUN/html" "$RUN/srv" "$RUN/tmp"
   mkdir -p "$RUN/html/signerapp/app" "$RUN/srv/contact" "$RUN/srv/signerapp-api" "$RUN/srv/signerapp-config" \
            "$RUN/tmp/php" "$RUN/tmp/cb" "$RUN/tmp/fc" "$RUN/tmp/px" "$RUN/tmp/uw" "$RUN/tmp/sc"
@@ -73,38 +95,7 @@ assemble() {
   cp -R "$W/signerapp-api/config.d" "$RUN/srv/signerapp-api/config.d"
   write_chain_config
 
-  # The repo's server config: only ports, paths and FPM addresses change.
-  sed -e "s/listen 80 default_server;/listen 127.0.0.1:$PORT default_server;/" \
-      -e "s/listen 80;/listen 127.0.0.1:$PORT;/" \
-      -e "s/listen \[::\]:80 default_server;/listen [::1]:$PORT default_server;/" \
-      -e "s/listen \[::\]:80;/listen [::1]:$PORT;/" \
-      -e "s#root /usr/share/nginx/html;#root $RUN/html;#" \
-      -e "s#include fastcgi_params;#include $NGINX_ETC/fastcgi_params;#" \
-      -e "s#/srv/#$RUN/srv/#g" \
-      -e "s/127.0.0.1:9000/127.0.0.1:$FPM_WWW/" -e "s/127.0.0.1:9001/127.0.0.1:$FPM_API/" \
-      "$ROOT/website/deploy/nginx.conf" > "$RUN/site.conf"
-  # Fail if the sed missed something the image relies on.
-  if grep -nE 'listen (\[::\]:)?80|/usr/share/nginx|127\.0\.0\.1:900[01]| /srv/' "$RUN/site.conf"; then
-    echo "harness: nginx.conf has a line the adaptation does not cover" >&2; exit 1
-  fi
-
-  # The http{} block of nginx:alpine's /etc/nginx/nginx.conf, with local paths.
-  cat > "$RUN/nginx.conf" <<EOC
-worker_processes 1;
-pid $RUN/nginx.pid;
-error_log $RUN/error.log;
-events { worker_connections 256; }
-http {
-  include $NGINX_ETC/mime.types;
-  default_type application/octet-stream;
-  sendfile on;
-  keepalive_timeout 65;
-  access_log $RUN/access.log;
-  client_body_temp_path $RUN/tmp/cb; fastcgi_temp_path $RUN/tmp/fc; proxy_temp_path $RUN/tmp/px;
-  uwsgi_temp_path $RUN/tmp/uw; scgi_temp_path $RUN/tmp/sc;
-  include $RUN/site.conf;
-}
-EOC
+  write_nginx_conf "$ROOT/website/deploy/nginx.conf"
 
   # PHP-FPM pools and php.ini as written by website/Dockerfile.
   MAX_API=$(grep -o "pm.max_children = [0-9]*" "$ROOT/website/Dockerfile" | tail -1 | grep -o '[0-9]*$')
@@ -138,8 +129,87 @@ request_terminate_timeout = $TERM_API
 php_admin_value[post_max_size] = $POST_API
 $TEST_ENV
 EOC
+  write_php_ini
+}
+
+# The repo's server config ($1): only ports, paths and FPM addresses change.
+write_nginx_conf() {
+  sed -e "s/listen 80 default_server;/listen 127.0.0.1:$PORT default_server;/" \
+      -e "s/listen 80;/listen 127.0.0.1:$PORT;/" \
+      -e "s/listen \[::\]:80 default_server;/listen [::1]:$PORT default_server;/" \
+      -e "s/listen \[::\]:80;/listen [::1]:$PORT;/" \
+      -e "s#root /usr/share/nginx/html;#root $RUN/html;#" \
+      -e "s#include fastcgi_params;#include $NGINX_ETC/fastcgi_params;#" \
+      -e "s#/srv/#$RUN/srv/#g" \
+      -e "s/127.0.0.1:9000/127.0.0.1:$FPM_WWW/" -e "s/127.0.0.1:9001/127.0.0.1:$FPM_API/" \
+      "$1" > "$RUN/site.conf"
+  # Fail if the sed missed something the image relies on.
+  if grep -nE 'listen (\[::\]:)?80|/usr/share/nginx|127\.0\.0\.1:900[01]| /srv/' "$RUN/site.conf"; then
+    echo "harness: nginx.conf has a line the adaptation does not cover" >&2; exit 1
+  fi
+
+  # The http{} block of nginx:alpine's /etc/nginx/nginx.conf, with local paths.
+  cat > "$RUN/nginx.conf" <<EOC
+worker_processes 1;
+pid $RUN/nginx.pid;
+error_log $RUN/error.log;
+events { worker_connections 256; }
+http {
+  include $NGINX_ETC/mime.types;
+  default_type application/octet-stream;
+  sendfile on;
+  keepalive_timeout 65;
+  access_log $RUN/access.log;
+  client_body_temp_path $RUN/tmp/cb; fastcgi_temp_path $RUN/tmp/fc; proxy_temp_path $RUN/tmp/px;
+  uwsgi_temp_path $RUN/tmp/uw; scgi_temp_path $RUN/tmp/sc;
+  include $RUN/site.conf;
+}
+EOC
+}
+
+# php.ini as written by both Dockerfiles (signerapp-stack.test.mjs keeps their lines equal).
+write_php_ini() {
   printf '%s\n' 'display_errors = Off' 'log_errors = On' "error_log = $RUN/php.log" 'expose_php = Off' \
     'file_uploads = Off' 'post_max_size = 320K' "sys_temp_dir = $RUN/tmp/php" > "$RUN/php.ini"
+}
+
+# The SignerApp image (signerapp/Dockerfile): the app, the relay and gas-request, no website.
+assemble_signerapp() {
+  rm -rf "$RUN/html" "$RUN/srv" "$RUN/tmp"
+  mkdir -p "$RUN/html/signerapp/app" "$RUN/srv/contact" "$RUN/srv/signerapp-api" "$RUN/srv/signerapp-config" \
+           "$RUN/tmp/php" "$RUN/tmp/cb" "$RUN/tmp/fc" "$RUN/tmp/px" "$RUN/tmp/uw" "$RUN/tmp/sc"
+  cp -R "$ROOT/signerapp/dist/." "$RUN/html/signerapp/app/"
+  mkdir -p "$RUN/html/files"
+  cp -R "$ROOT/CONTEXT/empowerx-machine-readable/policies" "$RUN/html/files/policies"
+  W=$ROOT/website
+  cp "$W/contact/gas-request.php" "$W/contact/mail.php" "$W/contact/net.php" "$RUN/srv/contact/"
+  cp "$W"/signerapp-api/*.php "$W"/signerapp-api/*.json "$W/contact/net.php" "$ROOT/signerapp/endpoints.json" "$RUN/srv/signerapp-api/"
+  cp -R "$W/signerapp-api/config.d" "$RUN/srv/signerapp-api/config.d"
+  write_chain_config
+  write_nginx_conf "$ROOT/signerapp/deploy/nginx.conf"
+
+  # Both pools exactly as signerapp/Dockerfile's printf writes them (from '[www]' to the line that
+  # redirects into php-fpm.d), without the user switch and with the harness ports; then this
+  # harness's own lines, which land in the last pool, [signerapp].
+  D=$ROOT/signerapp/Dockerfile
+  POOLS=$(awk -v q="'" '
+    index($0, "> /etc/php83/php-fpm.d/") { on = 0 }
+    $0 == "    " q "[www]" q " \\" { on = 1 }
+    on { s = $0; sub("^    " q, "", s); sub(q " \\\\$", "", s); print s }
+  ' "$D" | grep -vE '^(user|group) = ' \
+    | sed -e "s/^listen = 127.0.0.1:9000$/listen = 127.0.0.1:$FPM_WWW/" -e "s/^listen = 127.0.0.1:9001$/listen = 127.0.0.1:$FPM_API/")
+  if [ "$(printf '%s\n' "$POOLS" | grep -E '^\[' | tr '\n' ' ')" != "[www] [signerapp] " ] \
+     || printf '%s\n' "$POOLS" | grep -q '127\.0\.0\.1:900[01]'; then
+    echo "harness: could not read the [www] and [signerapp] pools from $D" >&2; exit 1
+  fi
+  TEST_ENV=""
+  if [ "${HARNESS_ANVIL:-}" = "1" ]; then TEST_ENV="env[SIGNERAPP_TEST_PRIVATE_UPSTREAMS] = 1"; fi
+  {
+    printf '%s\n' '[global]' "pid = $RUN/fpm.pid" "error_log = $RUN/fpm.log" 'daemonize = yes'
+    printf '%s\n' "$POOLS"
+    printf '%s\n' "env[TMPDIR] = $RUN/tmp/php" "$TEST_ENV"
+  } > "$RUN/fpm.conf"
+  write_php_ini
 }
 
 # override.json from HARNESS_CONTRACTS (or the anvil deployment), and the anvil upstream.
@@ -189,7 +259,7 @@ start() {
     if lsof -nP -iTCP:"$p" -sTCP:LISTEN >/dev/null 2>&1; then echo "port $p is in use; set HARNESS_PORT" >&2; exit 1; fi
   done
   if [ "${1:-}" != "--no-build" ]; then
-    (cd "$ROOT" && node website/build.mjs)
+    if [ "$IMAGE" = website ]; then (cd "$ROOT" && node website/build.mjs); fi
     (cd "$ROOT/signerapp" && npm run build)
   fi
   mkdir -p "$RUN"
@@ -200,7 +270,7 @@ start() {
   "$NGINX" -c "$RUN/nginx.conf" -p "$RUN"
   sleep 1
   status
-  echo "BASE_URL=http://127.0.0.1:$PORT"
+  echo "BASE_URL=http://127.0.0.1:$PORT  (image: $IMAGE)"
 }
 
 case "${1:-}" in

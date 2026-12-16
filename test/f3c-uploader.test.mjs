@@ -235,12 +235,14 @@ test('deployment: the signerapp pool passes UPLOADER_API_KEY explicitly, no cont
   const compose = read('../../docker-compose.yml');
   assert.match(compose, /^ {6}UPLOADER_API_KEY: \$\{UPLOADER_API_KEY:-\}$/m, 'optional, empty by default');
   assert.match(read('../../.env.example'), /^UPLOADER_API_KEY=$/m, 'no value in the example');
-  const nginx = read('../../website/deploy/nginx.conf');
-  const loc = /location = \/signerapp\/api\/publish-uploader \{([^}]*)\}/.exec(nginx)?.[1];
-  assert.ok(loc, 'nginx routes /signerapp/api/publish-uploader');
-  const nginxWait = Number(/fastcgi_read_timeout (\d+)s;/.exec(loc)[1]);
   const curl = Number(/const UPLOADER_TIMEOUT = (\d+);/.exec(read('../../website/signerapp-api/lib-uploader.php'))[1]);
-  assert.ok(curl < nginxWait, `uploader ${curl}s < nginx ${nginxWait}s`);
+  for (const conf of ['../../website/deploy/nginx.conf', '../deploy/nginx.conf']) {
+    const nginx = read(conf);
+    const loc = /location = \/signerapp\/api\/publish-uploader \{([^}]*)\}/.exec(nginx)?.[1];
+    assert.ok(loc, `${conf}: nginx routes /signerapp/api/publish-uploader`);
+    const nginxWait = Number(/fastcgi_read_timeout (\d+)s;/.exec(loc)[1]);
+    assert.ok(curl < nginxWait, `${conf}: uploader ${curl}s < nginx ${nginxWait}s`);
+  }
   const php = read('../../website/signerapp-api/publish-uploader.php');
   assert.ok(php.indexOf("rate_limit('publish-uploader', 5, 600, 30);") > php.indexOf('uploader_enabled($config)'));
   assert.match(php, /take_slot\(.*'\/publish-uploader-host-'.*UPLOADER_HOST_UPLOADS_PER_HOUR, 3600\)/);
@@ -251,6 +253,21 @@ test('deployment: the signerapp pool passes UPLOADER_API_KEY explicitly, no cont
     assert.doesNotMatch(src, /error_log\([^;]*\$key/, `${f}: no key in a log line`);
     assert.doesNotMatch(src, /getenv\('UPLOADER_API_KEY'\)/, `${f}: read through uploader_api_key() (local_only) only`);
   }
+});
+
+test('deployment (SignerApp stack): only the signerapp pool gets UPLOADER_API_KEY; the gas-request pool clears its environment; the stack passes the key, optional', () => {
+  const docker = read('../Dockerfile');
+  const at = docker.indexOf("'[signerapp]'");
+  const www = docker.slice(docker.indexOf("'[www]'"), at);
+  const signerapp = docker.slice(at, docker.indexOf('\n    > ', at));
+  assert.match(signerapp, /'clear_env = yes'/);
+  assert.match(signerapp, /'env\[UPLOADER_API_KEY\] = \$UPLOADER_API_KEY'/);
+  // Unlike the website image's contact pool, this one inherits nothing: it gets the mail settings alone.
+  assert.match(www, /'clear_env = yes'/);
+  assert.doesNotMatch(www, /UPLOADER_API_KEY/);
+  const compose = read('../../docker-compose.signerapp.yml');
+  assert.match(compose, /^ {6}UPLOADER_API_KEY: \$\{UPLOADER_API_KEY:-\}$/m, 'optional, empty by default');
+  assert.doesNotMatch(compose, /Only the SignerApp's PHP(-FPM)? pool receives|9001 only\)/);
 });
 
 test('the Credentials view asks after signing and after compliance, and keeps a standing button; the bundle never names the uploader', () => {

@@ -129,8 +129,9 @@ test('the Credentials page puts the signed adhesions next to the set (ZIP and Pu
 });
 
 // ---- D32: the app is isolated from website pages that open it --------------------------------
-test('nginx: the app location sends Cross-Origin-Opener-Policy same-origin, the website pages do not need it', () => {
-  const nginx = read('../../website/deploy/nginx.conf');
+// Both images serve the app: the website's and the SignerApp's own (docker-compose.signerapp.yml).
+for (const [label, conf] of [['website/deploy/nginx.conf', '../../website/deploy/nginx.conf'], ['signerapp/deploy/nginx.conf', '../deploy/nginx.conf']]) test(`nginx (${label}): the app location sends Cross-Origin-Opener-Policy same-origin, the website pages do not need it`, () => {
+  const nginx = read(conf);
   const app = /location \^~ \/signerapp\/app\/ \{([\s\S]*?)\n {4}\}/.exec(nginx)[1];
   assert.match(app, /add_header Cross-Origin-Opener-Policy "same-origin" always;/);
   // The nested assets location adds no header of its own, so it inherits the app's (COOP included).

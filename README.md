@@ -78,7 +78,10 @@ npm run lint
 
 The server side is PHP in `../website/signerapp-api/` (configuration in `server-config.json` and
 `config.d/*.json`; the app reads the public part from `GET /signerapp/api/config`). In production it
-runs in the website image (`../website/Dockerfile`, nginx config `../website/deploy/nginx.conf`).
+runs in the website image (`../website/Dockerfile`, nginx config `../website/deploy/nginx.conf`) at
+empower-x.io/signerapp/app/ and, once deployed, as a site of its own on its own domain (`Dockerfile`,
+`deploy/nginx.conf`, `../docker-compose.signerapp.yml`; see `docs/DEPLOY.md`). Both copies are kept
+identical by `test/signerapp-stack.test.mjs` while both exist.
 
 ## Tests
 
@@ -97,6 +100,16 @@ npm run harness -- start                                   # builds, assembles t
 BASE_URL=http://127.0.0.1:28480 npm run test:smoke         # routes, headers, CSP, limits
 BASE_URL=http://127.0.0.1:28480 node --test test/e2e.mjs   # signing flow (one real notary request)
 npm run harness -- stop
+```
+
+The same against the SignerApp's own image (`Dockerfile`, `deploy/nginx.conf`; no website, so the
+smoke expects `/` to redirect to the app, `www.<domain>` to `https://<domain>`, the EMPOWER-X policy
+files the app uses at `/policies/<name>` and `/files/policies/`, and a 404 for anything else):
+
+```sh
+HARNESS_IMAGE=signerapp npm run harness -- start             # assembles test/harness/run-signerapp/
+HARNESS_IMAGE=signerapp BASE_URL=http://127.0.0.1:28480 npm run test:smoke
+HARNESS_IMAGE=signerapp npm run harness -- stop
 ```
 
 Chain end-to-end (Foundry needed; anvil with chain id 100, contracts from

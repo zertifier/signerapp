@@ -7,7 +7,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   // Build outputs and generated or vendored trees (test/ui/.out is the UI tests' SSR build,
   // contracts/lib the vendored OpenZeppelin of the Foundry project).
-  globalIgnores(['dist', 'test/harness/run', 'test/ui/.out', 'contracts/lib', 'contracts/out', 'contracts/cache']),
+  globalIgnores(['dist', 'test/harness/run', 'test/harness/run-signerapp', 'test/ui/.out', 'contracts/lib', 'contracts/out', 'contracts/cache']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

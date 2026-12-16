@@ -1,0 +1,88 @@
+# Portainer stack "signerapp": the SignerApp (the app + its PHP relay) as a website of its own, on
+# its own domain (for example signerapp.io), independent of the other stacks (empower-x-web, ...).
+# Same pattern as docker-compose.yml: a Repository stack from zertifier/empower-x-web, branch main,
+# compose path docker-compose.signerapp.yml, served through the shared nginx-proxy + Let's Encrypt
+# companion on the docker_default network. Steps and checks: signerapp/docs/DEPLOY.md.
+#
+# What it serves (signerapp/deploy/nginx.conf): https://<domain>/ redirects to /signerapp/app/ (the
+# app), /signerapp/api/* is its PHP relay, www.<domain> redirects to https://<domain>/..., anything
+# else is a 404.
+#
+# Before the first deploy:
+# 1. DNS: A records for the domain and for www.<domain> pointing to the server, 2.57.128.182 (the
+#    server that runs the empower-x-web stack). acme-companion can only get the certificate once
+#    both resolve.
+# 2. Portainer -> Stacks -> Add stack -> name "signerapp" -> Repository: repo zertifier/empower-x-web,
+#    reference refs/heads/main, compose path docker-compose.signerapp.yml.
+# 3. Environment variables of the stack:
+#      SIGNERAPP_HOSTS=<domain>,www.<domain>     (required, e.g. signerapp.io,www.signerapp.io)
+#      LETSENCRYPT_EMAIL=<the address empower-x-web uses, if it sets one>
+#    and copied from Portainer -> Stacks -> empower-x-web -> Environment variables:
+#      SMTP_USERNAME, SMTP_PASSWORD (required: the gas request form mails through that account),
+#      UPLOADER_API_KEY and any SMTP_* / CONTACT_FROM / TRUSTED_PROXIES override, if set there.
+#    New in this stack (docker-compose.yml never passes them): GAS_REQUEST_TO and GAS_REQUEST_FROM,
+#    only once the gas request form is switched on (features.gasRequest).
+#    They live only in the stack, never in the repository or the image.
+# 4. Deploy the stack.
+#
+# Timeout. nginx-proxy waits 60 s for an answer by default (proxy_read_timeout), but
+# /signerapp/api/compliance may take up to 85 s inside the container (curl 80 s < nginx 85 s <
+# PHP-FPM 90 s < the page 95 s). Give the domain 90 s with a per-host file in the proxy's
+# /etc/nginx/vhost.d volume, named after the domain (one for each name in SIGNERAPP_HOSTS that
+# serves the app; www only redirects):
+#   /etc/nginx/vhost.d/<domain>_location        e.g. /etc/nginx/vhost.d/signerapp.io_location
+# holding exactly these two lines:
+#   proxy_read_timeout 90s;
+#   proxy_send_timeout 90s;
+# nginx-proxy includes it in the domain's location instead of default_location: if a
+# default_location exists on the proxy, copy its lines into this file too.
+
+services:
+  signerapp:
+    restart: always
+    # Rebuild on every deploy; otherwise compose reuses the existing image and a
+    # redeploy keeps serving the previous code.
+    pull_policy: build
+    build:
+      # The root of the repo Portainer cloned. Paths are relative to this file.
+      context: .
+      dockerfile: signerapp/Dockerfile
+      no_cache: true
+    networks:
+      - docker_default
+    environment:
+      # The SignerApp's public names (comma-separated, no spaces): the domain and its www.
+      # nginx-proxy sends them here, and acme-companion gets one certificate for them.
+      VIRTUAL_HOST: ${SIGNERAPP_HOSTS:?set SIGNERAPP_HOSTS to the SignerApp domain and its www, e.g. signerapp.io,www.signerapp.io}
+      LETSENCRYPT_HOST: ${SIGNERAPP_HOSTS:?set SIGNERAPP_HOSTS to the SignerApp domain and its www, e.g. signerapp.io,www.signerapp.io}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+      VIRTUAL_PORT: 80
+      # Addresses whose X-Forwarded-For header is believed, so the rate limits
+      # (SignerApp backend: 10 notary or Clearing House calls per 10 minutes; gas
+      # requests: 3 per hour) see each visitor, not the proxy. signerapp/deploy/nginx.conf
+      # takes the visitor from X-Forwarded-For for the same ranges (set_real_ip_from):
+      # change both together.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.0/8}
+      # Optional: the SignerApp's "Publish to zertifier.com" (POST /signerapp/api/publish-uploader)
+      # sends sets to Zertifier's uploader with this key, the same value as the uploader stack's
+      # API_SECRET_KEY. Empty (the default) keeps that button hidden. In this image only the
+      # signerapp PHP-FPM pool gets it (the gas-request pool clears its environment and is given
+      # the mail settings alone; signerapp/Dockerfile).
+      UPLOADER_API_KEY: ${UPLOADER_API_KEY:-}
+      # Gas request form: the mail goes to GAS_REQUEST_TO (empty = the form answers 503 and
+      # offers the mailto fallback of the server configuration), sent from GAS_REQUEST_FROM, or
+      # CONTACT_FROM when that is empty, over the SMTP account below. The form is off anyway until
+      # features.gasRequest is switched on (website/signerapp-api/config.d/gas.json or the override).
+      GAS_REQUEST_TO: ${GAS_REQUEST_TO:-}
+      GAS_REQUEST_FROM: ${GAS_REQUEST_FROM:-}
+      CONTACT_FROM: ${CONTACT_FROM:-no-reply@zertifier.com}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:?set SMTP_USERNAME in the Portainer stack}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD to the Gmail app password}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-15}
+
+networks:
+  docker_default:
+    external: true

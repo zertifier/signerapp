@@ -100,10 +100,14 @@ test('an entry that does not fit the rules is refused, never guessed at', functi
 
 test('timeouts: curl 80 s < nginx 85 s < php-fpm 90 s < the page 95 s; messages say "timed out" and name the service', function () use ($repo, $endpoints) {
     eq(80, COMPLIANCE_TIMEOUT);
-    $nginx = (string)file_get_contents("$repo/website/deploy/nginx.conf");
-    ok(preg_match('#location = /signerapp/api/compliance \{[^}]*fastcgi_read_timeout (\d+)s;#', $nginx, $m) === 1, 'nginx compliance location');
-    $fpm = (string)file_get_contents("$repo/website/Dockerfile");
-    ok(preg_match("#'request_terminate_timeout = (\d+)s'#", $fpm, $t) === 1, 'pool terminate timeout');
+    // Both images serve the relay while the SignerApp moves to its own stack: same chain in each.
+    foreach (['website/deploy/nginx.conf' => 'website/Dockerfile', 'signerapp/deploy/nginx.conf' => 'signerapp/Dockerfile'] as $conf => $docker) {
+        $nginx = (string)file_get_contents("$repo/$conf");
+        ok(preg_match('#location = /signerapp/api/compliance \{[^}]*fastcgi_read_timeout (\d+)s;#', $nginx, $m) === 1, "$conf: nginx compliance location");
+        $fpm = (string)file_get_contents("$repo/$docker");
+        ok(preg_match("#'request_terminate_timeout = (\d+)s'#", $fpm, $t) === 1, "$docker: pool terminate timeout");
+        eq([85, 90], [(int)$m[1], (int)$t[1]], "$conf, $docker");
+    }
     $page = (string)file_get_contents("$repo/signerapp/src/services/api.js");
     ok(preg_match('#COMPLIANCE_TIMEOUT_MS = ([\d_]+)#', $page, $p) === 1, 'page timeout');
     $chain = [COMPLIANCE_TIMEOUT, (int)$m[1], (int)$t[1], (int)str_replace('_', '', $p[1]) / 1000];
@@ -115,6 +119,12 @@ test('timeouts: curl 80 s < nginx 85 s < php-fpm 90 s < the page 95 s; messages 
     ok((int)$pr[1] > (int)$m[1] && (int)$pr[1] < $chain[3], 'host proxy waits longer than nginx, less than the page');
     ok(strpos($proxy, 'location = /signerapp/api/compliance') < strpos($proxy, 'location / {'), 'placed before location /');
     ok(preg_match('#location = /signerapp/api/compliance \{[^}]*proxy_pass http://127\.0\.0\.1:8080;#', $proxy) === 1, 'same upstream');
+    // The SignerApp's own stack (its own domain) sits behind nginx-proxy (60 s by default): its
+    // compose file documents the per-host vhost.d file, <domain>_location, that raises it.
+    $compose = (string)file_get_contents("$repo/docker-compose.signerapp.yml");
+    ok(str_contains($compose, '/etc/nginx/vhost.d/<domain>_location'), 'vhost.d file for the domain');
+    ok(preg_match('#^\#   proxy_read_timeout (\d+)s;$#m', $compose, $vr) === 1 && str_contains($compose, '#   proxy_send_timeout ' . $vr[1] . 's;'), 'vhost.d timeouts');
+    ok((int)$vr[1] > (int)$m[1] && (int)$vr[1] < $chain[3], 'nginx-proxy waits longer than nginx, less than the page');
     // fetch_pinned: a timeout before the connection was made (CONNECTTIMEOUT) is not "no answer in time".
     $lib = (string)file_get_contents("$repo/website/signerapp-api/lib.php");
     ok(str_contains($lib, '$errno === CURLE_OPERATION_TIMEDOUT && $connected') && str_contains($lib, 'CURLINFO_PRETRANSFER_TIME'), 'timedOut only once connected');

@@ -3,6 +3,9 @@
 // http://127.0.0.1:28480) or the real image / staging (H15).
 //
 //   BASE_URL=http://127.0.0.1:28480 node test/smoke.mjs     the base smoke, then the checks below
+//   SMOKE_IMAGE=signerapp BASE_URL=... node test/smoke.mjs   against the SignerApp's own image
+//                                                            (signerapp/Dockerfile; HARNESS_IMAGE=signerapp works too):
+//                                                            its nginx.conf, no website page checks
 //   node test/smoke.mjs --self-check                         only the expectations vs the repository files (no server)
 //
 // First runs test/harness/smoke.mjs (site, app files, HEAD relays; SMOKE_SKIP_BASE=1 skips it), then:
@@ -39,7 +42,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  APP_HEADERS, SITE_HEADERS, ROUTES, METHODS, CROSS_ORIGIN, BUSY, PHP_LIMITED, PUBLISH_OFF, MYDID_OFF, PHP_LIMITS,
+  APP_HEADERS, SITE_HEADERS, ROUTES, METHODS, CROSS_ORIGIN, BUSY, PHP_LIMITED, PUBLISH_OFF, MYDID_OFF, PHP_LIMITS, IMAGE, CONFS,
   selfCheck, apiLocations, privateStrings, rpcUpstreams, vectors, rawTx
 } from './smoke/expect.mjs';
 import { client, visitor, sleep } from './smoke/http.mjs';
@@ -65,6 +68,7 @@ if (process.argv.includes('--self-check')) finish();
 
 const BASE = (process.env.BASE_URL || '').replace(/\/$/, '');
 if (!BASE) { console.error('set BASE_URL (or run with --self-check)'); process.exit(2); }
+console.log(`\ntarget image: ${IMAGE} (limits read from ${CONFS[IMAGE].join('/')})`);
 const U = new URL(BASE);
 const LOOPBACK = /^127\./.test(U.hostname);
 const RATE_LIMITS = (process.env.SMOKE_RATE_LIMITS ?? (LOOPBACK ? '1' : '0')) === '1';
@@ -149,10 +153,16 @@ const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split('
     check(fa.length === 1 && fa[0] === "frame-ancestors 'none'" && r.h.get('x-frame-options') === 'DENY',
       `GET ${p}: frame-ancestors 'none' (one directive) and X-Frame-Options DENY`, `${fa} ${r.h.get('x-frame-options')}`);
   }
-  {
+  if (IMAGE === 'website') {
     const r = await request('/');
     const bad = siteBad(r);
     check(r.status === 200 && !bad, 'GET /: website CSP and Permissions-Policy (publickey-credentials denied) exactly', `${r.status} ${bad}`);
+  } else {
+    // The SignerApp's own domain: / only redirects to the app, with the site's headers.
+    const r = await request('/');
+    const bad = siteBad(r);
+    check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && !bad,
+      'GET / (signerapp image): 301 /signerapp/app/, website CSP and Permissions-Policy exactly', `${r.status} ${r.h.get('location')} ${bad}`);
   }
   {
     // /signerapp only redirects to the app (the old information page is gone), with the site's headers.

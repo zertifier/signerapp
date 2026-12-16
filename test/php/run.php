@@ -35,9 +35,22 @@ function copy_tree(string $from, string $to): void {
     }
 }
 
-/** nginx.conf's exact API routes: name => script path relative to /srv. */
+/**
+ * nginx.conf's exact API routes: name => script path relative to /srv. The website's and the
+ * SignerApp stack's nginx.conf (both deployed while the app moves) must route them identically.
+ */
 function nginx_routes(): array {
-    $conf = (string)file_get_contents(repo_root() . '/website/deploy/nginx.conf');
+    $website = nginx_routes_of(repo_root() . '/website/deploy/nginx.conf');
+    $signerapp = nginx_routes_of(repo_root() . '/signerapp/deploy/nginx.conf');
+    if ($website !== $signerapp) {
+        fwrite(STDERR, "website/deploy/nginx.conf and signerapp/deploy/nginx.conf route /signerapp/api/ differently\n");
+        exit(1);
+    }
+    return $website;
+}
+
+function nginx_routes_of(string $file): array {
+    $conf = (string)file_get_contents($file);
     preg_match_all('#location = /signerapp/api/([\w-]+) \{([^}]*)\}#', $conf, $m, PREG_SET_ORDER);
     $routes = [];
     foreach ($m as $block) {

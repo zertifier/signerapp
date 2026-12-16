@@ -1,5 +1,11 @@
 // Checks a running site (the harness, or the real image) the way the browser and the
 // SignerApp use it. Usage: BASE_URL=http://127.0.0.1:28480 node signerapp/test/harness/smoke.mjs
+// SMOKE_IMAGE=signerapp (or HARNESS_IMAGE=signerapp): the target is the SignerApp's own site
+// (signerapp/Dockerfile: the harness in that mode, `docker run`, or https://<its domain>), which
+// serves nothing but the app and the EMPOWER-X policy files it uses: / redirects to /signerapp/app/,
+// www.<domain> to https://<domain>/... (checked with made-up Host headers on a loopback BASE_URL, and
+// at https://www.<domain> on the live domain), and the website checks (its page, the /ca/ and /es/
+// redirects, www.empower-x.io) give way to "anything else is a 404".
 // Sends no request to a notary or Clearing House (every compliance case fails validation first): the only outside request is one
 // resolve of deltaDAO's notary did.json (skip it with SMOKE_NO_RESOLVE=1), plus one live VAT check with SMOKE_LIVE=1.
 // The resolve checks of private addresses answer 400 with HARNESS_ANVIL=1 too: the test switch admits only the
@@ -10,6 +16,7 @@ import { join } from 'node:path';
 import http from 'node:http';
 
 const BASE = (process.env.BASE_URL || '').replace(/\/$/, '');
+const SIGNERAPP_IMAGE = (process.env.SMOKE_IMAGE || process.env.HARNESS_IMAGE || 'website') === 'signerapp';
 if (!BASE) { console.error('set BASE_URL'); process.exit(2); }
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 // The app's headers (docs/RESTORE-SPEC.md §4.3, D32): never framed, the only page allowed WebAuthn.
@@ -44,22 +51,83 @@ const hasAppSecurity = (r) => Object.entries(APP_SECURITY).every(([k, v]) => r.h
 // Site
 let r = await get('/healthz');
 check(r.status === 200 && r.body === 'ok\n', 'GET /healthz', r.status);
-r = await get('/');
-check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r), 'GET / site page with site CSP', r.status);
-// The old information page is gone: its addresses, in every language, open the app.
-for (const p of ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp', '/ca/signerapp.html', '/signerapp/app']) {
+if (!SIGNERAPP_IMAGE) {
+  r = await get('/');
+  check(r.status === 200 && ct(r) === 'text/html' && isSiteCsp(r) && hasSecurity(r), 'GET / site page with site CSP', r.status);
+} else {
+  // The SignerApp's own domain: its / opens the app (relative, so it stays on https and the domain).
+  r = await get('/');
+  check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && hasSecurity(r),
+    'GET / -> 301 /signerapp/app/ (signerapp image: the domain opens the app), site headers', `${r.status} ${r.h.get('location')}`);
+  // It serves nothing else.
+  for (const p of ['/join', '/index.html', '/signerappx', '/ca/signerapp', '/signerapp/apix']) {
+    r = await get(p);
+    check(r.status === 404 && isSiteCsp(r) && hasSecurity(r), `GET ${p} -> 404 (signerapp image: nothing but the app), site headers`, r.status);
+  }
+}
+// The old information page is gone: its addresses, in every language, open the app. The
+// SignerApp's own domain keeps only the English ones (the /ca/ and /es/ forms were website pages).
+const OLD_PAGES = ['/signerapp', '/signerapp/', '/signerapp.html', '/ca/signerapp', '/es/signerapp', '/ca/signerapp.html', '/signerapp/app']
+  .filter(p => !SIGNERAPP_IMAGE || !/^\/(ca|es)\//.test(p));
+for (const p of OLD_PAGES) {
   r = await get(p);
   check(r.status === 301 && r.h.get('location') === '/signerapp/app/' && hasSecurity(r),
     `GET ${p} -> 301 /signerapp/app/ with the site headers`, `${r.status} ${r.h.get('location')}`);
 }
-// fetch() ignores a Host header, so this one goes through node:http.
-const www = await new Promise((resolve, reject) => {
-  const u = new URL(`${BASE}/join?x=1`);
-  http.get({ host: u.hostname, port: u.port, path: u.pathname + u.search, headers: { Host: 'www.empower-x.io' } }, (res) => {
+// fetch() ignores a Host header, so these go through node:http.
+const withHost = (path, host) => new Promise((resolve, reject) => {
+  const u = new URL(`${BASE}${path}`);
+  http.get({ host: u.hostname, port: u.port, path: u.pathname + u.search, headers: { Host: host } }, (res) => {
     res.resume(); resolve({ status: res.statusCode, location: res.headers.location });
   }).on('error', reject);
 });
-check(www.status === 301 && www.location === 'https://empower-x.io/join?x=1', 'www.empower-x.io -> 301 https://empower-x.io/…', `${www.status} ${www.location}`);
+if (!SIGNERAPP_IMAGE) {
+  const www = await withHost('/join?x=1', 'www.empower-x.io');
+  check(www.status === 301 && www.location === 'https://empower-x.io/join?x=1', 'www.empower-x.io -> 301 https://empower-x.io/…', `${www.status} ${www.location}`);
+} else if (/^(127\.|\[::1\]$|localhost$)/.test(new URL(BASE).hostname)) {
+  // The container itself (the harness, `docker run`): any Host reaches it, so made-up names show
+  // the domain is not written in the config: www.<any domain> goes to https://<that domain>, path
+  // and query kept.
+  for (const [path, host, want] of [
+    ['/signerapp/app/x?y=1', 'www.example.test', 'https://example.test/signerapp/app/x?y=1'],
+    ['/', 'www.signerapp.example', 'https://signerapp.example/']
+  ]) {
+    const www = await withHost(path, host);
+    check(www.status === 301 && www.location === want, `Host ${host}: ${path} -> 301 ${want}`, `${www.status} ${www.location}`);
+  }
+  // The domain itself (any other name) gets the app, with relative redirects.
+  const apex = await withHost('/', 'example.test');
+  check(apex.status === 301 && apex.location === '/signerapp/app/', 'Host example.test: / -> 301 /signerapp/app/ (relative, same domain)', `${apex.status} ${apex.location}`);
+} else {
+  // The live domain, behind nginx-proxy, which routes only the stack's own names: ask
+  // https://www.<domain> itself (its certificate covers www too, SIGNERAPP_HOSTS).
+  const apex = new URL(BASE).host.replace(/^www\./i, '');
+  const want = `https://${apex}/signerapp/app/x?y=1`;
+  const res = await fetch(`https://www.${apex}/signerapp/app/x?y=1`, { redirect: 'manual' }).catch(e => ({ status: String(e.cause?.code || e.message), headers: new Headers() }));
+  check(res.status === 301 && res.headers.get('location') === want, `https://www.${apex}/signerapp/app/x?y=1 -> 301 ${want}`, `${res.status} ${res.headers.get('location')}`);
+}
+{
+  // The EMPOWER-X ODRL policy files the app links (Data Provider) and fetches same-origin (Service
+  // Offering designer): both images serve them at the same paths, byte for byte the repository's,
+  // readable by any site.
+  const POLICIES = fileURLToPath(new URL('../../../CONTEXT/empowerx-machine-readable/policies/', import.meta.url));
+  for (const [p, file, type] of [
+    // application/json: try_files serves the .odrl.json file, whose extension sets the type (the
+    // location's default_type application/ld+json never applies, on empower-x.io either).
+    ...['open', 'participants', 'restricted', 'compute-to-data'].map(n => [`/policies/${n}`, `${n}.odrl.json`, 'application/json']),
+    ['/files/policies/policy-mapping.json', 'policy-mapping.json', 'application/json'],
+    ['/files/policies/open.odrl.json', 'open.odrl.json', 'application/json']
+  ]) {
+    r = await get(p);
+    check(r.status === 200 && ct(r) === type && r.body === readFileSync(join(POLICIES, file), 'utf8')
+      && r.h.get('access-control-allow-origin') === '*' && isSiteCsp(r) && hasSecurity(r),
+    `GET ${p}: ${file}, ${type}, CORS *, site headers`, `${r.status} ${ct(r)} ${r.h.get('access-control-allow-origin')}`);
+  }
+  for (const p of ['/policies/other', '/files/policies/missing.json', ...(SIGNERAPP_IMAGE ? ['/files/rulebook/rulebook-index.json'] : [])]) {
+    r = await get(p);
+    check(r.status === 404, `GET ${p} -> 404${SIGNERAPP_IMAGE ? ' (signerapp image: only the policy files)' : ''}`, r.status);
+  }
+}
 
 // App: index, SPA fallback and every file of dist/
 const index = readFileSync(join(DIST, 'index.html'), 'utf8');

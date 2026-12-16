@@ -1,6 +1,7 @@
 // Expected answers for test/smoke.mjs (docs/RESTORE-SPEC.md §4.2, §4.3, §7.4, §8.2 N-RPC/N-U/N-CSP).
-// Pure: reads only repository files (website/deploy/nginx.conf, website/signerapp-api/*.php,
-// website/contact/gas-request.php, config.d/*.json, test/fixtures/relay-vectors/*.json), never the
+// Pure: reads only repository files (website/deploy/nginx.conf and signerapp/deploy/nginx.conf,
+// website/signerapp-api/*.php, website/contact/gas-request.php, config.d/*.json,
+// test/fixtures/relay-vectors/*.json), never the
 // network. selfCheck() proves that what the smoke expects is what those files say, so a change in
 // nginx.conf or a relay script that the smoke does not know about fails `node test/smoke.mjs --self-check`
 // instead of passing unnoticed.
@@ -10,6 +11,14 @@ import { join } from 'node:path';
 
 export const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (...p) => readFileSync(join(ROOT, ...p), 'utf8');
+
+/**
+ * The image the smoke talks to: 'website' (website/Dockerfile, the default) or 'signerapp'
+ * (signerapp/Dockerfile, the SignerApp's own stack), from SMOKE_IMAGE, else HARNESS_IMAGE.
+ * Both are deployed while the SignerApp moves to its own stack, so selfCheck() checks both configs.
+ */
+export const IMAGE = (process.env.SMOKE_IMAGE || process.env.HARNESS_IMAGE || 'website') === 'signerapp' ? 'signerapp' : 'website';
+export const CONFS = { website: ['website', 'deploy', 'nginx.conf'], signerapp: ['signerapp', 'deploy', 'nginx.conf'] };
 
 // §4.3 / D32, exactly. The app is never framed and is the only page on the origin allowed WebAuthn.
 export const APP_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
@@ -98,9 +107,9 @@ export const PHP_LIMITS = {
   'publish-uploader': { file: 'website/signerapp-api/publish-uploader.php', call: "rate_limit('publish-uploader', 5, 600, 30)", max: 5, window: 600 }
 };
 
-/** The nginx.conf text with comments removed. */
-export function nginxConf() {
-  return read('website', 'deploy', 'nginx.conf').replace(/#[^\n]*/g, '');
+/** The nginx.conf text of an image (default: the one the smoke talks to) with comments removed. */
+export function nginxConf(image = IMAGE) {
+  return read(...CONFS[image]).replace(/#[^\n]*/g, '');
 }
 
 /** The body of the block that starts with `head` (balanced braces), or null. */
@@ -203,28 +212,33 @@ export function rawTx(error) {
 export function selfCheck() {
   const rows = [];
   const add = (ok, what, detail = '') => rows.push([Boolean(ok), what, detail]);
-  const conf = nginxConf();
-  // The main server block runs from its server_name to the end of the file (it is the last block).
-  const at = conf.indexOf('server_name _;');
-  const server = at < 0 ? '' : conf.slice(at);
-  const site = addHeaders(server);
-  add(site['content-security-policy'] === SITE_CSP, 'nginx.conf: website CSP is the one the smoke expects (frame-ancestors \'self\', HEAD)');
-  add(site['permissions-policy'] === SITE_PP, 'nginx.conf: website Permissions-Policy denies publickey-credentials (§4.3)');
-  add(site['x-frame-options'] === 'SAMEORIGIN', 'nginx.conf: website X-Frame-Options SAMEORIGIN');
-  const app = addHeaders(block(server, 'location ^~ /signerapp/app/ {') ?? '');
-  add(app['content-security-policy'] === APP_CSP, 'nginx.conf: app CSP equals §4.3 (frame-ancestors \'none\')', app['content-security-policy']);
-  add(app['permissions-policy'] === APP_PP, 'nginx.conf: app Permissions-Policy equals §4.3', app['permissions-policy']);
-  add(app['x-frame-options'] === 'DENY', 'nginx.conf: app X-Frame-Options DENY');
-  add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read('website', 'deploy', 'nginx.conf')), 'nginx.conf never sets the test switch (I13)');
+  for (const image of Object.keys(CONFS)) {
+    const name = CONFS[image].join('/');
+    const conf = nginxConf(image);
+    // The main server block runs from its server_name to the end of the file (it is the last block).
+    const at = conf.indexOf('server_name _;');
+    const server = at < 0 ? '' : conf.slice(at);
+    const site = addHeaders(server);
+    add(site['content-security-policy'] === SITE_CSP, `${name}: website CSP is the one the smoke expects (frame-ancestors 'self', HEAD)`);
+    add(site['permissions-policy'] === SITE_PP, `${name}: website Permissions-Policy denies publickey-credentials (§4.3)`);
+    add(site['x-frame-options'] === 'SAMEORIGIN', `${name}: website X-Frame-Options SAMEORIGIN`);
+    const app = addHeaders(block(server, 'location ^~ /signerapp/app/ {') ?? '');
+    add(app['content-security-policy'] === APP_CSP, `${name}: app CSP equals §4.3 (frame-ancestors 'none')`, app['content-security-policy']);
+    add(app['permissions-policy'] === APP_PP, `${name}: app Permissions-Policy equals §4.3`, app['permissions-policy']);
+    add(app['x-frame-options'] === 'DENY', `${name}: app X-Frame-Options DENY`);
+    add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read(...CONFS[image])), `${name} never sets the test switch (I13)`);
 
-  const locs = apiLocations(conf);
-  const names = locs.map(l => l.name).sort();
-  add(JSON.stringify(names) === JSON.stringify(ROUTES.map(r => r.name).sort()),
-    'every exact /signerapp/api/ location of nginx.conf is a route the smoke covers, and no other', names.join(' '));
+    const locs = apiLocations(conf);
+    const names = locs.map(l => l.name).sort();
+    add(JSON.stringify(names) === JSON.stringify(ROUTES.map(r => r.name).sort()),
+      `every exact /signerapp/api/ location of ${name} is a route the smoke covers, and no other`, names.join(' '));
+    for (const r of ROUTES) {
+      const l = locs.find(x => x.name === r.name);
+      add(l && l.pool === r.pool && l.script === r.script && l.status === '429' && l.busy && Number.isFinite(l.perVisitor) && Number.isFinite(l.global),
+        `${name}: ${r.name} -> ${r.pool} ${r.script}, per-visitor and global connection limits, JSON 429`, l ? `${l.pool} ${l.script} ${l.perVisitor}/${l.global}` : 'missing');
+    }
+  }
   for (const r of ROUTES) {
-    const l = locs.find(x => x.name === r.name);
-    add(l && l.pool === r.pool && l.script === r.script && l.status === '429' && l.busy && Number.isFinite(l.perVisitor) && Number.isFinite(l.global),
-      `nginx.conf: ${r.name} -> ${r.pool} ${r.script}, per-visitor and global connection limits, JSON 429`, l ? `${l.pool} ${l.script} ${l.perVisitor}/${l.global}` : 'missing');
     const file = r.name === 'gas-request' ? ['website', 'contact', 'gas-request.php'] : ['website', 'signerapp-api', `${r.name}.php`];
     const src = read(...file);
     const method = r.name === 'gas-request'

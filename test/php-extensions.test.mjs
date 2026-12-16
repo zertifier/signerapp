@@ -1,4 +1,5 @@
-// Every PHP extension the server code calls is installed in the container (website/Dockerfile).
+// Every PHP extension the server code calls is installed in the container (website/Dockerfile, and
+// signerapp/Dockerfile of the SignerApp's own stack, which runs the same PHP).
 // Alpine's php83 builds in only the core extensions; ctype was missing, so rpc.php's ctype_xdigit()
 // threw and every eth_call / eth_estimateGas answered 500 "internal error" in production (2026-12-15):
 // the Keys page could not read or save CredentialsStorage records. Local PHP has ctype built in, so
@@ -29,11 +30,15 @@ const PREFIXES = {
   zip: /\bzip_[a-z_]+\s*\(|\bnew\s+\\?ZipArchive\b/
 };
 
+// Both images that run the PHP code.
+const DOCKERFILES = { 'website/Dockerfile': new URL('Dockerfile', root), 'signerapp/Dockerfile': new URL('../signerapp/Dockerfile', root) };
+
 const phpFiles = ['signerapp-api', 'contact'].flatMap((dir) =>
   fs.readdirSync(new URL(dir + '/', root)).filter((f) => f.endsWith('.php')).map((f) => path.join(dir, f)));
 
-test('php extensions: each one the PHP code calls is installed in the container', () => {
-  const docker = fs.readFileSync(new URL('Dockerfile', root), 'utf8');
+for (const [name, file] of Object.entries(DOCKERFILES)) {
+test(`php extensions: each one the PHP code calls is installed in the container (${name})`, () => {
+  const docker = fs.readFileSync(file, 'utf8');
   const apk = docker.match(/apk add --no-cache ([^\\\n]+)/);
   assert.ok(apk, 'the Dockerfile installs PHP with apk add');
   const installed = new Set(apk[1].trim().split(/\s+/));
@@ -44,10 +49,11 @@ test('php extensions: each one the PHP code calls is installed in the container'
     const users = phpFiles.filter((f) => re.test(fs.readFileSync(new URL(f, root), 'utf8').replace(/^\s*(\/\/|\*|#).*$/gm, '')));
     if (users.length && !installed.has(`php83-${ext}`)) missing.push(`php83-${ext} (used in ${users.join(', ')})`);
   }
-  assert.deepEqual(missing, [], 'add these to the apk add line of website/Dockerfile');
+  assert.deepEqual(missing, [], `add these to the apk add line of ${name}`);
 });
 
-test('php extensions: ctype is installed (rpc.php and lib-rlp.php call ctype_xdigit)', () => {
-  const docker = fs.readFileSync(new URL('Dockerfile', root), 'utf8');
+test(`php extensions: ctype is installed (rpc.php and lib-rlp.php call ctype_xdigit) (${name})`, () => {
+  const docker = fs.readFileSync(file, 'utf8');
   assert.match(docker, /apk add --no-cache [^\n]*\bphp83-ctype\b/);
 });
+}
