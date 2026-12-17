@@ -7,13 +7,15 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
-// npm run dev: /changelog opens changelog.html, as deploy/nginx.conf does in production.
-function changelogPath() {
+// npm run dev: /changelog and /specs open changelog.html and specs.html, as deploy/nginx.conf
+// does in production.
+function docPaths() {
   return {
-    name: 'signerapp-changelog-path',
+    name: 'signerapp-doc-paths',
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
-        if (/^\/changelog\/?(?:\?.*)?$/.test(req.url ?? '')) req.url = '/changelog.html'
+        const m = /^\/(changelog|specs)\/?(?:\?.*)?$/.exec(req.url ?? '')
+        if (m) req.url = `/${m[1]}.html`
         next()
       })
     },
@@ -26,17 +28,19 @@ function changelogPath() {
 // dev/api/*.mjs for the endpoints added in the restore).
 export default defineConfig({
   base: '/',
-  plugins: [react(), signerappApiPlugin({ endpoints }), changelogPath()],
+  plugins: [react(), signerappApiPlugin({ endpoints }), docPaths()],
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
   build: {
     rolldownOptions: {
-      // Two pages: the app (index.html, served at /) and the public changelog (changelog.html,
-      // served at /changelog by deploy/nginx.conf), which shows CHANGELOG.md.
+      // Three pages: the app (index.html, served at /) and the public documentation pages,
+      // changelog.html (CHANGELOG.md) and specs.html (SPECS.md), served at /changelog and /specs by
+      // deploy/nginx.conf. scripts/check-dist.mjs knows the specs entry's chunk name (specs-*).
       input: {
         main: path.resolve(HERE, 'index.html'),
         changelog: path.resolve(HERE, 'changelog.html'),
+        specs: path.resolve(HERE, 'specs.html'),
       },
       output: {
         // Everything from node_modules goes into vendor-* chunks, so scripts/check-dist.mjs can hold

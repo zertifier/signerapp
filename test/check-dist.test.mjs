@@ -75,6 +75,21 @@ test('Josep\'s login signature (D7, 2026-12-14): "Hello Gaia-x" and personal_sig
   for (const s of ['"eth_sign"', 'signMessage(']) assert.ok(FORBIDDEN_IN_APP_CODE.includes(s), s);
 });
 
+test('the /specs page may quote "Hello Gaia-x" as often as SPECS.md does, in its own chunk only', () => {
+  const login = 'r({method:"personal_sign",params:[h(u("Hello Gaia-x")),a]})';
+  const doc = path.join(TMP, 'SPECS-fixture.md');
+  fs.writeFileSync(doc, 'signs "Hello Gaia-x" once');
+  const docSources = [{ chunk: /^specs-[\w-]+\.js$/, source: doc }];
+  const specsChunk = 'x="signs \\"Hello Gaia-x\\" once"';
+  assert.deepEqual(run(fixture({ assets: { 'index-a.js': login, 'specs-c.js': specsChunk } }), { docSources }), []);
+  // One more than SPECS.md, the same text in another chunk, or no SPECS.md: refused.
+  assert.ok(run(fixture({ assets: { 'index-a.js': login, 'specs-c.js': specsChunk + ';"Hello Gaia-x"' } }), { docSources }).some(p => p.includes('"Hello Gaia-x" appears 2 times')));
+  assert.ok(run(fixture({ assets: { 'index-a.js': login, 'other-c.js': specsChunk } }), { docSources }).some(p => p.includes('"Hello Gaia-x" appears 2 times')));
+  assert.ok(run(fixture({ assets: { 'index-a.js': login, 'specs-c.js': specsChunk } }), { docSources: [{ ...docSources[0], source: doc + '.missing' }] }).some(p => p.includes('"Hello Gaia-x" appears 2 times')));
+  // personal_sign is not in SPECS.md, so the specs chunk may not name it.
+  assert.ok(run(fixture({ assets: { 'index-a.js': login, 'specs-c.js': 'personal_sign' } }), { docSources }).some(p => p.includes('"personal_sign" appears 2 times')));
+});
+
 test('removed storage keys are banned as string literals, not as the patterns that delete them', () => {
   for (const [key, scope] of STORAGE_KEYS) {
     for (const q of ['"', "'", '`']) {

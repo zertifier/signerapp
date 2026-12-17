@@ -94,6 +94,22 @@ export const ONCE_IN_APP_CODE = ['Hello Gaia-x', 'personal_sign'];
 
 const occurrences = (text, s) => text.split(s).length - 1;
 
+// Documentation that may quote a ONCE_IN_APP_CODE string as text: the /specs page's entry chunk
+// (specs-*.js, vite.config.js) bundles SPECS.md, which describes the login signature. That chunk
+// may hold each string as often as SPECS.md itself does, and no more; every other occurrence still
+// counts. Source files that do not exist allow nothing.
+export const DEFAULT_DOC_SOURCES = [
+  { chunk: /^specs-[\w-]+\.js$/, source: path.resolve(HERE, '../SPECS.md') }
+];
+
+function docAllowance(file, s, docSources) {
+  let n = 0;
+  for (const d of docSources) {
+    if (d.chunk.test(file) && fs.existsSync(d.source)) n += occurrences(fs.readFileSync(d.source, 'utf8'), s);
+  }
+  return n;
+}
+
 // localStorage keys of removed features, as [key, scope]: banned when they open a string literal.
 export const STORAGE_KEYS = [
   ['zetagate_vault_', 'bundle'],
@@ -270,7 +286,7 @@ const usesStorageKey = (text, key) => ['"', "'", '`'].some(q => text.includes(q 
 
 /**
  * @param {string} distDir
- * @param {{ serverConfigDir?: string, endpointsFile?: string, requireStrings?: boolean }} [options]
+ * @param {{ serverConfigDir?: string, endpointsFile?: string, requireStrings?: boolean, docSources?: {chunk: RegExp, source: string}[] }} [options]
  *   requireStrings defaults to true: a build without REQUIRED_IN_BUNDLE is not deployable.
  * @returns {string[]} problems; empty when the build may be deployed
  */
@@ -278,7 +294,8 @@ export function checkDist(distDir, options = {}) {
   const {
     serverConfigDir = DEFAULT_SERVER_CONFIG_DIR,
     endpointsFile = DEFAULT_ENDPOINTS_FILE,
-    requireStrings = true
+    requireStrings = true,
+    docSources = DEFAULT_DOC_SOURCES
   } = options;
   const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
   // Every built page (index.html, and changelog.html for /changelog) gets the index.html checks.
@@ -311,7 +328,7 @@ export function checkDist(distDir, options = {}) {
     all += text;
     for (const s of ONCE_IN_APP_CODE) {
       if (s === 'personal_sign' && !appCode) continue;
-      for (let k = occurrences(text, s); k > 0; k--) onceSeen.get(s).push({ file, appCode });
+      for (let k = occurrences(text, s) - docAllowance(file, s, docSources); k > 0; k--) onceSeen.get(s).push({ file, appCode });
     }
     for (const s of FORBIDDEN_IN_BUNDLE) if (text.includes(s)) problems.push(`${file} contains "${s}"`);
     for (const s of dynamic) if (text.includes(s)) problems.push(`${file} contains "${s}" (named in the server configuration: relay it)`);

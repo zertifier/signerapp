@@ -13,3 +13,12 @@ Every change you make to the SignerApp gets an entry in [CHANGELOG.md](CHANGELOG
 - Changes nobody would notice (refactors, tests, comments, tooling) need no entry. A security fix always gets one, under `### Security`, without the details that would help an attacker.
 - Never put secrets, private keys, personal data, server-only host names or e-mail addresses in it. The text is bundled into the public page, and `npm run build` (scripts/check-dist.mjs) fails on server-only hosts and on the banned strings listed there.
 - Run `npm test`: test/changelog.test.mjs checks the format and fails on anything the page cannot show.
+
+## Keep the technical specifications true
+
+[SPECS.md](SPECS.md) is the public technical specification, shown at https://signerapp.zertifier.com/specs (the page is `specs.html`, rendered by `src/specs/` with `src/docs/markdown.js`).
+
+- When a change makes anything in it wrong (a feature, an algorithm, a provider, a file name, a dependency version, what is or is not available yet), correct SPECS.md in the same commit. Describe only what the code does today.
+- When `package.json` gets a new version, SPECS.md states it in its header and in section 8.
+- Its format: one `# ` title, `## N. Section` and `### Subsection` headings, paragraphs, `- ` lists with one nested level (two spaces), and the inline markup above. test/specs.test.mjs checks the format, the version, the dependency versions against package-lock.json and the repository links.
+- The same bans as the changelog apply: the text is bundled into the public page.

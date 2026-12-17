@@ -251,10 +251,13 @@ test('nginx: the app is at / (index.html and its built files, app headers, no fa
   // A path that is not a built file is a 404: no $uri/ (directories) and no index.html fallback.
   assert.ok(block(s, 'location / {').endsWith(' try_files $uri =404; }'));
   assert.equal((s.match(/try_files [^;]*index\.html/g) || []).length, 1, 'only / serves index.html');
-  // The public changelog page: /changelog serves changelog.html with the app's headers, /changelog/ redirects.
-  assert.deepEqual(appHeaders('location = /changelog {'), root, '/changelog gets the same headers as /');
-  assert.ok(block(s, 'location = /changelog {').endsWith(' try_files /changelog.html =404; }'));
-  assert.match(s, /location = \/changelog\/ \{ return 301 \/changelog; \}/);
+  // The public documentation pages: /changelog and /specs serve their page with the app's headers,
+  // the same path with a trailing slash redirects.
+  for (const page of ['changelog', 'specs']) {
+    assert.deepEqual(appHeaders(`location = /${page} {`), root, `/${page} gets the same headers as /`);
+    assert.ok(block(s, `location = /${page} {`).endsWith(` try_files /${page}.html =404; }`));
+    assert.ok(s.includes(`location = /${page}/ { return 301 /${page}; }`), `/${page}/ redirects`);
+  }
   // The old addresses: the information page and /signerapp/app/ (where the app was until 2026-12-16).
   assert.match(s, /location = \/signerapp\/app \{ return 301 \/; \}/);
   assert.match(s, /location \^~ \/signerapp\/app\/ \{ return 301 \/; \}/);

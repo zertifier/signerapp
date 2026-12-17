@@ -14,6 +14,7 @@ Inline: **bold**, `code`, [text](https://… or /…). No other Markdown.
 
 ### Added
 - A **Changelog** page at `/changelog`, linked from the start screen and the sidebar, with the history of the SignerApp's changes.
+- A **Technical specifications** page at [/specs](/specs), linked from the start screen, the sidebar and the changelog: architecture, credentials, verification, keys and wallets, standards, security, the implementation stack and the roadmap.
 
 ## 2026-12-16
 

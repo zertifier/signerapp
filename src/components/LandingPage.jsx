@@ -37,6 +37,7 @@ const translations = {
 
     footerText: "© 2026 SignerApp Platform by Zertifier",
     changelog: "Changelog",
+    specs: "Technical specifications",
     langGroup: "Language"
   },
   ca: {
@@ -59,6 +60,7 @@ const translations = {
 
     footerText: "© 2026 Plataforma SignerApp per Zertifier",
     changelog: "Registre de canvis",
+    specs: "Especificacions tècniques",
     langGroup: "Idioma"
   }
 };
@@ -549,7 +551,7 @@ function LandingPage({ connectWallet }) {
       </main>
 
       <footer className="lp-wrap lp-footer">
-        <p>{t.footerText} · <a href="/changelog" className="lp-footer-link">{t.changelog}</a></p>
+        <p>{t.footerText} · <a href="/specs" className="lp-footer-link">{t.specs}</a> · <a href="/changelog" className="lp-footer-link">{t.changelog}</a></p>
       </footer>
 
       {/* ======================================================== */}
