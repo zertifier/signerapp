@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, Award, HelpCircle, SearchCheck } from 'lucide-react';
+import { X, Key, ShieldCheck, LogOut, Briefcase, Sun, Moon, FileSignature, Award, HelpCircle, SearchCheck, History } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 // Josep's sidebar (b4290ec) with a "Forget this browser" link under Disconnect. Service offering and
@@ -99,8 +99,13 @@ export default function Sidebar({ currentView, setCurrentView, isNarrow = false,
         })}
       </nav>
 
-      {/* Footer: theme, disconnect, forget */}
+      {/* Footer: changelog, theme, disconnect, forget */}
       <div style={styles.footer}>
+        {/* A new tab: leaving this one would drop the signing key, which lives only in this page. */}
+        <a href="/changelog" target="_blank" rel="noopener noreferrer" className="nav-item" style={{ textDecoration: 'none' }}>
+          <History size={16} className="nav-icon" />
+          <span style={styles.navLabel}>Changelog</span>
+        </a>
         <button
           type="button"
           onClick={toggleTheme}

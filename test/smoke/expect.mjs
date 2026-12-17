@@ -221,7 +221,7 @@ export function selfCheck() {
     add(!/SIGNERAPP_TEST_PRIVATE_UPSTREAMS/.test(read(...CONF)), `${name} never sets the test switch (I13)`);
     const locs = apiLocations(conf);
     // The app at / (and every built file under it), with its own headers.
-    for (const head of ['location = / {', 'location / {']) {
+    for (const head of ['location = / {', 'location / {', 'location = /changelog {']) {
       const app = addHeaders(block(server, head) ?? '');
       add(app['content-security-policy'] === APP_CSP, `${name}: ${head} app CSP equals §4.3 (frame-ancestors 'none')`, app['content-security-policy']);
       add(app['permissions-policy'] === APP_PP, `${name}: ${head} app Permissions-Policy equals §4.3`, app['permissions-policy']);
@@ -230,6 +230,8 @@ export function selfCheck() {
     }
     add(/try_files \/index\.html =404;/.test(block(server, 'location = / {') ?? '') && /try_files \$uri =404;/.test(block(server, 'location / {') ?? ''),
       `${name}: / serves index.html, every other path only an existing file (no fallback)`);
+    add(/try_files \/changelog\.html =404;/.test(block(server, 'location = /changelog {') ?? ''),
+      `${name}: /changelog serves changelog.html (the public changelog page)`);
     const names = locs.map(l => l.name).sort();
     add(JSON.stringify(names) === JSON.stringify(ROUTES.map(r => r.name).sort()),
       `every exact /signerapp/api/ location of ${name} is a route the smoke covers, and no other`, names.join(' '));

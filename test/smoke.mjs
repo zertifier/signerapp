@@ -142,6 +142,8 @@ const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split('
   const index = await request('/');
   const asset = index.body.match(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/)?.[1];
   const pages = [['/', index], ['/index.html', await request('/index.html')]];
+  // The public changelog page (changelog.html at /changelog) gets the app's headers too.
+  for (const p of ['/changelog', '/changelog.html']) pages.push([p, await request(p)]);
   if (asset) pages.push([asset, await request(asset)]);
   else check(false, 'the app index names a hashed asset under /assets/', index.status);
   for (const [p, r] of pages) {
@@ -150,6 +152,12 @@ const frameAncestors = (r) => (r.h.get('content-security-policy') || '').split('
     const fa = frameAncestors(r);
     check(fa.length === 1 && fa[0] === "frame-ancestors 'none'" && r.h.get('x-frame-options') === 'DENY',
       `GET ${p}: frame-ancestors 'none' (one directive) and X-Frame-Options DENY`, `${fa} ${r.h.get('x-frame-options')}`);
+  }
+  {
+    const r = await request('/changelog/');
+    const bad = siteBad(r);
+    check(r.status === 301 && r.h.get('location') === '/changelog' && !bad,
+      'GET /changelog/: 301 /changelog, website CSP and Permissions-Policy exactly', `${r.status} ${r.h.get('location')} ${bad}`);
   }
   for (const p of ['/signerapp', '/signerapp/app/']) {
     // The old addresses only redirect to the app at /, with the site's headers.

@@ -83,6 +83,8 @@ certificate.
 |---|---|
 | `src/` | The app (React 19 + Vite): views, wallet and vault code, contract bindings, API clients |
 | `public/`, `index.html` | Static files of the app |
+| `CHANGELOG.md`, `changelog.html`, `src/changelog/` | The public history of changes, shown at [/changelog](https://signerapp.zertifier.com/changelog); every change adds an entry (`AGENTS.md`) |
+| `AGENTS.md`, `CLAUDE.md` | Instructions for AI assistants working on this repository (keep `CHANGELOG.md` up to date) |
 | `server/api/` | The PHP relay served at `/signerapp/api/*` (one script per route), its server configuration (`server-config.json`, `config.d/*.json`) and the generated `rpc-allowlist.json` |
 | `server/contact/` | `gas-request.php` and the mail code it includes (`mail.php`, `net.php`) |
 | `server/test/` | Unit tests of `lib.php` and `net.php` (client address, refused addresses, rate-limit slots, relayed content types) |
@@ -215,6 +217,8 @@ stack's variables are listed in `.env.example` (names only; values live in Porta
 proxy timeout file and the checks after a deploy are in [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## History
+
+What changed, for users: [CHANGELOG.md](CHANGELOG.md), shown at https://signerapp.zertifier.com/changelog.
 
 Until 2026-12-16 the SignerApp lived in the EMPOWER-X website repository, in `signerapp/`, with its
 relay in `website/signerapp-api/` and `website/contact/` and the policy files in

@@ -6,7 +6,7 @@
 //   node scripts/check-dist.mjs [distDir]
 //
 // Lists:
-//   FORBIDDEN_IN_BUNDLE    every chunk, stylesheet and index.html
+//   FORBIDDEN_IN_BUNDLE    every chunk, stylesheet and built page (index.html, changelog.html)
 //   FORBIDDEN_IN_APP_CODE  the app's own chunks: everything except vendor-* (vite.config.js puts
 //                          node_modules there; ethers' provider code contains "personal_sign" even
 //                          when unused)
@@ -281,7 +281,12 @@ export function checkDist(distDir, options = {}) {
     requireStrings = true
   } = options;
   const indexHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
-  const problems = checkIndexHtml(indexHtml);
+  // Every built page (index.html, and changelog.html for /changelog) gets the index.html checks.
+  const pages = [['index.html', indexHtml]];
+  for (const file of fs.readdirSync(distDir).sort()) {
+    if (file !== 'index.html' && /\.html$/.test(file)) pages.push([file, fs.readFileSync(path.join(distDir, file), 'utf8')]);
+  }
+  const problems = pages.flatMap(([file, html]) => checkIndexHtml(html).map(p => (file === 'index.html' ? p : `${file}: ${p}`)));
   let dynamic = [];
   let hosts = [];
   let pathBans = [];
@@ -295,7 +300,7 @@ export function checkDist(distDir, options = {}) {
   }
 
   const assets = path.join(distDir, 'assets');
-  const files = [['index.html', indexHtml, false]];
+  const files = pages.map(([file, html]) => [file, html, false]);
   for (const file of fs.existsSync(assets) ? fs.readdirSync(assets).sort() : []) {
     if (!/\.(js|css)$/.test(file)) continue;
     files.push([file, fs.readFileSync(path.join(assets, file), 'utf8'), /\.js$/.test(file) && !file.startsWith('vendor-')]);

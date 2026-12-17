@@ -36,6 +36,7 @@ const translations = {
     frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
     footerText: "© 2026 SignerApp Platform by Zertifier",
+    changelog: "Changelog",
     langGroup: "Language"
   },
   ca: {
@@ -57,6 +58,7 @@ const translations = {
     frameworks: "Gaia-X CD4.0.0 · Danube v3 · W3C VC · did:web · eIDAS",
 
     footerText: "© 2026 Plataforma SignerApp per Zertifier",
+    changelog: "Registre de canvis",
     langGroup: "Idioma"
   }
 };
@@ -410,6 +412,8 @@ function LandingPage({ connectWallet }) {
 
         .lp-std { text-align: center; margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-muted); }
         .lp-footer { padding: 1.5rem 0; text-align: center; font-size: 13px; color: var(--text-muted); }
+        .lp-footer-link { text-decoration: underline; text-underline-offset: 2px; }
+        .lp-footer-link:hover { color: var(--text); }
 
         .lp-backdrop { background: rgba(15, 23, 42, 0.5); }
         .lp-modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-md); }
@@ -545,7 +549,7 @@ function LandingPage({ connectWallet }) {
       </main>
 
       <footer className="lp-wrap lp-footer">
-        <p>{t.footerText}</p>
+        <p>{t.footerText} · <a href="/changelog" className="lp-footer-link">{t.changelog}</a></p>
       </footer>
 
       {/* ======================================================== */}
